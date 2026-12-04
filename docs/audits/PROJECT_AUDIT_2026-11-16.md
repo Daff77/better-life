@@ -26,7 +26,7 @@ Tes bawaan tidak membuktikan integrasi mobile-server, otorisasi Google, atau pem
 
 ### F01 — Kritis: email saja cukup untuk memperoleh token akun Google
 
-Sumber: [backend/src/routes/auth.ts:138](backend/src/routes/auth.ts#L138).
+Sumber: [backend/src/routes/auth.ts:138](../../backend/src/routes/auth.ts#L138).
 
 Endpoint `/api/auth/google` menerima email/nama dan langsung mencari akun lalu menerbitkan JWT. Tidak ada verifikasi ID token Google maupun pembuktian kepemilikan email. Probe terhadap Express app lokal mengirim email akun seed tanpa ID token: HTTP 200, token valid, `/api/auth/me` mengembalikan `user-daffa`.
 
@@ -34,7 +34,7 @@ Perbaikan: server harus memvalidasi bukti identitas Google, termasuk audience/is
 
 ### F02 — Kritis untuk pembayaran nyata: premium aktif tanpa pembayaran, webhook tanpa tanda tangan
 
-Sumber: [subscriptionService.ts:123](backend/src/services/subscriptionService.ts#L123), [subscriptionService.ts:194](backend/src/services/subscriptionService.ts#L194), [subscription.ts:138](backend/src/routes/subscription.ts#L138), [subscriptionApi.ts:70](mobile/lib/api/subscriptionApi.ts#L70).
+Sumber: [subscriptionService.ts:123](../../backend/src/services/subscriptionService.ts#L123), [subscriptionService.ts:194](../../backend/src/services/subscriptionService.ts#L194), [subscription.ts:138](../../backend/src/routes/subscription.ts#L138), [subscriptionApi.ts:70](../../mobile/lib/api/subscriptionApi.ts#L70).
 
 Backend checkout dengan `provider: stripe` langsung mengaktifkan premium. Parameter receipt pada verify tidak digunakan. Webhook menerima event tanpa signature dan dapat mengubah subscription pengguna yang ditunjuk payload. Probe: checkout lifetime tanpa pembayaran menghasilkan HTTP 200 dan premium=true; unsigned `subscription.revoked` menghasilkan HTTP 201 dan premium=false. Pada mobile, fetch yang dipaksa HTTP 401 tetap menghasilkan checkout sukses dan premium=true melalui fallback lokal.
 
@@ -42,7 +42,7 @@ Perbaikan: pisahkan sandbox secara eksplisit dan nonaktifkan di produksi; checko
 
 ### F03 — Tinggi: jurnal dan personalisasi bercampur antar akun
 
-Sumber: [journalStorage.ts:3](mobile/lib/journalStorage.ts#L3), [sessionStorage.ts:28](mobile/lib/sessionStorage.ts#L28), [useAuthStore.ts:271](mobile/stores/useAuthStore.ts#L271).
+Sumber: [journalStorage.ts:3](../../mobile/lib/journalStorage.ts#L3), [sessionStorage.ts:28](../../mobile/lib/sessionStorage.ts#L28), [useAuthStore.ts:271](../../mobile/stores/useAuthStore.ts#L271).
 
 Jurnal dan personalisasi memakai key global perangkat. Logout hanya membersihkan session/auth; store jurnal, profil dan subscription tidak direset bersama akun. Probe: akun A menambah makanan, logout, akun B masuk dan initialize journal; makanan A masih terlihat pada B.
 
@@ -50,7 +50,7 @@ Perbaikan: namespace penyimpanan/cache/store menurut userId, dengan kebijakan mi
 
 ### F04 — Tinggi: menyelesaikan onboarding menghapus JWT
 
-Sumber: [useAuthStore.ts:281](mobile/stores/useAuthStore.ts#L281).
+Sumber: [useAuthStore.ts:281](../../mobile/stores/useAuthStore.ts#L281).
 
 `setOnboardingCompleted` menyimpan ulang session tanpa menyalin token. Probe session berisi token, lalu menyelesaikan onboarding: token menjadi `undefined`. Sinkronisasi jurnal/profil/API yang memerlukan token kemudian berhenti atau beralih ke fallback lokal.
 
@@ -58,7 +58,7 @@ Perbaikan: update field session secara parsial atau pertahankan token saat menyi
 
 ### F05 — Tinggi: filter alergi planner dapat dibatalkan oleh fallback
 
-Sumber: [mealPlannerApi.ts:31](mobile/lib/api/mealPlannerApi.ts#L31), [mealPlannerApi.ts:65](mobile/lib/api/mealPlannerApi.ts#L65).
+Sumber: [mealPlannerApi.ts:31](../../mobile/lib/api/mealPlannerApi.ts#L31), [mealPlannerApi.ts:65](../../mobile/lib/api/mealPlannerApi.ts#L65).
 
 Jika tidak ada resep aman, planner lokal memakai seluruh `MOCK_RECIPES`. Probe memasukkan seluruh nama bahan resep ke daftar pengecualian; planner tetap menghasilkan 7 makanan. Nama alergi onboarding seperti `Lactose`, `Nuts`, `Seafood` juga tidak seluruhnya ditangani melalui padanan bahan pada filter lokal.
 
@@ -66,7 +66,7 @@ Perbaikan: tidak boleh melonggarkan alergi saat kandidat kosong; kembalikan hasi
 
 ### F06 — Tinggi: fungsi kalori yang diuji berbeda dari fungsi onboarding
 
-Sumber: [useOnboardingStore.ts:20](mobile/stores/useOnboardingStore.ts#L20), [nutritionDomain.ts:39](mobile/lib/nutritionDomain.ts#L39), [nutrition.test.ts:3](mobile/lib/__tests__/nutrition.test.ts#L3).
+Sumber: [useOnboardingStore.ts:20](../../mobile/stores/useOnboardingStore.ts#L20), [nutritionDomain.ts:39](../../mobile/lib/nutritionDomain.ts#L39), [nutrition.test.ts:3](../../mobile/lib/__tests__/nutrition.test.ts#L3).
 
 Ada dua implementasi `calculatePersonalizedPlan`. Tes menguji versi domain dengan minimum target, sementara onboarding memakai implementasi store tanpa minimum tersebut. Untuk input identik perempuan, 45 kg, 150 cm, usia 70, goal Lose weight, versi onboarding menghasilkan 971 kcal dan versi domain yang diuji 1200 kcal.
 
@@ -74,7 +74,7 @@ Perbaikan: satu fungsi kalkulasi yang dipanggil alur nyata dan diuji. Kebijakan 
 
 ### F07 — Tinggi: perubahan porsi dan edit jurnal dapat mengubah kalori secara salah
 
-Sumber: [useJournalStore.ts:226](mobile/stores/useJournalStore.ts#L226), [useJournalStore.ts:353](mobile/stores/useJournalStore.ts#L353), [MealLogModal.tsx:389](mobile/components/ui/MealLogModal.tsx#L389).
+Sumber: [useJournalStore.ts:226](../../mobile/stores/useJournalStore.ts#L226), [useJournalStore.ts:353](../../mobile/stores/useJournalStore.ts#L353), [MealLogModal.tsx:389](../../mobile/components/ui/MealLogModal.tsx#L389).
 
 UI mendukung 0,5 porsi, tetapi store memaksa quantity minimal 1. Probe mengikuti payload UI: base=400, total=200, quantity=0.5. Data tersimpan quantity=1. Mengganti judul saja lalu menghitung ulang kalori mengubah 200 menjadi 400. Selain itu, perubahan quantity pada `updateEntry` tidak otomatis menskalakan makro ketika makro tidak dikirim.
 
@@ -82,7 +82,7 @@ Perbaikan: tetapkan satu representasi nilai per porsi dan total; pertahankan por
 
 ### F08 — Tinggi: penghapusan/edit jurnal mobile tidak konsisten dengan server
 
-Sumber: [useJournalStore.ts:248](mobile/stores/useJournalStore.ts#L248), [useJournalStore.ts:328](mobile/stores/useJournalStore.ts#L328), [meals.ts:53](backend/src/routes/meals.ts#L53).
+Sumber: [useJournalStore.ts:248](../../mobile/stores/useJournalStore.ts#L248), [useJournalStore.ts:328](../../mobile/stores/useJournalStore.ts#L328), [meals.ts:53](../../backend/src/routes/meals.ts#L53).
 
 Mobile membuat ID `entry-*`, server membuat ID `meal-*`. Respons POST tidak digunakan untuk menyimpan mapping ID. DELETE kemudian mengirim ID lokal yang tidak ditemukan server; status HTTP tidak diperiksa, sehingga UI terlihat berhasil tetapi data server tetap ada. `updateEntry` juga hanya mengubah penyimpanan lokal. Analytics yang berhasil membaca server dapat berbeda dari jurnal di HP.
 
@@ -90,7 +90,7 @@ Perbaikan: simpan ID server atau gunakan client-generated ID yang disepakati, ta
 
 ### F09 — Tinggi: reset satu hari menghapus riwayat semua hari di backend
 
-Sumber: [useJournalStore.ts:412](mobile/stores/useJournalStore.ts#L412), [meals.ts:103](backend/src/routes/meals.ts#L103).
+Sumber: [useJournalStore.ts:412](../../mobile/stores/useJournalStore.ts#L412), [meals.ts:103](../../backend/src/routes/meals.ts#L103).
 
 Mobile `clearDay` menarget satu tanggal tetapi mengirim `/meals/reset` tanpa tanggal. Backend mengganti seluruh daftar makanan pengguna dengan array kosong. Probe membuat catatan 15 dan 16 November; satu reset mengubah jumlah 2 menjadi 0.
 
@@ -98,7 +98,7 @@ Perbaikan: endpoint menerima dateKey dan menghapus hanya tanggal itu. Tambahkan 
 
 ### F10 — Tinggi untuk penyimpanan nyata: database belum digunakan oleh route bisnis
 
-Sumber: [store.ts](backend/src/services/store.ts), [db/index.ts](backend/src/db/index.ts), route auth/profile/meals/activity/subscription/mealPlans.
+Sumber: [store.ts](../../backend/src/services/store.ts), [db/index.ts](../../backend/src/db/index.ts), route auth/profile/meals/activity/subscription/mealPlans.
 
 Schema PostgreSQL dan koneksi Drizzle ada, tetapi operasi bisnis memakai Map dalam memori. Pencarian import tidak menemukan pemakaian layer DB pada jalur route/service bisnis. Restart backend menghilangkan akun baru, makanan, status premium, dan rencana yang tersimpan dalam Map. Beberapa instance server juga akan mempunyai data berbeda.
 
@@ -106,7 +106,7 @@ Perbaikan: sambungkan repository persisten melalui migrasi; uji simpan → resta
 
 ### F11 — Sedang: tampilan kelebihan kalori tidak pernah aktif
 
-Sumber: [useJournalStore.ts:87](mobile/stores/useJournalStore.ts#L87), [index.tsx:211](mobile/app/(app)/(tabs)/index.tsx#L211).
+Sumber: [useJournalStore.ts:87](../../mobile/stores/useJournalStore.ts#L87), [index.tsx:211](../../mobile/app/(app)/(tabs)/index.tsx#L211).
 
 Store memotong remainingCalories minimal 0, sedangkan Home memerlukan nilai negatif untuk menentukan `isOver`. Probe target1950/intake2200 menghasilkan remaining=0, sehingga tampilan tidak menunjukkan kelebihan250 kcal.
 
@@ -114,7 +114,7 @@ Perbaikan: gunakan selisih bertanda untuk status over-target, lalu clamp hanya n
 
 ### F12 — Sedang: custom range dan tanggal lokal analytics offline salah
 
-Sumber: [analyticsApi.ts:47](mobile/lib/api/analyticsApi.ts#L47), [analyticsApi.ts:96](mobile/lib/api/analyticsApi.ts#L96).
+Sumber: [analyticsApi.ts:47](../../mobile/lib/api/analyticsApi.ts#L47), [analyticsApi.ts:96](../../mobile/lib/api/analyticsApi.ts#L96).
 
 Fallback memanggil computeLocalAnalytics hanya dengan `range`; startDate/endDate hilang. Fungsi memilih 30 hari hanya untuk 30d, selain itu 7 hari, termasuk custom. Tanggal dihasilkan memakai UTC sementara key jurnal memakai kalender lokal. Di Jakarta pukul00:00–06:59, laporan dapat berhenti pada tanggal kemarin walaupun jurnal hari ini sudah ada.
 
@@ -122,7 +122,7 @@ Perbaikan: satu utilitas tanggal lokal dan rentang tanggal untuk jalur server/lo
 
 ### F13 — Tinggi untuk auth nyata: login bergantung akun lokal dan password disimpan mentah
 
-Sumber: [useAuthStore.ts:68](mobile/stores/useAuthStore.ts#L68), [useAuthStore.ts:84](mobile/stores/useAuthStore.ts#L84), [useAuthStore.ts:219](mobile/stores/useAuthStore.ts#L219), [sessionStorage.ts:14](mobile/lib/sessionStorage.ts#L14).
+Sumber: [useAuthStore.ts:68](../../mobile/stores/useAuthStore.ts#L68), [useAuthStore.ts:84](../../mobile/stores/useAuthStore.ts#L84), [useAuthStore.ts:219](../../mobile/stores/useAuthStore.ts#L219), [sessionStorage.ts:14](../../mobile/lib/sessionStorage.ts#L14).
 
 Login mencari akun pada registry perangkat terlebih dahulu: akun server yang belum ada lokal ditolak sebelum meminta server. Jika password tidak dikirim ke store, pemeriksaan password dilewati. Server yang merespons401 juga tidak membatalkan pembuatan session lokal. Probe `login(email)` dengan fetch401 menghasilkan success=true. Form login normal memang mewajibkan password, sehingga probe membuktikan kelemahan kontrak store/fail-open, bukan bahwa form kosong dapat langsung lolos.
 

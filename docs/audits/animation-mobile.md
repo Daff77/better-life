@@ -82,31 +82,31 @@ Mengubah ukuran bilah progres berbentuk kapsul (`borderRadius: 9999`) menggunaka
 ## 4. Komponen dan Halaman yang Diperbaiki
 
 ### A. Infrastruktur & Primitif UI (`mobile/lib/` & `mobile/components/ui/`)
-- [`mobile/lib/nativewindInterop.ts`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/lib/nativewindInterop.ts) — Bridge `AnimatedView` & `AnimatedPressable` untuk kompatibilitas NativeWind v4 + Reanimated v4.
-- [`mobile/components/ui/FadeInView.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/FadeInView.tsx) — Animasi *staggered fade-in & slide-up* UI-thread dengan `cancelAnimation` & `useReducedMotion`.
-- [`mobile/components/ui/PressableScale.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/PressableScale.tsx) — Interaksi *press spring* (Mobile & Web) + *hover spring* (Web).
-- [`mobile/components/ui/Button.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/Button.tsx) — Migrasi ke `PressableScale`.
-- [`mobile/components/ui/Card.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/Card.tsx) — Migrasi kartu interaktif ke `PressableScale`.
-- [`mobile/components/ui/FoodCard.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/FoodCard.tsx) — Migrasi kartu makanan & tombol aksi cepat (`Quick log`, `Detail`, `+`) ke `PressableScale`.
-- [`mobile/components/ui/OptionCard.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/OptionCard.tsx) — Migrasi dari CSS `transition-all` ke `PressableScale` + Reanimated.
-- [`mobile/components/ui/IconButton.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/IconButton.tsx) & [`mobile/components/ui/AppButton.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/AppButton.tsx) — Migrasi ke `PressableScale`.
-- [`mobile/components/ui/Flow.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/Flow.tsx) — Animasi `StepProgressSegment`, `ChoiceTile` (*spring check badge*), `FlowScreen` back button, `TextLink`, dan `FormAlert`.
-- [`mobile/components/ui/Surface.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/Surface.tsx) — Animasi `AnimatedMixSegment` pada `MixBar` dan `SegmentedOption` pada `Segmented`.
-- [`mobile/components/ui/ProgressBar.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/ProgressBar.tsx) — Animasi lebar persentase Reanimated + `cancelAnimation`.
-- [`mobile/components/ui/ProgressRing.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/ProgressRing.tsx) — Penambahan `cancelAnimation` cleanup dan penghapusan `className` langsung pada `Animated.View`.
-- [`mobile/components/ui/AnimatedNumber.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/AnimatedNumber.tsx) — Penambahan *scale pulse* Reanimated, *throttled frame update*, dan cleanup.
-- [`mobile/components/ui/AnimatedTabIcon.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/AnimatedTabIcon.tsx) — Penambahan `cancelAnimation` cleanup.
-- [`mobile/components/ui/NutritionCard.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/NutritionCard.tsx) & [`mobile/components/ui/GoogleSignInModal.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/ui/GoogleSignInModal.tsx) — Animasi masuk modal & transisi langkah akun Google.
+- [`mobile/lib/nativewindInterop.ts`](../../mobile/lib/nativewindInterop.ts) — Bridge `AnimatedView` & `AnimatedPressable` untuk kompatibilitas NativeWind v4 + Reanimated v4.
+- [`mobile/components/ui/FadeInView.tsx`](../../mobile/components/ui/FadeInView.tsx) — Animasi *staggered fade-in & slide-up* UI-thread dengan `cancelAnimation` & `useReducedMotion`.
+- [`mobile/components/ui/PressableScale.tsx`](../../mobile/components/ui/PressableScale.tsx) — Interaksi *press spring* (Mobile & Web) + *hover spring* (Web).
+- [`mobile/components/ui/Button.tsx`](../../mobile/components/ui/Button.tsx) — Migrasi ke `PressableScale`.
+- [`mobile/components/ui/Card.tsx`](../../mobile/components/ui/Card.tsx) — Migrasi kartu interaktif ke `PressableScale`.
+- [`mobile/components/ui/FoodCard.tsx`](../../mobile/components/ui/FoodCard.tsx) — Migrasi kartu makanan & tombol aksi cepat (`Quick log`, `Detail`, `+`) ke `PressableScale`.
+- [`mobile/components/ui/OptionCard.tsx`](../../mobile/components/ui/OptionCard.tsx) — Migrasi dari CSS `transition-all` ke `PressableScale` + Reanimated.
+- [`mobile/components/ui/IconButton.tsx`](../../mobile/components/ui/IconButton.tsx) & [`mobile/components/ui/AppButton.tsx`](../../mobile/components/ui/AppButton.tsx) — Migrasi ke `PressableScale`.
+- [`mobile/components/ui/Flow.tsx`](../../mobile/components/ui/Flow.tsx) — Animasi `StepProgressSegment`, `ChoiceTile` (*spring check badge*), `FlowScreen` back button, `TextLink`, dan `FormAlert`.
+- [`mobile/components/ui/Surface.tsx`](../../mobile/components/ui/Surface.tsx) — Animasi `AnimatedMixSegment` pada `MixBar` dan `SegmentedOption` pada `Segmented`.
+- [`mobile/components/ui/ProgressBar.tsx`](../../mobile/components/ui/ProgressBar.tsx) — Animasi lebar persentase Reanimated + `cancelAnimation`.
+- [`mobile/components/ui/ProgressRing.tsx`](../../mobile/components/ui/ProgressRing.tsx) — Penambahan `cancelAnimation` cleanup dan penghapusan `className` langsung pada `Animated.View`.
+- [`mobile/components/ui/AnimatedNumber.tsx`](../../mobile/components/ui/AnimatedNumber.tsx) — Penambahan *scale pulse* Reanimated, *throttled frame update*, dan cleanup.
+- [`mobile/components/ui/AnimatedTabIcon.tsx`](../../mobile/components/ui/AnimatedTabIcon.tsx) — Penambahan `cancelAnimation` cleanup.
+- [`mobile/components/ui/NutritionCard.tsx`](../../mobile/components/ui/NutritionCard.tsx) & [`mobile/components/ui/GoogleSignInModal.tsx`](../../mobile/components/ui/GoogleSignInModal.tsx) — Animasi masuk modal & transisi langkah akun Google.
 
 ### B. Navigasi & Halaman Aplikasi (`mobile/components/layout/` & `mobile/app/`)
-- [`mobile/components/layout/ResponsiveTabBar.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/components/layout/ResponsiveTabBar.tsx) — Komponen `PhoneTabItem` dengan Reanimated *spring* pada *floating emerald pill* bawah serta `PressableScale` pada navigasi desktop/tablet.
-- [`mobile/app/index.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/index.tsx) — Migrasi penuh Splash Screen dari `Animated` legacy ke `react-native-reanimated`.
-- [`mobile/app/(auth)/login.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28auth%29/login.tsx) & [`mobile/app/(auth)/signup.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28auth%29/signup.tsx) — Animasi `FadeInView` per seksi/langkah dan `PressableScale` pada seluruh tombol autentikasi & OTP.
-- [`mobile/app/(onboarding)/index.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28onboarding%29/index.tsx) & [`mobile/app/(onboarding)/plan.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28onboarding%29/plan.tsx) — Animasi transisi 7 langkah personalisasi, modal pemilih bulan, dan halaman hasil kalkulasi nutrisi (`AnimatedNumber` + *staggered cards*).
-- [`mobile/app/(app)/(tabs)/index.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28app%29/%28tabs%29/index.tsx) — Animasi angka kalori & langkah (`animateOnMount`), `MixBar` makronutrisi, kartu jurnal makan, dan modal pencatatan.
-- [`mobile/app/(app)/(tabs)/profile.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28app%29/%28tabs%29/profile.tsx) — Animasi perpindahan tab Overview/Settings serta modal Edit Profile & Delete Account.
-- [`mobile/app/(app)/analytics.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28app%29/analytics.tsx) — Komponen `AnimatedTrendBar` & `AnimatedTimingFill` serta `FadeInView` pada inspektor harian.
-- [`mobile/app/(app)/meal-planner.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28app%29/meal-planner.tsx) & [`mobile/app/(app)/upgrade.tsx`](file:///c:/DaffaP/VSC%20Daff/better%20life/mobile/app/%28app%29/upgrade.tsx) — Animasi kartu rencana makan 7 hari, kartu perbandingan paket, dan seluruh modal konfirmasi.
+- [`mobile/components/layout/ResponsiveTabBar.tsx`](../../mobile/components/layout/ResponsiveTabBar.tsx) — Komponen `PhoneTabItem` dengan Reanimated *spring* pada *floating emerald pill* bawah serta `PressableScale` pada navigasi desktop/tablet.
+- [`mobile/app/index.tsx`](../../mobile/app/index.tsx) — Migrasi penuh Splash Screen dari `Animated` legacy ke `react-native-reanimated`.
+- [`mobile/app/(auth)/login.tsx`](../../mobile/app/%28auth%29/login.tsx) & [`mobile/app/(auth)/signup.tsx`](../../mobile/app/%28auth%29/signup.tsx) — Animasi `FadeInView` per seksi/langkah dan `PressableScale` pada seluruh tombol autentikasi & OTP.
+- [`mobile/app/(onboarding)/index.tsx`](../../mobile/app/%28onboarding%29/index.tsx) & [`mobile/app/(onboarding)/plan.tsx`](../../mobile/app/%28onboarding%29/plan.tsx) — Animasi transisi 7 langkah personalisasi, modal pemilih bulan, dan halaman hasil kalkulasi nutrisi (`AnimatedNumber` + *staggered cards*).
+- [`mobile/app/(app)/(tabs)/index.tsx`](../../mobile/app/%28app%29/%28tabs%29/index.tsx) — Animasi angka kalori & langkah (`animateOnMount`), `MixBar` makronutrisi, kartu jurnal makan, dan modal pencatatan.
+- [`mobile/app/(app)/(tabs)/profile.tsx`](../../mobile/app/%28app%29/%28tabs%29/profile.tsx) — Animasi perpindahan tab Overview/Settings serta modal Edit Profile & Delete Account.
+- [`mobile/app/(app)/analytics.tsx`](../../mobile/app/%28app%29/analytics.tsx) — Komponen `AnimatedTrendBar` & `AnimatedTimingFill` serta `FadeInView` pada inspektor harian.
+- [`mobile/app/(app)/meal-planner.tsx`](../../mobile/app/%28app%29/meal-planner.tsx) & [`mobile/app/(app)/upgrade.tsx`](../../mobile/app/%28app%29/upgrade.tsx) — Animasi kartu rencana makan 7 hari, kartu perbandingan paket, dan seluruh modal konfirmasi.
 
 ---
 

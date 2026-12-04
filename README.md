@@ -5,7 +5,7 @@
 [![React Native](https://img.shields.io/badge/React%20Native-0.88-blue.svg)](https://reactnative.dev/)
 [![Expo](https://img.shields.io/badge/Expo%20SDK-58-black.svg)](https://expo.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x%20%2F%20Strict-blue.svg)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/Tests-114%20Passed%20(100%25)-success.svg)](PROJECT_AUDIT_REPORT.md)
+[![CI](https://github.com/Daff77/better-life/actions/workflows/ci.yml/badge.svg)](https://github.com/Daff77/better-life/actions/workflows/ci.yml)
 [![Design System](https://img.shields.io/badge/Design%20System-Impeccable%20Craft-emerald.svg)](DESIGN.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -150,10 +150,11 @@ Better Life follows a Scandinavian organic health aesthetic documented in [`DESI
 
 ```text
 better-life/
-├── .agents/skills/           # Installed Agent skills (Impeccable, Antislop, etc.)
 ├── .github/
 │   └── workflows/ci.yml      # Continuous Integration pipeline
-├── akatab/                   # Akatab font typography family
+├── docs/
+│   ├── audits/               # Historical audit and verification reports
+│   └── reports/              # Project and coursework reports
 ├── assets/                   # Project branded icons and splash assets
 ├── backend/                  # REST API Express TypeScript service
 │   ├── src/
@@ -174,15 +175,21 @@ better-life/
 │   │   └── (app)/            # Authenticated application tabs and modals
 │   ├── components/ui/        # Reusable design system components
 │   ├── lib/
-│   │   ├── __tests__/        # Mobile domain unit tests (34 tests)
+│   │   ├── __tests__/        # Mobile domain unit tests
 │   │   ├── nutritionDomain.ts# Mifflin-St Jeor & macro calculation engine
 │   │   ├── schemas.ts        # Client/Server Zod schemas
 │   │   └── sessionStorage.ts # SecureStore credential management
 │   ├── stores/               # Zustand state stores
 │   ├── .env.example          # Mobile environment template
 │   └── package.json
-├── DESIGN.md                 # Design system, tokens, typography, and motion guidelines
-├── REPORT.md                 # Deep audit report & verification log
+├── shared/                   # Domain code shared by mobile and backend
+├── prototypes/
+│   ├── better-life-design.html # Standalone design showcase
+│   ├── legacy-web/           # Archived web screens, images, and fonts
+│   └── reference/            # Archived design reference
+├── DEPLOYMENT.md              # Backend deployment guide
+├── DESIGN.md                  # Design system and motion guidelines
+├── PRODUCT.md                 # Product definition
 ├── package.json              # Monorepo root workspace orchestration
 └── README.md                 # Documentation
 ```
@@ -378,7 +385,7 @@ npx eas-cli build -p ios --profile production
 
 ## 📋 Audit & Compliance Report
 
-A full deep-dive production audit report is maintained in [`REPORT.md`](REPORT.md), covering:
+A previous production audit is available in the [project report](docs/reports/REPORT.md), covering:
 - Zero TypeScript compiler diagnostics (`tsc --noEmit`).
 - 99 passing automated tests.
 - Sanitized input validation through Zod schemas.
