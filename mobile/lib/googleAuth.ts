@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import * as WebBrowser from "expo-web-browser";
-import * as AuthSession from "expo-auth-session";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Crypto from "expo-crypto";
 
 // Required for web and native auth session redirects to complete cleanly
@@ -69,8 +69,7 @@ export const googleAuthService = {
       return "http://localhost:8081/google-auth-callback";
     }
 
-    // On native Expo
-    return "http://localhost:8081/google-auth-callback";
+    throw new Error("Google browser redirect is only used on web.");
   },
 
   buildAuthUrl(clientId: string): string {
@@ -107,13 +106,13 @@ export const googleAuthService = {
       };
     }
 
-    const authUrl = this.buildAuthUrl(clientId);
-
     if (Platform.OS === "web") {
-      return this.signInWebPopup(authUrl);
-    } else {
-      return this.signInNativeBrowser(authUrl);
+      return this.signInWebPopup(this.buildAuthUrl(clientId));
     }
+    if (Platform.OS === "android" && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient) {
+      return this.signInAndroid(clientId);
+    }
+    return { success: false, error: "Gunakan development build Android untuk masuk dengan Google." };
   },
 
   signInWebPopup(authUrl: string): Promise<{
@@ -190,71 +189,21 @@ export const googleAuthService = {
     });
   },
 
-  async signInNativeBrowser(authUrl: string): Promise<{
-    success: boolean;
-    user?: GoogleUser;
-    error?: string;
-  }> {
+  async signInAndroid(webClientId: string): Promise<{ success: boolean; user?: GoogleUser; error?: string }> {
     try {
-      const redirectUri = this.getRedirectUri();
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
-
-      if (result.type === "success" && result.url) {
-        const hash = result.url.includes("#") ? result.url.split("#")[1] : "";
-        const query = result.url.includes("?") ? result.url.split("?")[1] : "";
-        const params = new URLSearchParams(hash || query);
-
-        const error = params.get("error");
-        if (error) {
-          const errorDesc = params.get("error_description") || error;
-          return {
-            success: false,
-            error: errorDesc,
-          };
-        }
-
-        const accessToken = params.get("access_token");
-        const idToken = params.get("id_token");
-        if (params.get("state") !== new URL(authUrl).searchParams.get("state") || !idToken) {
-          return { success: false, error: "Invalid Google authentication response." };
-        }
-        if (!accessToken) {
-          return {
-            success: false,
-            error: params.get("error_description") || "No access token received from Google.",
-          };
-        }
-
-        const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-
-        if (!res.ok) {
-          return { success: false, error: "Failed to fetch Google profile." };
-        }
-
-        const profile = await res.json();
-        return {
-          success: true,
-          user: {
-            name: profile.name || "Google User",
-            email: profile.email,
-            photoUrl: profile.picture,
-            googleId: profile.sub,
-            idToken,
-          },
-        };
-      }
-
-      return {
-        success: false,
-        error: "Google Sign-In cancelled.",
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        error: err.message || "Failed to launch Google auth session.",
-      };
+      const { GoogleSignin } = await import("@react-native-google-signin/google-signin");
+      GoogleSignin.configure({ webClientId });
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      const result = await GoogleSignin.signIn();
+      if (result.type !== "success") return { success: false, error: "Login Google dibatalkan." };
+      const { user, idToken } = result.data;
+      if (!idToken) return { success: false, error: "Google tidak mengembalikan ID token." };
+      return { success: true, user: {
+        name: user.name || user.email, email: user.email,
+        photoUrl: user.photo || undefined, googleId: user.id, idToken,
+      } };
+    } catch {
+      return { success: false, error: "Login Google memerlukan development build Android dan konfigurasi SHA-1 yang sesuai." };
     }
   },
 };

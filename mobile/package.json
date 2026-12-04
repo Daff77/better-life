@@ -4,11 +4,13 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@better-life/shared": "file:../shared",
+    "@react-native-google-signin/google-signin": "^17.0.0",
     "@tanstack/react-query": "^5.102.8",
     "expo": "~58.0.23",
     "expo-auth-session": "~58.0.19",
     "expo-constants": "~58.0.13",
     "expo-crypto": "~58.0.8",
+    "expo-dev-client": "~58.0.21",
     "expo-font": "~58.0.10",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
