@@ -5,13 +5,12 @@ import {
   subscriptionService,
   verifyStripeWebhookSignature,
 } from "../services/subscriptionService.js";
-import { SUBSCRIPTION_PLANS, PlanId } from "../types/subscription.js";
+import { SUBSCRIPTION_PLANS } from "../types/subscription.js";
 import {
   CheckoutInputSchema,
   VerifyTransactionInputSchema,
   CancelSubscriptionInputSchema,
   RestoreSubscriptionInputSchema,
-  WebhookEventInputSchema,
 } from "../schemas/validation.js";
 
 export const subscriptionRouter = Router();
@@ -177,69 +176,38 @@ subscriptionRouter.post(
     }
 
     const signature = req.header("stripe-signature");
-    const rawBody = req.rawBody ?? JSON.stringify(req.body ?? {});
+    const rawBody = req.rawBody;
 
-    if (!verifyStripeWebhookSignature(rawBody, signature, webhookSecret)) {
+    if (!rawBody || !verifyStripeWebhookSignature(rawBody, signature, webhookSecret)) {
       return res.status(401).json({
         error: "Unauthorized",
         message: "Invalid or missing webhook cryptographic signature.",
       });
     }
 
-    // Support both standard Stripe event envelope and normalized internal schema
-    const rawEvent = req.body ?? {};
-    if (rawEvent.id && rawEvent.type && rawEvent.data?.object) {
-      const obj = rawEvent.data.object;
-      let mappedType:
-        | "subscription.created"
-        | "subscription.renewed"
-        | "subscription.canceled"
-        | "subscription.payment_failed"
-        | "subscription.revoked"
-        | null = null;
+    const event = req.body;
+    const object = event?.data?.object;
+    if (typeof event?.id !== "string" || typeof event.type !== "string" || !object ||
+        (process.env.NODE_ENV === "production" && event.livemode !== true)) {
+      return res.status(400).json({ error: "Invalid Stripe event." });
+    }
 
-      if (
-        rawEvent.type === "checkout.session.completed" ||
-        rawEvent.type === "customer.subscription.created"
-      ) {
-        mappedType = "subscription.created";
-      } else if (rawEvent.type === "invoice.paid") {
-        mappedType = "subscription.renewed";
-      } else if (rawEvent.type === "customer.subscription.deleted") {
-        mappedType = "subscription.revoked";
-      } else if (rawEvent.type === "invoice.payment_failed") {
-        mappedType = "subscription.payment_failed";
-      }
-
-      if (!mappedType) {
+    if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
+      if (object.payment_status !== "paid" || typeof object.id !== "string" ||
+          typeof object.client_reference_id !== "string") {
         return res.json({ received: true, ignored: true });
       }
-
-      const result = await subscriptionService.processVerifiedWebhookEvent({
-        eventId: String(rawEvent.id),
-        eventType: mappedType,
-        provider: "stripe",
-        userId: obj.client_reference_id || obj.metadata?.userId,
-        subscriptionId: obj.subscription || obj.id,
-        planId: (obj.metadata?.planId as PlanId | undefined) || "monthly",
-        currentPeriodEnd: obj.current_period_end
-          ? new Date(Number(obj.current_period_end) * 1000).toISOString()
-          : undefined,
-        payload: obj,
-      });
-
-      return res.json(result);
+      const result = await subscriptionService.fulfillStripeCheckout(object.client_reference_id, object.id);
+      return res.json({ received: true, ...result });
     }
 
-    const parseResult = WebhookEventInputSchema.safeParse(rawEvent);
-    if (!parseResult.success) {
-      return res.status(400).json({
-        error: "Validation Error",
-        details: parseResult.error.flatten(),
-      });
+    if (["invoice.paid", "invoice.payment_failed", "customer.subscription.updated", "customer.subscription.deleted"].includes(event.type)) {
+      const subscriptionId = event.type.startsWith("invoice.")
+        ? object.parent?.subscription_details?.subscription ?? object.subscription
+        : object.id;
+      if (typeof subscriptionId === "string") await subscriptionService.syncStripeSubscription(subscriptionId);
+      return res.json({ received: true });
     }
-
-    const result = await subscriptionService.processVerifiedWebhookEvent(parseResult.data);
-    return res.json(result);
+    return res.json({ received: true, ignored: true });
   })
 );

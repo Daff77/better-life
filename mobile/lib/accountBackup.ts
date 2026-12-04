@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { z } from "zod";
 import { formatLocalDateKey } from "@better-life/shared";
 import { PersonalizationSchema, DailyJournal, JournalEntry } from "@/lib/schemas";
@@ -166,7 +167,7 @@ export async function buildAccountBackupPayload(): Promise<AccountBackupPayload>
   let activities: AccountBackupPayload["activities"] = [];
   if (session?.token) {
     try {
-      const res = await fetch(`${API_BASE_URL}/profile/backup`, {
+      const res = await fetchApi(`${API_BASE_URL}/profile/backup`, {
         headers: { Authorization: `Bearer ${session.token}` },
       });
       if (res.status === 401) {
@@ -446,7 +447,7 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
         activities: payload.activities ?? [],
       };
 
-      const res = await fetch(`${API_BASE_URL}/profile/restore`, {
+      const res = await fetchApi(`${API_BASE_URL}/profile/restore`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${session.token}`,

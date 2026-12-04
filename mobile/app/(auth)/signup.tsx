@@ -24,6 +24,7 @@ const TOTAL_SIGNUP_STEPS = 3;
 export default function SignupScreen() {
   const router = useRouter();
   const signup = useAuthStore((state) => state.signup);
+  const requestEmailVerification = useAuthStore((state) => state.requestEmailVerification);
 
   const [step, setStep] = useState<number>(1);
   const [stepDir, setStepDir] = useState<1 | -1>(1);
@@ -31,6 +32,9 @@ export default function SignupScreen() {
   // Step 1: Email
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
+  const [codeSentTo, setCodeSentTo] = useState("");
+  const [sendingCode, setSendingCode] = useState(false);
 
   // Step 2: Username / Name & Phone
   const [fullName, setFullName] = useState("");
@@ -161,6 +165,10 @@ export default function SignupScreen() {
     }
 
     if (!valid) return;
+    if (!/^[0-9A-F]{12}$/i.test(verificationCode.trim())) {
+      setGeneralError("Masukkan kode verifikasi yang dikirim ke email Anda.");
+      return;
+    }
 
     setIsLoading(true);
     try {
@@ -168,6 +176,7 @@ export default function SignupScreen() {
         name: fullName.trim(),
         email: email.trim().toLowerCase(),
         password,
+        verificationCode: verificationCode.trim(),
         phone: phone.trim() || undefined,
       });
 
@@ -349,6 +358,28 @@ export default function SignupScreen() {
           />
 
           <View className="gap-4">
+            <Button
+              title={sendingCode ? "Mengirim kode…" : codeSentTo === email.trim().toLowerCase() ? "Kirim ulang kode" : "Kirim kode ke email"}
+              disabled={sendingCode || isLoading}
+              onPress={async () => {
+                const address = email.trim().toLowerCase();
+                setSendingCode(true);
+                setGeneralError("");
+                const result = await requestEmailVerification(address);
+                setSendingCode(false);
+                if (result.success) setCodeSentTo(address);
+                else setGeneralError(result.error || "Kode belum dapat dikirim.");
+              }}
+            />
+            <TextField
+              label="Kode verifikasi email"
+              value={verificationCode}
+              onChangeText={setVerificationCode}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={12}
+              hint={codeSentTo === email.trim().toLowerCase() ? `Cek kotak masuk ${codeSentTo}.` : undefined}
+            />
             <TextField
               label="Kata Sandi Baru"
               icon="lock"

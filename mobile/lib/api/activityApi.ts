@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { ActivityStatsSchema } from "@/lib/schemas";
 import {
   activityDateKey,
@@ -51,7 +52,7 @@ async function load(account: string, date: string): Promise<DailyActivity> {
         session.user?.email?.trim().toLowerCase() === account.trim().toLowerCase() &&
         typeof fetch === "function"
       ) {
-        const res = await fetch(`${API_BASE_URL}/activity?date=${encodeURIComponent(date)}`, {
+        const res = await fetchApi(`${API_BASE_URL}/activity?date=${encodeURIComponent(date)}`, {
           headers: { Authorization: `Bearer ${session.token}` },
         });
         if (res.status === 401) {
@@ -98,7 +99,7 @@ async function syncActivityToServer(account: string, date: string, day: DailyAct
     if (session.user?.email?.trim().toLowerCase() !== account.trim().toLowerCase()) return;
     if (typeof fetch !== "function") return;
 
-    const res = await fetch(`${API_BASE_URL}/activity`, {
+    const res = await fetchApi(`${API_BASE_URL}/activity`, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${session.token}`,

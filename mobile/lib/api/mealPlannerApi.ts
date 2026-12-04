@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import {
   isRecipeEligible,
   explainRecipeSelection,
@@ -190,7 +191,7 @@ function generateLocalPlan(preferences: MealPlanPreferences): MealPlanRecord {
 export const mealPlannerApi = {
   async getPreview(): Promise<MealPlanPreviewResponse> {
     try {
-      const res = await fetch(`${API_BASE_URL}/meal-plans/preview`);
+      const res = await fetchApi(`${API_BASE_URL}/meal-plans/preview`);
       if (res.ok) {
         return await res.json();
       }
@@ -228,7 +229,7 @@ export const mealPlannerApi = {
     const revision = accountRevision();
     if (token) {
       try {
-        const res = await fetch(`${API_BASE_URL}/meal-plans/saved`, {
+        const res = await fetchApi(`${API_BASE_URL}/meal-plans/saved`, {
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
@@ -265,7 +266,7 @@ export const mealPlannerApi = {
     const revision = accountRevision();
     if (token) {
       try {
-        const res = await fetch(`${API_BASE_URL}/meal-plans/generate`, {
+        const res = await fetchApi(`${API_BASE_URL}/meal-plans/generate`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
@@ -314,7 +315,7 @@ export const mealPlannerApi = {
 
     if (token) {
       try {
-        const res = await fetch(`${API_BASE_URL}/meal-plans/save`, {
+        const res = await fetchApi(`${API_BASE_URL}/meal-plans/save`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
@@ -349,7 +350,7 @@ export const mealPlannerApi = {
     const revision = accountRevision();
     if (token) {
       try {
-        const res = await fetch(`${API_BASE_URL}/meal-plans/substitute`, {
+        const res = await fetchApi(`${API_BASE_URL}/meal-plans/substitute`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
@@ -405,7 +406,7 @@ export const mealPlannerApi = {
     const revision = accountRevision();
     if (token) {
       try {
-        const res = await fetch(`${API_BASE_URL}/meal-plans/replace-meal`, {
+        const res = await fetchApi(`${API_BASE_URL}/meal-plans/replace-meal`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,

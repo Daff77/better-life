@@ -1,6 +1,11 @@
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import rateLimit from "express-rate-limit";
+import { randomBytes, randomUUID } from "node:crypto";
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { ensureDbReady } from "../db/index.js";
+import { emailVerifications, users } from "../db/schema.js";
+import { digestCode, requiresEmailVerification, sendVerificationCode } from "../services/emailVerification.js";
 import {
   RegisterInputSchema,
   LoginInputSchema,
@@ -9,22 +14,20 @@ import {
 } from "../schemas/validation.js";
 import { userRepository, profileRepository } from "../repositories/index.js";
 import { env } from "../config/env.js";
-import { authMiddleware } from "../middleware/auth.js";
+import { authMiddleware, issueSession, revokeSession } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { googleIdentity } from "../services/googleIdentity.js";
 
 export const authRouter = Router();
 
-function generateAuthToken(userId: string, email: string): string {
-  return jwt.sign(
-    {
-      userId,
-      email: email.toLowerCase(),
-    },
-    env.JWT_SECRET,
-    { expiresIn: "7d" }
-  );
-}
+const verificationLimit = rateLimit({ windowMs: 15 * 60_000, max: 5, skip: () => env.NODE_ENV === "test" });
+
+authRouter.post("/email-verification", verificationLimit, asyncHandler(async (req, res) => {
+  const { email } = CheckEmailInputSchema.parse(req.body);
+  const normalized = email.toLowerCase();
+  if (!(await userRepository.findByEmail(normalized))) await sendVerificationCode(normalized);
+  return res.status(202).json({ message: "Jika email dapat didaftarkan, kode verifikasi akan dikirim." });
+}));
 
 // 0. Check Email Availability (Server-authoritative precheck for signup step 1)
 authRouter.post(
@@ -68,16 +71,32 @@ authRouter.post(
       });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
-    const newUser = await userRepository.create({
-      id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    const mustVerify = requiresEmailVerification();
+    if (mustVerify && !parseResult.data.verificationCode) {
+      return res.status(400).json({ message: "Masukkan kode verifikasi email." });
+    }
+    const input = {
+      id: `user-${randomUUID()}`,
       name: name.trim(),
       email: normalizedEmail,
       phone: phone?.trim() || "",
-      passwordHash,
+      passwordHash: await bcrypt.hash(password, 10),
+    };
+    const db = await ensureDbReady();
+    const newUser = await db.transaction(async (tx) => {
+      if (mustVerify) {
+        const [verified] = await tx.delete(emailVerifications).where(and(
+          eq(emailVerifications.email, normalizedEmail),
+          eq(emailVerifications.codeDigest, digestCode(normalizedEmail, parseResult.data.verificationCode!)),
+          gt(emailVerifications.expiresAt, new Date()),
+        )).returning();
+        if (!verified) return null;
+      }
+      return userRepository.create(input, tx);
     });
+    if (!newUser) return res.status(400).json({ message: "Kode verifikasi tidak valid atau sudah kedaluwarsa." });
 
-    const token = generateAuthToken(newUser.id, newUser.email);
+    const token = await issueSession(req, res, newUser.id, newUser.email);
 
     return res.status(201).json({
       message: "User registered successfully",
@@ -143,7 +162,7 @@ authRouter.post(
     }
 
     const profile = await profileRepository.findByUserId(matchedUser.id);
-    const token = generateAuthToken(matchedUser.id, matchedUser.email);
+    const token = await issueSession(req, res, matchedUser.id, matchedUser.email);
 
     return res.json({
       message: "Login successful",
@@ -185,39 +204,21 @@ authRouter.post(
     const name = identity.name;
     const photoUrl = identity.picture;
 
-    let matchedUser = await userRepository.findByEmail(normalizedEmail);
+    let matchedUser = await userRepository.findByGoogleSubject(identity.sub);
     let isNewUser = false;
 
+    matchedUser ??= await userRepository.findByEmail(normalizedEmail);
     if (matchedUser?.googleSubject && matchedUser.googleSubject !== identity.sub) {
       return res
         .status(401)
         .json({ error: "Unauthorized", message: "Google account does not match." });
     }
 
-    const existingSubOwner = await userRepository.findByGoogleSubject(identity.sub);
-    if (existingSubOwner && matchedUser && existingSubOwner.id !== matchedUser.id) {
-      return res
-        .status(401)
-        .json({ error: "Unauthorized", message: "Google account is already linked elsewhere." });
-    }
-
-    if (
-      matchedUser &&
-      !matchedUser.googleSubject &&
-      !normalizedEmail.endsWith("@gmail.com") &&
-      !identity.hd
-    ) {
-      return res.status(401).json({
-        error: "Unauthorized",
-        message: "Sign in with your password to link this account.",
-      });
-    }
-
     if (!matchedUser) {
       isNewUser = true;
-      const dummyHash = await bcrypt.hash(`oauth_google_${Date.now()}_${identity.sub}`, 10);
+      const dummyHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
       matchedUser = await userRepository.create({
-        id: `google-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: `google-${randomUUID()}`,
         name: name?.trim() || normalizedEmail.split("@")[0] || "Google User",
         email: normalizedEmail,
         phone: "",
@@ -225,13 +226,23 @@ authRouter.post(
         googleSubject: identity.sub,
       });
     } else if (!matchedUser.googleSubject) {
-      matchedUser =
-        (await userRepository.update(matchedUser.id, { googleSubject: identity.sub })) ??
-        matchedUser;
+      const password = parseResult.data.password;
+      if (!password || !(await bcrypt.compare(password, matchedUser.passwordHash))) {
+        return res.status(409).json({
+          code: "GOOGLE_LINK_REAUTH_REQUIRED",
+          message: "Konfirmasi kata sandi Better Life untuk menghubungkan akun Google.",
+        });
+      }
+      const db = await ensureDbReady();
+      const [linked] = await db.update(users).set({ googleSubject: identity.sub, updatedAt: new Date() })
+        .where(and(eq(users.id, matchedUser.id), eq(users.passwordHash, matchedUser.passwordHash), isNull(users.googleSubject)))
+        .returning();
+      if (!linked) return res.status(409).json({ message: "Akun berubah. Silakan coba masuk kembali." });
+      matchedUser = linked;
     }
 
     const profile = await profileRepository.findByUserId(matchedUser.id);
-    const token = generateAuthToken(matchedUser.id, matchedUser.email);
+    const token = await issueSession(req, res, matchedUser.id, matchedUser.email);
 
     return res.json({
       message: "Google login successful",
@@ -249,6 +260,11 @@ authRouter.post(
     });
   })
 );
+
+authRouter.post("/logout", authMiddleware, asyncHandler(async (req, res) => {
+  await revokeSession(req, res);
+  return res.sendStatus(204);
+}));
 
 // 4. Authenticated User Profile Status (/me)
 authRouter.get(

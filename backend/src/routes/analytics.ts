@@ -85,7 +85,7 @@ analyticsRouter.get(
     if (!parseResult.success) {
       return res.status(400).json({
         error: "INVALID_QUERY_PARAMS",
-        details: parseResult.error.errors,
+        details: parseResult.error.issues,
       });
     }
 

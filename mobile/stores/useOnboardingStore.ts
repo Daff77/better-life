@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
 import { PersonalizationMetrics, PersonalizationSchema } from "@/lib/schemas";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -75,7 +76,7 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       const session = await sessionStorage.getSession();
       if (session?.token && revision === accountRevision()) {
         try {
-          const res = await fetch(`${API_BASE_URL}/profile`, {
+          const res = await fetchApi(`${API_BASE_URL}/profile`, {
             headers: { Authorization: `Bearer ${session.token}` },
           });
           if (res.status === 401 && revision === accountRevision()) {
@@ -195,7 +196,7 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
     try {
       const session = await sessionStorage.getSession();
       if (session?.token) {
-        const res = await fetch(`${API_BASE_URL}/profile/personalization`, {
+        const res = await fetchApi(`${API_BASE_URL}/profile/personalization`, {
           method: "PUT",
           headers: {
             Authorization: `Bearer ${session.token}`,

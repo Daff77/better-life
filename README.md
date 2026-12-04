@@ -251,6 +251,10 @@ CORS_ORIGIN=http://localhost:8081,http://localhost:8082,http://localhost:8085,ht
 # ENABLE_PAYMENT_SANDBOX=false
 ```
 
+For email/password registration, set `RESEND_API_KEY` and `EMAIL_VERIFICATION_FROM` on the backend. Use a sender on a verified Resend domain. Existing users can sign back in after migration. Linking an existing password account to Google requires its Better Life password.
+
+Serve Expo Web over HTTPS with the API on the same site and add the web origin to `CORS_ORIGIN`. Web sessions use an HttpOnly cookie. Android and iOS use SecureStore. Deploy the updated API and app together because existing tokens must be replaced by signing in again.
+
 > **Production Security Rules (`NODE_ENV=production`):** The server refuses to start if `JWT_SECRET` uses a default placeholder or is shorter than 32 characters, or if `CORS_ORIGIN` contains `*` or is empty.
 
 ### Mobile (`mobile/.env`)

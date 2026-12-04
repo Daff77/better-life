@@ -1,26 +1,13 @@
 import { Router, Request, Response } from "express";
-import jwt from "jsonwebtoken";
 import { recipeRepository } from "../repositories/index.js";
-import { authMiddleware } from "../middleware/auth.js";
+import { authMiddleware, resolveAuthenticatedUser } from "../middleware/auth.js";
 import { requireEntitlement } from "../middleware/entitlement.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { Entitlement } from "../types/subscription.js";
 import { subscriptionService } from "../services/subscriptionService.js";
-import { env } from "../config/env.js";
 
 export const recipesRouter = Router();
 
-function resolveOptionalUser(req: Request): string | null {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
-  try {
-    const token = authHeader.split(" ")[1];
-    const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string };
-    return decoded.userId;
-  } catch {
-    return null;
-  }
-}
 
 // 1. GET /api/recipes/premium-collections — Exclusive chef-curated collections (Premium only)
 recipesRouter.get(
@@ -43,7 +30,7 @@ recipesRouter.get(
 recipesRouter.get(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
-    const userId = resolveOptionalUser(req);
+    const userId = (await resolveAuthenticatedUser(req))?.userId;
     const isPremiumUser = userId
       ? await subscriptionService.isUserEntitled(userId, Entitlement.PREMIUM_RECIPES)
       : false;
@@ -79,7 +66,7 @@ recipesRouter.get(
     }
 
     if (recipe.isPremium) {
-      const userId = resolveOptionalUser(req);
+      const userId = (await resolveAuthenticatedUser(req))?.userId;
       const isPremiumUser = userId
         ? await subscriptionService.isUserEntitled(userId, Entitlement.PREMIUM_RECIPES)
         : false;

@@ -46,6 +46,18 @@ app.use(
   })
 );
 
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.NODE_ENV === "test",
+});
+app.use("/api", apiLimiter);
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 app.use("/api/assistant", assistantRouter);
 
 // 3. Body Parser with Raw Buffer Capture for Webhook Signature Verification
@@ -71,18 +83,6 @@ app.use(async (_req, _res, next) => {
 });
 
 // 5. Rate Limiting for API and Sensitive Auth Endpoints
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 600,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    error: "Too Many Requests",
-    message: "Too many API requests from this client. Please try again shortly.",
-  },
-  skip: () => env.NODE_ENV === "test",
-});
-
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
@@ -108,7 +108,6 @@ app.get("/health", (_req: Request, res: Response) => {
 });
 
 // 7. Modular Route Registrations
-app.use("/api", apiLimiter);
 app.use("/api/auth", authLimiter, authRouter);
 app.use("/api/profile", profileRouter);
 app.use("/api/meals", mealsRouter);

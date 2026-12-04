@@ -504,7 +504,7 @@ export function AssistantChat({ request }: Props) {
           </Pressable>
         </View>
         <AppText style={{ color: Colors.neutral.muted, fontSize: 12, textAlign: "center" }}>
-          Pesan dikirim ke penyedia AI saat Anda menekan Kirim. AI bisa keliru; informasi umum, bukan diagnosis.
+          Pesan dikirim ke penyedia AI. Riwayat disinkronkan ke akun dan bisa dihapus dari Riwayat. AI bisa keliru dan tidak memberi diagnosis.
         </AppText>
       </View>
 

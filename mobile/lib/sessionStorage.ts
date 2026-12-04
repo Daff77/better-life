@@ -1,5 +1,6 @@
 import { PersonalizationMetrics } from "./schemas";
 import { accountStorageKey } from "./accountScope";
+import { COOKIE_SESSION_MARKER, isBrowserSession } from "./api/transport";
 
 export interface StoredUser {
   id?: string;
@@ -130,6 +131,10 @@ export const sessionStorage = {
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw) as SessionData & { password?: unknown };
+      if (isBrowserSession() && parsed?.token !== COOKIE_SESSION_MARKER) {
+        await deleteStorageItem(SESSION_KEY);
+        return null;
+      }
       // Ensure no legacy password field survives inside session payload
       if (parsed && typeof parsed === "object" && "password" in parsed) {
         delete parsed.password;
@@ -157,7 +162,7 @@ export const sessionStorage = {
         user: cleanUser,
         isAuthenticated: Boolean(session.isAuthenticated),
         onboardingCompleted: Boolean(session.onboardingCompleted),
-        ...(session.token ? { token: session.token } : {}),
+        ...(session.token ? { token: isBrowserSession() ? COOKIE_SESSION_MARKER : session.token } : {}),
       })
     );
   },

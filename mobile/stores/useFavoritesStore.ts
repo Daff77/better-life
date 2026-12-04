@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
 import { accountRevision, accountStorageKey } from "@/lib/accountScope";
 import { getStorageItem, setStorageItem } from "@/lib/journalStorage";
@@ -132,7 +133,7 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
     try {
       const session = await sessionStorage.getSession();
       if (session?.token && rev === accountRevision()) {
-        const res = await fetch(`${API_BASE_URL}/profile/favorites`, {
+        const res = await fetchApi(`${API_BASE_URL}/profile/favorites`, {
           headers: { Authorization: `Bearer ${session.token}` },
         });
         if (res.status === 401 && rev === accountRevision()) {
@@ -189,7 +190,7 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
       try {
         const session = await sessionStorage.getSession();
         if (session?.token && rev === accountRevision()) {
-          const res = await fetch(
+          const res = await fetchApi(
             `${API_BASE_URL}/profile/favorites/${encodeURIComponent(itemId)}`,
             {
               method: "DELETE",
@@ -233,7 +234,7 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
     try {
       const session = await sessionStorage.getSession();
       if (session?.token && rev === accountRevision()) {
-        const res = await fetch(`${API_BASE_URL}/profile/favorites`, {
+        const res = await fetchApi(`${API_BASE_URL}/profile/favorites`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${session.token}`,
@@ -296,7 +297,7 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
         const session = await sessionStorage.getSession();
         if (session?.token) {
           for (const fav of mapped) {
-            await fetch(`${API_BASE_URL}/profile/favorites`, {
+            await fetchApi(`${API_BASE_URL}/profile/favorites`, {
               method: "POST",
               headers: {
                 Authorization: `Bearer ${session.token}`,

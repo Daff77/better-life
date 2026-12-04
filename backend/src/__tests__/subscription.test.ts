@@ -313,9 +313,31 @@ describe("Backend Premium Membership & Entitlements Security Suite", () => {
       assert.equal((await subscriptionService.getStatusResponse(freeUserId)).tier, "free");
     });
 
-    it("should reject unsigned/forged webhooks with 401 and process signed webhooks idempotently", async () => {
+    it("validates Stripe checkout readiness and fulfills a confirmed payment once", async (t) => {
       const secret = "whsec_test_verified_secret_key_123456";
       process.env.STRIPE_WEBHOOK_SECRET = secret;
+      process.env.STRIPE_SECRET_KEY = "stripe_fixture_key";
+      process.env.STRIPE_PRICE_ANNUAL = "price_annual_fixture";
+      t.after(() => {
+        delete process.env.STRIPE_SECRET_KEY;
+        delete process.env.STRIPE_PRICE_ANNUAL;
+      });
+      const line = { price: { id: "price_annual_fixture" }, quantity: 1 };
+      const period = Math.floor(Date.now() / 1000) + 365 * 86400;
+      const checkout = {
+        id: "cs_test_001", client_reference_id: freeUserId, customer: "cus_verified_1",
+        metadata: { userId: freeUserId, planId: "annual" },
+        status: "complete", payment_status: "paid", mode: "subscription", livemode: false,
+        line_items: { data: [line], has_more: false },
+        subscription: {
+          id: "sub_verified_1", customer: "cus_verified_1", status: "active",
+          items: { data: [{ ...line, current_period_end: period }] },
+        },
+      };
+      t.mock.method(globalThis, "fetch", async (url: string) => {
+        assert.equal(new URL(url).pathname, "/v1/checkout/sessions/cs_test_001");
+        return Response.json(checkout);
+      });
 
       const bodyObj = {
         id: "evt_signed_stripe_001",
@@ -325,6 +347,7 @@ describe("Backend Premium Membership & Entitlements Security Suite", () => {
             id: "cs_test_001",
             client_reference_id: freeUserId,
             customer: "cus_verified_1",
+            payment_status: "paid",
             metadata: { userId: freeUserId, planId: "annual" },
           },
         },
@@ -339,28 +362,27 @@ describe("Backend Premium Membership & Entitlements Security Suite", () => {
       assert.equal(unsignedRes.status, 401);
       assert.equal((await subscriptionService.getStatusResponse(freeUserId)).isPremium, false);
 
-      // Valid HMAC-SHA256 Stripe-Signature
-      const ts = Math.floor(Date.now() / 1000);
-      const sig = crypto
-        .createHmac("sha256", secret)
-        .update(`${ts}.${rawJson}`, "utf8")
-        .digest("hex");
+      const sendStripeEvent = (body: Record<string, unknown>) => {
+        const raw = JSON.stringify(body);
+        const ts = Math.floor(Date.now() / 1000);
+        const sig = crypto.createHmac("sha256", secret).update(`${ts}.${raw}`, "utf8").digest("hex");
+        return request(app).post("/api/subscription/webhook")
+          .set("Content-Type", "application/json").set("stripe-signature", `t=${ts},v1=${sig}`).send(raw);
+      };
+      const pending = await sendStripeEvent({ ...bodyObj, data: {
+        object: { ...bodyObj.data.object, payment_status: "unpaid" },
+      } });
+      assert.equal(pending.status, 200);
+      assert.equal(pending.body.ignored, true);
+      assert.equal((await subscriptionService.getStatusResponse(freeUserId)).isPremium, false);
 
-      const firstRes = await request(app)
-        .post("/api/subscription/webhook")
-        .set("Content-Type", "application/json")
-        .set("stripe-signature", `t=${ts},v1=${sig}`)
-        .send(rawJson);
+      const firstRes = await sendStripeEvent(bodyObj);
       assert.equal(firstRes.status, 200);
       assert.equal(firstRes.body.duplicate, false);
       assert.equal((await subscriptionService.getStatusResponse(freeUserId)).isPremium, true);
 
       // Duplicate delivery with identical eventId must be idempotent
-      const secondRes = await request(app)
-        .post("/api/subscription/webhook")
-        .set("Content-Type", "application/json")
-        .set("stripe-signature", `t=${ts},v1=${sig}`)
-        .send(rawJson);
+      const secondRes = await sendStripeEvent({ ...bodyObj, id: "evt_signed_async_fixture", type: "checkout.session.async_payment_succeeded" });
       assert.equal(secondRes.status, 200);
       assert.equal(secondRes.body.duplicate, true);
     });

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
-import { AppText, Button } from "@/components/ui";
+import { AppText, Button, TextField } from "@/components/ui";
 import { CloseIconSvg } from "@/constants/Assets";
 import { useAuthStore } from "@/stores/useAuthStore";
 
@@ -10,6 +10,14 @@ export default function GoogleAuthCallback() {
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
   const [statusMessage, setStatusMessage] = useState("Verifying Google credentials...");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pendingLink, setPendingLink] = useState<{ email: string; idToken: string } | null>(null);
+  const [password, setPassword] = useState("");
+  const [linking, setLinking] = useState(false);
+
+  function openAccount(isNewUser?: boolean) {
+    router.replace(isNewUser || !useAuthStore.getState().onboardingCompleted
+      ? "/(onboarding)" : "/(app)/(tabs)");
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -101,13 +109,12 @@ export default function GoogleAuthCallback() {
         // Direct same-window redirect fallback
         setStatusMessage("Signing in to Better Life...");
         const result = await loginWithGoogle(googleUser);
-        if (!result.success) throw new Error(result.error || "Google login failed");
-
-        if (result.isNewUser || !useAuthStore.getState().onboardingCompleted) {
-          router.replace("/(onboarding)");
-        } else {
-          router.replace("/(app)/(tabs)");
+        if (result.needsLinkPassword) {
+          setPendingLink({ email: googleUser.email, idToken });
+          return;
         }
+        if (!result.success) throw new Error(result.error || "Google login failed");
+        openAccount(result.isNewUser);
       } catch (err: any) {
         setErrorMessage(err.message || "An error occurred during Google authentication.");
       }
@@ -115,6 +122,35 @@ export default function GoogleAuthCallback() {
 
     processAuth();
   }, []);
+
+  async function confirmLink() {
+    if (!pendingLink || linking) return;
+    setLinking(true);
+    setErrorMessage(null);
+    const result = await loginWithGoogle({ ...pendingLink, password });
+    setPassword("");
+    setLinking(false);
+    if (!result.success) {
+      setErrorMessage(result.error || "Pengaitan akun Google gagal.");
+      return;
+    }
+    setPendingLink(null);
+    openAccount(result.isNewUser);
+  }
+
+  if (pendingLink) {
+    return (
+      <View className="flex-1 bg-canvas items-center justify-center p-6">
+        <View className="w-full max-w-xs gap-4">
+          <AppText weight="bold" className="text-lg text-ink">Hubungkan akun Google</AppText>
+          <TextField label="Kata sandi Better Life" value={password} onChangeText={setPassword}
+            password error={errorMessage ?? undefined} />
+          <Button title="Hubungkan akun" onPress={confirmLink} disabled={linking || password.length < 6} />
+          <Button title="Batal" onPress={() => router.replace("/(auth)/login")} />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View className="flex-1 bg-canvas items-center justify-center p-6">

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const RegisterInputSchema = z.object({
+  verificationCode: z.string().trim().toUpperCase().regex(/^[0-9A-F]{12}$/).optional(),
   name: z.string().trim().min(2, "Name must have at least 2 characters").max(120, "Name is too long"),
   email: z.string().trim().email("Invalid email address").max(254, "Email is too long"),
   phone: z
@@ -33,6 +34,7 @@ export const CheckEmailInputSchema = z.object({
 
 export const GoogleAuthInputSchema = z.object({
   idToken: z.string().min(1).max(16000),
+  password: z.string().min(6).max(128).optional(),
 });
 
 export const UpdateProfileInputSchema = z.object({
@@ -244,7 +246,7 @@ export const WebhookEventInputSchema = z.object({
   subscriptionId: z.string().optional(),
   planId: z.enum(["monthly", "annual", "lifetime"]).optional(),
   currentPeriodEnd: z.string().datetime().optional(),
-  payload: z.record(z.any()),
+  payload: z.record(z.string(), z.unknown()),
 });
 
 export const MealPlanPreferencesInputSchema = z.object({

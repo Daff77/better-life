@@ -20,6 +20,19 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const emailVerifications = pgTable("email_verifications", {
+  email: text("email").primaryKey(),
+  codeDigest: text("code_digest").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  resendAfter: timestamp("resend_after").notNull(),
+});
+
+export const authSessions = pgTable("auth_sessions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at").notNull(),
+});
+
 // 2. Profiles & Personalization table
 export const profiles = pgTable("profiles", {
   id: text("id").primaryKey(),

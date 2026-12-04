@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
 import { accountRevision, accountStorageKey } from "@/lib/accountScope";
 import { getStorageItem, setStorageItem } from "@/lib/journalStorage";
@@ -194,7 +195,7 @@ async function syncReminderSnapshotToServer(snapshot: ReminderSettingsSnapshot, 
   try {
     const session = await sessionStorage.getSession();
     if (!session?.token || expectedRevision !== accountRevision()) return;
-    const res = await fetch(`${API_BASE_URL}/profile/reminders`, {
+    const res = await fetchApi(`${API_BASE_URL}/profile/reminders`, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${session.token}`,
@@ -290,7 +291,7 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       try {
         const session = await sessionStorage.getSession();
         if (session?.token && rev === accountRevision()) {
-          const res = await fetch(`${API_BASE_URL}/profile/reminders`, {
+          const res = await fetchApi(`${API_BASE_URL}/profile/reminders`, {
             headers: { Authorization: `Bearer ${session.token}` },
           });
           if (res.status === 401 && rev === accountRevision()) {

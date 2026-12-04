@@ -5,7 +5,31 @@ import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import { spawn, ChildProcess } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { parseEnvironment, isOriginAllowed } from "../config/env.js";
+import { ensureDbReady, closeDatabase } from "../db/index.js";
+import { emailVerifications } from "../db/schema.js";
+
+const restartJwtSecret = "test_persistent_restart_jwt_secret_key_32chars_ok";
+const verificationCode = "123456ABCDEF";
+
+async function seedVerificationFixtures(dbDir: string) {
+  const previous = process.env.TEST_DATABASE_URL;
+  process.env.TEST_DATABASE_URL = `pglite://${dbDir}`;
+  try {
+    const db = await ensureDbReady();
+    await db.insert(emailVerifications).values(["rina@example.com", "budi@example.com", "citra@example.com"].map(email => ({
+      email,
+      codeDigest: createHmac("sha256", restartJwtSecret).update(JSON.stringify([email, verificationCode])).digest("hex"),
+      expiresAt: new Date(Date.now() + 600_000),
+      resendAfter: new Date(),
+    })));
+  } finally {
+    await closeDatabase();
+    if (previous === undefined) delete process.env.TEST_DATABASE_URL;
+    else process.env.TEST_DATABASE_URL = previous;
+  }
+}
 
 function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -44,7 +68,7 @@ function startBackendProcess(port: number, dbDir: string): ChildProcess {
     DATABASE_URL: `pglite://${dbDir}`,
     ENABLE_PAYMENT_SANDBOX: "true",
     CORS_ORIGIN: "http://localhost:8081,https://allowed.betterlife.id",
-    JWT_SECRET: "test_persistent_restart_jwt_secret_key_32chars_ok",
+    JWT_SECRET: restartJwtSecret,
   };
   delete childEnv.NODE_TEST_CONTEXT;
   delete childEnv.TEST_DATABASE_URL;
@@ -85,6 +109,7 @@ describe("Database Persistence Across Real Process Restart & Production Config H
     let proc2: ChildProcess | null = null;
 
     try {
+      await seedVerificationFixtures(tempDbDir);
       proc1 = startBackendProcess(port1, tempDbDir);
       await waitForHealth(baseUrl1);
 
@@ -97,6 +122,7 @@ describe("Database Persistence Across Real Process Restart & Production Config H
           email: "rina@example.com",
           phone: "+62811223344",
           password: "SecurePass123!",
+          verificationCode,
         }),
       });
       assert.equal(regARes.status, 201);
@@ -112,6 +138,7 @@ describe("Database Persistence Across Real Process Restart & Production Config H
           email: "budi@example.com",
           phone: "+62855667788",
           password: "SecurePass456!",
+          verificationCode,
         }),
       });
       assert.equal(regBRes.status, 201);
@@ -399,6 +426,7 @@ describe("Database Persistence Across Real Process Restart & Production Config H
         body: JSON.stringify({
           name: "Citra Tanpa HP",
           email: "citra@example.com",
+          verificationCode,
           phone: "",
           password: "SecurePass123!",
         }),

@@ -34,6 +34,8 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
   const [clientIdInput, setClientIdInput] = useState("");
   const [hasConfiguredId, setHasConfiguredId] = useState(false);
   const [viewMode, setViewMode] = useState<"connecting" | "setup">("connecting");
+  const [pendingLink, setPendingLink] = useState<NonNullable<Awaited<ReturnType<typeof googleAuthService.signInWithGoogle>>["user"]> | null>(null);
+  const [linkPassword, setLinkPassword] = useState("");
 
   useEffect(() => {
     if (visible) {
@@ -43,6 +45,8 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
       setErrorMessage(null);
       setIsLoading(false);
       setViewMode("connecting");
+      setPendingLink(null);
+      setLinkPassword("");
     }
   }, [visible]);
 
@@ -50,12 +54,22 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
     setIsLoading(true);
     setErrorMessage(null);
 
-    const result = await googleAuthService.signInWithGoogle();
+    const result = pendingLink
+      ? { success: true, user: pendingLink, error: undefined }
+      : await googleAuthService.signInWithGoogle();
 
     if (result.success && result.user) {
-      const authResult = await loginWithGoogle(result.user);
+      const authResult = await loginWithGoogle({ ...result.user, ...(pendingLink ? { password: linkPassword } : {}) });
       setIsLoading(false);
+      if (authResult.needsLinkPassword) {
+        setPendingLink(result.user);
+        setLinkPassword("");
+        setErrorMessage(authResult.error || "Konfirmasi kata sandi Better Life.");
+        return;
+      }
       if (!authResult.success) { setErrorMessage(authResult.error || "Login Google gagal."); return; }
+      setPendingLink(null);
+      setLinkPassword("");
       onClose();
 
       if (onSuccess) {
@@ -108,6 +122,8 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
   const handleModalClose = () => {
     if (isLoading) return;
     setErrorMessage(null);
+    setPendingLink(null);
+    setLinkPassword("");
     onClose();
   };
 
@@ -159,10 +175,20 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
                   </View>
                 ) : (
                   <View className="w-full gap-y-3">
+                    {pendingLink && (
+                      <Input
+                        placeholder="Kata sandi Better Life"
+                        accessibilityLabel="Kata sandi Better Life"
+                        value={linkPassword}
+                        onChangeText={setLinkPassword}
+                        secureTextEntry
+                      />
+                    )}
                     <Button
-                      title="Masuk dengan Akun Google (Resmi)"
+                      title={pendingLink ? "Hubungkan akun Google" : "Masuk dengan akun Google"}
                       variant="primary"
                       onPress={launchRealGoogleLogin}
+                      disabled={Boolean(pendingLink && linkPassword.length < 6)}
                       className="w-full"
                     />
 
@@ -177,7 +203,7 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
                       </AppText>
                     </PressableScale>
 
-                    <PressableScale
+                    {!pendingLink && <PressableScale
                       onPress={() => setViewMode("setup")}
                       pressedScale={0.96}
                       className="py-1 self-center mt-1 flex-row items-center gap-x-1.5"
@@ -186,7 +212,7 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
                       <AppText weight="semibold" className="text-[11px] text-neutral-muted">
                         Pengaturan Google Client ID
                       </AppText>
-                    </PressableScale>
+                    </PressableScale>}
                   </View>
                 )}
               </FadeInView>

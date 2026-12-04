@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
 import { AuthUser, AuthUserSchema } from "@/lib/schemas";
 import { sessionStorage } from "@/lib/sessionStorage";
@@ -23,13 +24,16 @@ interface AuthState {
     email: string;
     photoUrl?: string;
     idToken?: string;
-  }) => Promise<{ success: boolean; error?: string; isNewUser?: boolean }>;
+    password?: string;
+  }) => Promise<{ success: boolean; error?: string; isNewUser?: boolean; needsLinkPassword?: boolean }>;
   signup: (data: {
     name: string;
     email: string;
     password: string;
     phone?: string;
+    verificationCode?: string;
   }) => Promise<{ success: boolean; error?: string }>;
+  requestEmailVerification: (email: string) => Promise<{ success: boolean; error?: string }>;
   checkEmailAvailability: (email: string) => Promise<{ available: boolean; error?: string }>;
   logout: (options?: { reason?: string }) => Promise<void>;
   clearSessionNotice: () => void;
@@ -47,7 +51,7 @@ async function fetchWithTimeout(
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    return await fetch(url, {
+    return await fetchApi(url, {
       ...init,
       ...(controller ? { signal: controller.signal } : {}),
     });
@@ -360,6 +364,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     email: string;
     photoUrl?: string;
     idToken?: string;
+    password?: string;
   }) => {
     if (!data.idToken) {
       return {
@@ -373,9 +378,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const response = await fetchWithTimeout(`${API_BASE_URL}/auth/google`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken: data.idToken }),
+        body: JSON.stringify({ idToken: data.idToken, password: data.password }),
       });
       if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        if (error.code === "GOOGLE_LINK_REAUTH_REQUIRED") {
+          return { success: false, needsLinkPassword: true, error: error.message };
+        }
         return {
           success: false,
           error: "Identitas Google ditolak server. Silakan login ulang.",
@@ -437,11 +446,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return { success: true, isNewUser: isNew };
   },
 
+  requestEmailVerification: async (email) => {
+    try {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/auth/email-verification`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (response.ok) return { success: true };
+    } catch {
+      // Report the same recovery message for transport and delivery failures.
+    }
+    return { success: false, error: "Kode belum dapat dikirim. Silakan coba lagi." };
+  },
+
   signup: async (data: {
     name: string;
     email: string;
     password: string;
     phone?: string;
+    verificationCode?: string;
   }) => {
     const trimmedEmail = data.email.trim().toLowerCase();
     const trimmedName = data.name.trim();
@@ -471,6 +495,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           email: trimmedEmail,
           phone: trimmedPhone,
           password: data.password,
+          verificationCode: data.verificationCode,
         }),
       });
 
@@ -540,6 +565,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async (options?: { reason?: string }) => {
+    const session = await sessionStorage.getSession();
+    const revoke = session?.token
+      ? fetchWithTimeout(`${API_BASE_URL}/auth/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${session.token}` },
+        }, 3000).catch(() => undefined)
+      : undefined;
     await sessionStorage.clearSession();
     await activateAccount();
     set({
@@ -549,6 +581,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       sessionNotice: options?.reason ?? null,
       isLoading: false,
     });
+    await revoke;
   },
 
   setOnboardingCompleted: async (completed: boolean) => {

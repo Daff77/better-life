@@ -28,5 +28,19 @@ test("Google login verifies signatures, issuer, audience, expiry and email befor
     const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${accepted.body.token}`);
     assert.equal(me.status, 200);
     assert.equal(me.body.user.email, claims.email);
+
+    const email = "link-fixture@gmail.com";
+    const password = "fixture-link-password";
+    const existing = await request(app).post("/api/auth/register")
+      .send({ name: "Link Fixture", email, password });
+    assert.equal(existing.status, 201);
+    const linkToken = sign({ email, sub: "google-link-fixture" });
+    const linkRequired = await request(app).post("/api/auth/google").send({ idToken: linkToken });
+    assert.equal(linkRequired.status, 409);
+    assert.equal(linkRequired.body.code, "GOOGLE_LINK_REAUTH_REQUIRED");
+    const linked = await request(app).post("/api/auth/google").send({ idToken: linkToken, password });
+    assert.equal(linked.status, 200);
+    assert.equal(linked.body.user.id, existing.body.user.id);
+    assert.equal((await request(app).post("/api/auth/google").send({ idToken: linkToken })).status, 200);
   } finally { certs.mock.restore(); }
 });

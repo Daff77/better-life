@@ -228,8 +228,8 @@ export const userRepository = {
     phone?: string;
     passwordHash: string;
     googleSubject?: string | null;
-  }): Promise<UserEntity> {
-    const db = (await ensureDbReady()) as any;
+  }, db: any = undefined): Promise<UserEntity> {
+    db ??= await ensureDbReady();
     const now = new Date();
     const [created] = await db
       .insert(schema.users)
@@ -706,8 +706,18 @@ export const activityRepository = {
 // 6. SUBSCRIPTION & IDEMPOTENT PAYMENT EVENTS REPOSITORY
 // ============================================================================
 export const subscriptionRepository = {
-  async findByUserId(userId: string): Promise<SubscriptionRecord | null> {
-    const db = (await ensureDbReady()) as any;
+  async updateStripeStatus(userId: string, subscriptionId: string, fields: Pick<SubscriptionRecord,
+    "tier" | "status" | "currentPeriodEnd" | "cancelAtPeriodEnd">): Promise<void> {
+    const db = await ensureDbReady();
+    await db.update(schema.subscriptions).set({ ...fields, updatedAt: new Date() }).where(and(
+      eq(schema.subscriptions.userId, userId),
+      eq(schema.subscriptions.externalSubscriptionId, subscriptionId),
+      eq(schema.subscriptions.billingProvider, "stripe"),
+    ));
+  },
+
+  async findByUserId(userId: string, db: any = undefined): Promise<SubscriptionRecord | null> {
+    db ??= await ensureDbReady();
     const rows = await db
       .select()
       .from(schema.subscriptions)
@@ -716,8 +726,17 @@ export const subscriptionRepository = {
     return rows[0] ? mapSubscriptionRow(rows[0]) : null;
   },
 
-  async upsert(record: SubscriptionRecord): Promise<SubscriptionRecord> {
-    const db = (await ensureDbReady()) as any;
+  async findByStripeSubscriptionId(id: string): Promise<SubscriptionRecord | null> {
+    const db = await ensureDbReady();
+    const rows = await db.select().from(schema.subscriptions).where(and(
+      eq(schema.subscriptions.externalSubscriptionId, id),
+      eq(schema.subscriptions.billingProvider, "stripe")
+    )).limit(1);
+    return rows[0] ? mapSubscriptionRow(rows[0]) : null;
+  },
+
+  async upsert(record: SubscriptionRecord, db: any = undefined): Promise<SubscriptionRecord> {
+    db ??= await ensureDbReady();
     const now = record.updatedAt ?? new Date();
     await db
       .insert(schema.subscriptions)
@@ -755,11 +774,11 @@ export const subscriptionRepository = {
           updatedAt: now,
         },
       });
-    return (await this.findByUserId(record.userId))!;
+    return (await this.findByUserId(record.userId, db))!;
   },
 
-  async findPaymentEvent(eventId: string): Promise<PaymentEventRecord | null> {
-    const db = (await ensureDbReady()) as any;
+  async findPaymentEvent(eventId: string, db: any = undefined): Promise<PaymentEventRecord | null> {
+    db ??= await ensureDbReady();
     const rows = await db
       .select()
       .from(schema.paymentEvents)
@@ -780,9 +799,10 @@ export const subscriptionRepository = {
   },
 
   async recordPaymentEventIdempotent(
-    record: PaymentEventRecord
+    record: PaymentEventRecord,
+    db: any = undefined
   ): Promise<{ inserted: boolean; existing: PaymentEventRecord }> {
-    const db = (await ensureDbReady()) as any;
+    db ??= await ensureDbReady();
     const insertedRows = await db
       .insert(schema.paymentEvents)
       .values({
@@ -801,7 +821,7 @@ export const subscriptionRepository = {
     if (insertedRows.length > 0) {
       return { inserted: true, existing: record };
     }
-    const existing = await this.findPaymentEvent(record.eventId);
+    const existing = await this.findPaymentEvent(record.eventId, db);
     return { inserted: false, existing: existing ?? record };
   },
 

@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { FoodItem, FoodItemSchema } from "@/lib/schemas";
 import { MOCK_RECIPES } from "@/data/mockRecipes";
 import { sessionStorage } from "@/lib/sessionStorage";
@@ -28,7 +29,7 @@ export const recipesApi = {
       if (session?.token) {
         headers.Authorization = `Bearer ${session.token}`;
       }
-      const res = await fetch(`${API_BASE_URL}/recipes`, { headers });
+      const res = await fetchApi(`${API_BASE_URL}/recipes`, { headers });
       if (res.ok) {
         const data = await res.json();
         return data.map((item: any) => FoodItemSchema.parse(item));
@@ -46,7 +47,7 @@ export const recipesApi = {
       if (session?.token) {
         headers.Authorization = `Bearer ${session.token}`;
       }
-      const res = await fetch(`${API_BASE_URL}/recipes/${encodeURIComponent(id)}`, { headers });
+      const res = await fetchApi(`${API_BASE_URL}/recipes/${encodeURIComponent(id)}`, { headers });
       if (res.ok) {
         const data = await res.json();
         return FoodItemSchema.parse(data);

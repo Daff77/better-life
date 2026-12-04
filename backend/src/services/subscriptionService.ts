@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
+import { z } from "zod";
 import { subscriptionRepository } from "../repositories/index.js";
+import { ensureDbReady } from "../db/index.js";
 import {
   MembershipTier,
   SubscriptionStatus,
@@ -11,6 +13,32 @@ import {
   SubscriptionRecord,
   SubscriptionStatusResponse,
 } from "../types/subscription.js";
+
+const stripePrice = z.object({
+  price: z.object({ id: z.string() }),
+  quantity: z.number().optional(),
+  current_period_end: z.number().optional(),
+});
+const stripeSubscription = z.object({
+  id: z.string(),
+  customer: z.string(),
+  status: z.string(),
+  cancel_at_period_end: z.boolean().optional(),
+  current_period_end: z.number().optional(),
+  items: z.object({ data: z.array(stripePrice).max(100), has_more: z.boolean().optional() }),
+});
+const stripeCheckout = z.object({
+  id: z.string(),
+  client_reference_id: z.string().nullable(),
+  customer: z.string().nullable(),
+  metadata: z.object({ userId: z.string(), planId: z.enum(["monthly", "annual", "lifetime"]) }),
+  status: z.string(),
+  payment_status: z.string(),
+  mode: z.string(),
+  livemode: z.boolean(),
+  line_items: z.object({ data: z.array(stripePrice).max(10), has_more: z.boolean() }),
+  subscription: stripeSubscription.nullable(),
+});
 
 export interface PaymentReadinessReport {
   configuredProviders: BillingProvider[];
@@ -62,6 +90,102 @@ export function verifyStripeWebhookSignature(
 }
 
 export class SubscriptionService {
+  private async getStripeCheckout(sessionId: string, userId: string) {
+    const secret = process.env.STRIPE_SECRET_KEY?.trim();
+    if (!secret || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) {
+      throw new Error("Invalid Stripe Checkout session.");
+    }
+    const params = new URLSearchParams();
+    params.append("expand[]", "line_items");
+    params.append("expand[]", "subscription");
+    const response = await fetch(
+      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}?${params}`,
+      { headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(10000) }
+    );
+    if (!response.ok) throw new Error("Could not verify Stripe Checkout session.");
+    const session = stripeCheckout.parse(await response.json());
+    if (process.env.NODE_ENV === "production" && !session.livemode) throw new Error("Stripe Checkout is not live.");
+    if (session.id !== sessionId || session.client_reference_id !== userId || session.metadata?.userId !== userId) {
+      throw new Error("Stripe Checkout session could not be matched to this account.");
+    }
+    if (session.status !== "complete" || session.payment_status !== "paid") {
+      throw new Error("Payment has not been completed yet.");
+    }
+    const planId = session.metadata.planId;
+    const priceId = process.env[`STRIPE_PRICE_${planId.toUpperCase()}`]?.trim();
+    const lines = session.line_items?.data;
+    const recurring = planId !== "lifetime";
+    if (
+      !priceId || session.mode !== (recurring ? "subscription" : "payment") ||
+      session.line_items?.has_more !== false || !Array.isArray(lines) || lines.length !== 1 ||
+      lines[0]?.price?.id !== priceId || lines[0]?.quantity !== 1
+    ) {
+      throw new Error("Stripe Checkout items do not match the configured plan.");
+    }
+    const subscription = session.subscription;
+    const period = subscription?.items?.data?.[0]?.current_period_end ?? subscription?.current_period_end;
+    if (recurring && (subscription?.status !== "active" || !subscription.id.startsWith("sub_") ||
+      subscription.customer !== session.customer || subscription.items.data.length !== 1 ||
+      subscription.items.has_more === true || subscription.items.data[0]?.price.id !== priceId ||
+      typeof period !== "number" || !Number.isSafeInteger(period) || period * 1000 <= Date.now())) {
+      throw new Error("Stripe subscription is not active.");
+    }
+    return {
+      planId,
+      subscriptionId: recurring ? subscription!.id : sessionId,
+      customerId: session.customer,
+      periodEnd: recurring ? new Date(period! * 1000) : null,
+    };
+  }
+
+  public async fulfillStripeCheckout(userId: string, sessionId: string) {
+    const existing = await subscriptionRepository.findPaymentEvent(sessionId);
+    if (existing) {
+      if (existing.provider !== "stripe" || existing.userId !== userId) {
+        throw new Error("Transaction belongs to a different account.");
+      }
+      return { duplicate: true };
+    }
+    const checkout = await this.getStripeCheckout(sessionId, userId);
+    const db = await ensureDbReady();
+    return db.transaction(async (tx) => {
+      const now = new Date();
+      const { inserted, existing: event } = await subscriptionRepository.recordPaymentEventIdempotent({
+        id: crypto.randomUUID(),
+        eventId: sessionId,
+        eventType: "subscription.created",
+        provider: "stripe",
+        userId,
+        subscriptionId: checkout.subscriptionId,
+        payload: { planId: checkout.planId },
+        processedAt: now,
+      }, tx);
+      if (!inserted) {
+        if (event.provider !== "stripe" || event.userId !== userId) throw new Error("Transaction belongs to a different account.");
+        return { duplicate: true };
+      }
+      const current = await subscriptionRepository.findByUserId(userId, tx);
+      await subscriptionRepository.upsert({
+        id: current?.id || `sub-${userId}`,
+        userId,
+        tier: "premium",
+        status: "premium_active",
+        planId: checkout.planId,
+        billingProvider: "stripe",
+        externalSubscriptionId: checkout.subscriptionId,
+        externalCustomerId: checkout.customerId,
+        currentPeriodStart: now,
+        currentPeriodEnd: checkout.periodEnd,
+        cancelAtPeriodEnd: false,
+        canceledAt: null,
+        metadata: { checkoutSessionId: sessionId },
+        createdAt: current?.createdAt || now,
+        updatedAt: now,
+      }, tx);
+      return { duplicate: false };
+    });
+  }
+
   public getPaymentReadiness(): PaymentReadinessReport {
     const isProd = process.env.NODE_ENV === "production";
     const sandboxEnabled = !isProd && process.env.ENABLE_PAYMENT_SANDBOX === "true";
@@ -357,85 +481,13 @@ export class SubscriptionService {
     const readiness = this.getPaymentReadiness();
 
     if (provider === "stripe" && readiness.stripeConfigured) {
-      const existingEvent = await subscriptionRepository.findPaymentEvent(transactionId);
-      if (existingEvent) {
-        if (existingEvent.userId && existingEvent.userId !== userId) {
-          throw new Error("Transaction belongs to a different account.");
-        }
-        const current = await this.getSubscriptionByUserId(userId);
-        return {
-          success: true,
-          subscription: current.subscription,
-          effectiveStatus: current.effectiveStatus,
-          message: "Transaction already processed and validated.",
-        };
-      }
-
-      const secretKey = process.env.STRIPE_SECRET_KEY!.trim();
-      const stripeRes = await fetch(
-        `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(transactionId)}`,
-        {
-          headers: { Authorization: `Bearer ${secretKey}` },
-        }
-      );
-
-      if (!stripeRes.ok) {
-        throw new Error("Could not verify Stripe Checkout session.");
-      }
-
-      const sessionData: any = await stripeRes.json();
-      if (sessionData.client_reference_id !== userId && sessionData.metadata?.userId !== userId) {
-        throw new Error("Checkout session does not belong to the authenticated user.");
-      }
-      if (sessionData.payment_status !== "paid") {
-        throw new Error("Payment has not been completed yet.");
-      }
-
-      const resolvedPlanId: PlanId =
-        (sessionData.metadata?.planId as PlanId) || planId || "monthly";
-      const plan = SUBSCRIPTION_PLANS[resolvedPlanId] || SUBSCRIPTION_PLANS.monthly;
-      const now = new Date();
-      const periodEnd =
-        plan.interval === "month"
-          ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
-          : plan.interval === "year"
-          ? new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000)
-          : null;
-
-      const updatedSub = await subscriptionRepository.upsert({
-        id: `sub-${userId}`,
-        userId,
-        tier: "premium",
-        status: "premium_active",
-        planId: resolvedPlanId,
-        billingProvider: "stripe",
-        externalSubscriptionId: String(sessionData.subscription || sessionData.id),
-        externalCustomerId: sessionData.customer ? String(sessionData.customer) : null,
-        currentPeriodStart: now,
-        currentPeriodEnd: periodEnd,
-        cancelAtPeriodEnd: false,
-        canceledAt: null,
-        metadata: { checkoutSessionId: sessionData.id },
-        createdAt: now,
-        updatedAt: now,
-      });
-
-      await subscriptionRepository.recordPaymentEventIdempotent({
-        id: `pe-${Date.now()}`,
-        eventId: transactionId,
-        provider: "stripe",
-        eventType: "subscription.created",
-        userId,
-        subscriptionId: updatedSub.id,
-        payload: { sessionId: sessionData.id, planId: resolvedPlanId },
-        processedAt: now,
-      });
-
+      const { duplicate } = await this.fulfillStripeCheckout(userId, transactionId);
+      const current = await this.getSubscriptionByUserId(userId);
       return {
         success: true,
-        subscription: updatedSub,
-        effectiveStatus: "premium_active",
-        message: "Stripe payment verified. Premium membership active.",
+        subscription: current.subscription,
+        effectiveStatus: current.effectiveStatus,
+        message: duplicate ? "Stripe payment already verified." : "Stripe payment verified.",
       };
     }
 
@@ -516,6 +568,33 @@ export class SubscriptionService {
       throw new Error("You do not have an active paid subscription to cancel.");
     }
 
+    if (subscription.billingProvider === "stripe") {
+      const id = subscription.externalSubscriptionId;
+      const secret = process.env.STRIPE_SECRET_KEY?.trim();
+      if (!secret || !id || !/^sub_[A-Za-z0-9_]+$/.test(id)) {
+        throw new Error("No recurring Stripe subscription could be verified.");
+      }
+      const response = await fetch(`https://api.stripe.com/v1/subscriptions/${id}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ cancel_at_period_end: "true" }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error("Stripe did not confirm cancellation.");
+      const confirmed = stripeSubscription.parse(await response.json());
+      if (confirmed.id !== id || !confirmed.cancel_at_period_end) {
+        throw new Error("Stripe did not confirm cancellation.");
+      }
+      await subscriptionRepository.updateStripeStatus(userId, id, {
+        tier: "premium", status: "canceled", cancelAtPeriodEnd: true,
+        currentPeriodEnd: subscription.currentPeriodEnd,
+      });
+      return {
+        subscription: (await this.getSubscriptionByUserId(userId)).subscription,
+        message: "Stripe confirmed cancellation at the end of your current period.",
+      };
+    }
+
     const now = new Date();
     const updatedSub = await subscriptionRepository.upsert({
       ...subscription,
@@ -562,110 +641,34 @@ export class SubscriptionService {
     };
   }
 
-  public async processVerifiedWebhookEvent(params: {
-    eventId: string;
-    eventType: string;
-    provider: BillingProvider;
-    userId?: string;
-    subscriptionId?: string;
-    planId?: PlanId;
-    currentPeriodEnd?: string;
-    payload: Record<string, any>;
-  }): Promise<{
-    success: boolean;
-    duplicate: boolean;
-    message: string;
-  }> {
-    const { eventId, eventType, provider, userId, planId, currentPeriodEnd, payload } = params;
-
-    const targetUserId =
-      userId ||
-      payload.userId ||
-      payload.client_reference_id ||
-      payload.metadata?.userId;
-
-    const { inserted } = await subscriptionRepository.recordPaymentEventIdempotent({
-      id: `pe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      eventId,
-      provider,
-      eventType,
-      userId: targetUserId || null,
-      subscriptionId: params.subscriptionId || null,
-      payload,
-      processedAt: new Date(),
+  public async syncStripeSubscription(subscriptionId: string) {
+    if (!/^sub_[A-Za-z0-9_]+$/.test(subscriptionId)) return;
+    const existing = await subscriptionRepository.findByStripeSubscriptionId(subscriptionId);
+    if (!existing?.planId || existing.planId === "lifetime") return;
+    const secret = process.env.STRIPE_SECRET_KEY?.trim();
+    if (!secret) throw new Error("Stripe is not configured.");
+    const response = await fetch(`https://api.stripe.com/v1/subscriptions/${subscriptionId}`, {
+      headers: { Authorization: `Bearer ${secret}` },
+      signal: AbortSignal.timeout(10000),
     });
+    if (!response.ok) throw new Error("Could not synchronize Stripe subscription.");
+    const subscription = stripeSubscription.parse(await response.json());
+    const item = subscription.items?.data?.[0];
+    const priceId = process.env[`STRIPE_PRICE_${existing.planId.toUpperCase()}`]?.trim();
+    const periodEnd = item?.current_period_end ?? subscription.current_period_end;
+    const verifiedActive = subscription.id === subscriptionId &&
+      subscription.customer === existing.externalCustomerId &&
+      subscription.status === "active" && Boolean(priceId) && item?.price?.id === priceId &&
+      subscription.items.data.length === 1 && subscription.items.has_more !== true &&
+      typeof periodEnd === "number" && Number.isSafeInteger(periodEnd) && periodEnd * 1000 > Date.now();
 
-    if (!inserted) {
-      return {
-        success: true,
-        duplicate: true,
-        message: `Webhook event ${eventId} has already been processed.`,
-      };
-    }
-
-    if (targetUserId) {
-      const now = new Date();
-      const existing = await subscriptionRepository.findByUserId(targetUserId);
-
-      if (eventType === "subscription.created" || eventType === "subscription.renewed") {
-        const resolvedPlanId: PlanId =
-          planId || (payload.metadata?.planId as PlanId) || existing?.planId || "monthly";
-        const plan = SUBSCRIPTION_PLANS[resolvedPlanId] || SUBSCRIPTION_PLANS.monthly;
-        const periodEndDate = currentPeriodEnd
-          ? new Date(currentPeriodEnd)
-          : plan.interval === "lifetime"
-          ? null
-          : plan.interval === "year"
-          ? new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000)
-          : new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-
-        await subscriptionRepository.upsert({
-          id: existing?.id || `sub-${targetUserId}`,
-          userId: targetUserId,
-          tier: "premium",
-          status: "premium_active",
-          planId: resolvedPlanId,
-          billingProvider: provider,
-          externalSubscriptionId: params.subscriptionId || payload.id || null,
-          externalCustomerId: payload.customer || null,
-          currentPeriodStart: now,
-          currentPeriodEnd: periodEndDate,
-          cancelAtPeriodEnd: false,
-          canceledAt: null,
-          metadata: payload,
-          createdAt: existing?.createdAt || now,
-          updatedAt: now,
-        });
-      } else if (eventType === "subscription.canceled" && existing) {
-        await subscriptionRepository.upsert({
-          ...existing,
-          status: "canceled",
-          cancelAtPeriodEnd: true,
-          canceledAt: now,
-          updatedAt: now,
-        });
-      } else if (eventType === "subscription.payment_failed" && existing) {
-        await subscriptionRepository.upsert({
-          ...existing,
-          status: "payment_failed",
-          tier: "free",
-          updatedAt: now,
-        });
-      } else if (eventType === "subscription.revoked" && existing) {
-        await subscriptionRepository.upsert({
-          ...existing,
-          status: "revoked",
-          tier: "free",
-          updatedAt: now,
-        });
-      }
-    }
-
-    return {
-      success: true,
-      duplicate: false,
-      message: `Webhook event ${eventId} processed successfully.`,
-    };
+    await subscriptionRepository.updateStripeStatus(existing.userId, subscriptionId, {
+      tier: verifiedActive ? "premium" : "free",
+      status: verifiedActive ? (subscription.cancel_at_period_end ? "canceled" : "premium_active")
+        : subscription.status === "canceled" ? "revoked" : "payment_failed",
+      currentPeriodEnd: verifiedActive ? new Date(periodEnd! * 1000) : existing.currentPeriodEnd ?? null,
+      cancelAtPeriodEnd: verifiedActive && Boolean(subscription.cancel_at_period_end),
+    });
   }
 }
 

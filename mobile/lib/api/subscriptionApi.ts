@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { API_BASE_URL } from "./config";
 import { accountRevision } from "../accountScope";
 import { notifyUnauthorizedSession } from "../authToken";
@@ -53,7 +54,7 @@ export const subscriptionApi = {
     paymentReadiness: PaymentReadiness;
   }> {
     try {
-      const res = await fetch(`${API_BASE_URL}/subscription/plans`);
+      const res = await fetchApi(`${API_BASE_URL}/subscription/plans`);
       if (res.ok) {
         const data = await res.json();
         return {
@@ -79,7 +80,7 @@ export const subscriptionApi = {
     const revision = accountRevision();
     if (token) {
       try {
-        const res = await fetch(`${API_BASE_URL}/subscription/status`, {
+        const res = await fetchApi(`${API_BASE_URL}/subscription/status`, {
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
@@ -118,7 +119,7 @@ export const subscriptionApi = {
       throw new Error("Silakan masuk ke akun terlebih dahulu sebelum melakukan pembayaran.");
     }
 
-    const res = await fetch(`${API_BASE_URL}/subscription/checkout`, {
+    const res = await fetchApi(`${API_BASE_URL}/subscription/checkout`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -158,7 +159,7 @@ export const subscriptionApi = {
       throw new Error("Silakan masuk ke akun terlebih dahulu untuk memverifikasi transaksi.");
     }
 
-    const res = await fetch(`${API_BASE_URL}/subscription/verify`, {
+    const res = await fetchApi(`${API_BASE_URL}/subscription/verify`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -189,7 +190,7 @@ export const subscriptionApi = {
       throw new Error("Pembatalan langganan memerlukan koneksi ke server akun.");
     }
 
-    const res = await fetch(`${API_BASE_URL}/subscription/cancel`, {
+    const res = await fetchApi(`${API_BASE_URL}/subscription/cancel`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -220,7 +221,7 @@ export const subscriptionApi = {
       throw new Error("Pemulihan langganan memerlukan sesi akun yang aktif.");
     }
 
-    const res = await fetch(`${API_BASE_URL}/subscription/restore`, {
+    const res = await fetchApi(`${API_BASE_URL}/subscription/restore`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

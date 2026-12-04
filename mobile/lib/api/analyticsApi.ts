@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import {
   buildLocalDateWindow,
   formatLocalDateKey,
@@ -57,7 +58,7 @@ export const analyticsApi = {
         if (startDate) queryParams.set("startDate", startDate);
         if (endDate) queryParams.set("endDate", endDate);
 
-        const res = await fetch(
+        const res = await fetchApi(
           `${API_BASE_URL}/analytics/advanced?${queryParams.toString()}`,
           {
             headers: {
@@ -98,7 +99,7 @@ export const analyticsApi = {
 
     if (token) {
       try {
-        const res = await fetch(
+        const res = await fetchApi(
           `${API_BASE_URL}/analytics/weekly-summary?today=${encodeURIComponent(localToday)}`,
           {
             headers: {
@@ -162,7 +163,7 @@ export const analyticsApi = {
 
     if (token) {
       try {
-        const res = await fetch(`${API_BASE_URL}/analytics/export?format=${format}`, {
+        const res = await fetchApi(`${API_BASE_URL}/analytics/export?format=${format}`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },

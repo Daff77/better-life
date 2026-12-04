@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import React, { useEffect, useRef, useState } from "react";
 import { Colors as AssistantColors } from "@/constants/DesignTokens";
 import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
@@ -50,7 +51,7 @@ export default function AssistantScreen() {
     const abort = new AbortController(); controller.current = abort;
     const timer = setTimeout(() => abort.abort(), 55000);
     try {
-      const response = await fetch(`${API_BASE_URL}/assistant/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` }, body: JSON.stringify(body), signal: abort.signal });
+      const response = await fetchApi(`${API_BASE_URL}/assistant/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` }, body: JSON.stringify(body), signal: abort.signal });
       if (revision !== accountRevision() || !mounted.current) throw new Error("Sesi telah berubah.");
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Permintaan gagal. Coba lagi.");
@@ -108,7 +109,7 @@ export default function AssistantScreen() {
           <AppButton style={{ flex: 1 }} title="Tanya nutrisi" variant="outline" onPress={() => { setMode("chat"); setError(""); }} />
           <AppButton style={{ flex: 1 }} title="Foto · Premium" variant={mode === "photo" ? "primary" : "outline"} onPress={() => { setMode("photo"); setError(""); }} />
         </View>
-        <AppText style={{ color: "#56605a", fontSize: 13 }}>Pesan atau foto dikirim ke penyedia AI saat Anda menekan Kirim atau Estimasi kalori. Hindari informasi pribadi. Riwayat chat tersimpan per akun di perangkat ini.</AppText>
+        <AppText style={{ color: "#56605a", fontSize: 13 }}>Pesan dan foto yang Anda kirim diproses oleh penyedia AI. Hindari informasi pribadi. Riwayat chat disimpan di perangkat dan disinkronkan ke akun Better Life. Anda bisa menghapus percakapan dari Riwayat. Hapus riwayat berlaku pada salinan Better Life.</AppText>
         {!isPremium ? <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}><AppText weight="bold" style={{ fontSize: 22 }}>Estimasi foto untuk Premium</AppText><AppText>Kenali makanan dari foto, koreksi porsi, lalu simpan estimasi kalori dan makro ke jurnal.</AppText><AppButton title="Lihat paket Premium" onPress={() => router.push("/(app)/upgrade")} /></View> : <>
           <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
             <AppText weight="bold">Apa yang ada di piring Anda?</AppText><AppText>Foto seluruh hidangan dengan pencahayaan yang cukup. Tambahkan ukuran porsi agar perkiraan lebih membantu.</AppText>

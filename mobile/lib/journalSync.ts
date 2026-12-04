@@ -1,3 +1,4 @@
+import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
 import { formatLocalDateKey } from "@better-life/shared";
 import { accountRevision, accountStorageKey } from "./accountScope";
@@ -346,7 +347,7 @@ async function sendSingleOperation(
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}${item.path}`, {
+    const response = await fetchApi(`${API_BASE_URL}${item.path}`, {
       method: item.method,
       headers: {
         Authorization: `Bearer ${token}`,
@@ -554,7 +555,7 @@ export async function pullServerMealsIntoJournal(expectedRevision = accountRevis
   }
 
   try {
-    const res = await fetch(`${API_BASE_URL}/meals`, {
+    const res = await fetchApi(`${API_BASE_URL}/meals`, {
       headers: {
         Authorization: `Bearer ${session.token}`,
         "Content-Type": "application/json",
