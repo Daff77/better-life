@@ -1,6 +1,6 @@
 import "react-native-gesture-handler";
 import React, { useEffect } from "react";
-import { LogBox, Platform } from "react-native";
+import { Platform } from "react-native";
 import { SplashScreen, Stack } from "expo-router";
 import { useFonts } from "expo-font";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -9,9 +9,6 @@ import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/stores/useAuthStore";
 import "../styles/global.css";
 import "@/lib/nativewindInterop";
-
-// Completely suppress on-screen LogBox notifications in development
-LogBox.ignoreAllLogs(true);
 
 if (__DEV__) {
   // Filter out benign React Native, Reanimated, and dependency warnings from terminal/console
@@ -25,7 +22,6 @@ if (__DEV__) {
     "Overriding previous layout animation",
     "Support for defaultProps",
     "expo-notifications",
-    "Value being stored in SecureStore",
   ];
 
   const originalWarn = console.warn;

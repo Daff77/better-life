@@ -77,6 +77,18 @@ export function inspectIngredientsToVerify(
   userAllergies?: string[]
 ): IngredientVerificationNote[];
 
+export interface SafeImageUrlOptions {
+  allowDataImage?: boolean;
+  allowHttpLocalhost?: boolean;
+  maxLength?: number;
+}
+
+export function isLocalUploadedUri(value: unknown): value is string;
+export function isSafeImageUrl(
+  value: unknown,
+  options?: SafeImageUrlOptions
+): value is string;
+
 export function explainRecipeSelection(
   recipe: RecipeLike,
   context?: RecipeSelectionContext

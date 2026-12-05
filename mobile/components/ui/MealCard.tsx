@@ -72,8 +72,7 @@ export const MealCard: React.FC<MealCardProps> = ({
   const favoriteButton = onToggleFavorite ? (
     <PressableScale
       onPress={onToggleFavorite}
-      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-      className={`w-10 h-10 rounded-full items-center justify-center flex-shrink-0 border ${
+      className={`w-11 h-11 rounded-full items-center justify-center flex-shrink-0 border ${
         isFavorite ? "bg-[#fde9e7] border-[#f5c2be]" : "bg-card-2 border-line"
       }`}
       accessibilityRole="button"
@@ -95,8 +94,7 @@ export const MealCard: React.FC<MealCardProps> = ({
     <PressableScale
       onPress={onLogMeal}
       disabled={isLogging}
-      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-      className="w-10 h-10 rounded-full bg-primary items-center justify-center flex-shrink-0"
+      className="w-11 h-11 rounded-full bg-primary items-center justify-center flex-shrink-0"
       accessibilityRole="button"
       accessibilityLabel={`Catat ${displayTitle}`}
     >
@@ -143,7 +141,7 @@ export const MealCard: React.FC<MealCardProps> = ({
             </View>
           </View>
         </PressableScale>
-        <View className="flex-row items-center gap-3 flex-shrink-0">
+        <View className="flex-row items-center gap-2 flex-shrink-0">
           {favoriteButton}
           {logButton}
         </View>
@@ -199,7 +197,7 @@ export const MealCard: React.FC<MealCardProps> = ({
         <AppText weight="semibold" numberOfLines={2} className="text-[12px] text-muted flex-1 min-w-0" style={tnum}>
           {estimatedCostIdr !== undefined ? `Rp ${estimatedCostIdr.toLocaleString("id-ID")}` : `${calories} kcal`}
         </AppText>
-        <View className="flex-row items-center gap-3 flex-shrink-0">
+        <View className="flex-row items-center gap-2 flex-shrink-0">
           {favoriteButton}
           {logButton}
         </View>

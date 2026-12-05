@@ -24,11 +24,7 @@ export const DEFAULT_PAYMENT_READINESS: PaymentReadiness = {
   stripeConfigured: false,
   sandboxEnabled: false,
   canCheckout: false,
-  missingRequirements: [
-    "STRIPE_SECRET_KEY",
-    "STRIPE_WEBHOOK_SECRET",
-    "STRIPE_PRICE_MONTHLY & STRIPE_PRICE_ANNUAL",
-  ],
+  missingRequirements: [],
 };
 
 let localSubscriptionState: SubscriptionStatusResponse = {

@@ -19,11 +19,21 @@ import { assistantRouter } from "./routes/assistant.js";
 export const app: Express = express();
 
 // Hosted reverse proxies forward the original client IP for rate limiting.
-if (process.env.TRUST_PROXY_HOPS === "1") app.set("trust proxy", 1);
+const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS || "0", 10);
+if (Number.isFinite(trustProxyHops) && trustProxyHops > 0) {
+  app.set("trust proxy", trustProxyHops);
+}
 
 // 1. Security HTTP Headers
 app.use(
   helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    referrerPolicy: { policy: "no-referrer" },
     crossOriginResourcePolicy: { policy: "cross-origin" },
   })
 );
@@ -58,6 +68,18 @@ app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   next();
 });
+
+// Ensure Database Migrations & Connection Are Ready Before All API Routes (including /api/assistant)
+app.use(async (_req, _res, next) => {
+  try {
+    await ensureDbReady();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Mount /api/assistant BEFORE global 1mb JSON parser so /photo's 6mb limit & error handler apply exclusively
 app.use("/api/assistant", assistantRouter);
 
 // 3. Body Parser with Raw Buffer Capture for Webhook Signature Verification
@@ -71,16 +93,6 @@ app.use(
     },
   })
 );
-
-// 4. Ensure Database Migrations & Connection Are Ready Before Business Routes
-app.use(async (_req, _res, next) => {
-  try {
-    await ensureDbReady();
-    next();
-  } catch (err) {
-    next(err);
-  }
-});
 
 // 5. Rate Limiting for API and Sensitive Auth Endpoints
 const authLimiter = rateLimit({

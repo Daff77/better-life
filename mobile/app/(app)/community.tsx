@@ -106,7 +106,6 @@ export default function CommunityArticlesScreen() {
       <Header
         onBack={() => router.back()}
         title="Artikel & Tips Sehat"
-        subtitle="Panduan gizi dengan rujukan"
       />
 
       <ScrollView
@@ -124,14 +123,14 @@ export default function CommunityArticlesScreen() {
           />
         </FadeInView>
 
-        <View className="gap-3.5">
+        <View className="gap-3.5 max-w-[720px] mx-auto w-full">
           {filteredArticles.length === 0 ? (
             <Surface className="items-center py-8 px-5">
               <AppText weight="semibold" className="text-base text-ink text-center">
                 Artikel tidak ditemukan
               </AppText>
               <AppText weight="regular" className="text-[13px] text-muted text-center mt-1">
-                Coba kata kunci lain seperti hidrasi, protein, atau Kemenkes.
+                Coba kata kunci lain seperti hidrasi atau protein.
               </AppText>
             </Surface>
           ) : (
@@ -143,6 +142,7 @@ export default function CommunityArticlesScreen() {
                     <PressableScale
                       onPress={() => setExpandedArticleId(expanded ? null : art.id)}
                       pressedScale={0.99}
+                      className="min-h-[44px]"
                       accessibilityRole="button"
                       accessibilityState={{ expanded }}
                       accessibilityLabel={art.title}
@@ -167,8 +167,8 @@ export default function CommunityArticlesScreen() {
 
                       <View className="mt-2.5 flex-row items-center gap-1.5">
                         <LineIcon name="book" size={13} color="#0b6b47" />
-                        <AppText weight="semibold" className="text-[11.5px] text-primary-text flex-1">
-                          Sumber: {art.source}
+                        <AppText weight="semibold" className="text-[11.5px] text-primary-text flex-1 min-w-0">
+                          {art.source}
                         </AppText>
                       </View>
 

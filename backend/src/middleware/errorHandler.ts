@@ -25,6 +25,14 @@ export function errorHandler(
     });
   }
 
+  // 2b. Payload Too Large
+  if (err?.type === "entity.too.large" || err?.status === 413) {
+    return res.status(413).json({
+      error: "Payload Too Large",
+      message: "Request payload exceeds the allowed size limit.",
+    });
+  }
+
   // 3. Generic Server Errors
   const isDev = env.NODE_ENV === "development" || env.NODE_ENV === "test";
   console.error("[Server Error]", err);

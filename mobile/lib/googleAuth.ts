@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Crypto from "expo-crypto";
+import { decodeJwtPayload } from "./authToken";
 
 // Required for web and native auth session redirects to complete cleanly
 WebBrowser.maybeCompleteAuthSession();
@@ -17,53 +18,105 @@ export interface GoogleUser {
 export const DEFAULT_WEB_CLIENT_ID = "340702974194-mqp84cjopen5b8rh4jaqt06g8o2t1c0g.apps.googleusercontent.com";
 export const KNOWN_ANDROID_CLIENT_ID = "340702974194-jq0tckl1mqlea45rul20694h4r9mg61a.apps.googleusercontent.com";
 
+export const GOOGLE_STATE_STORAGE_KEY = "betterlife_google_state";
+export const GOOGLE_NONCE_STORAGE_KEY = "betterlife_google_nonce";
 const STORAGE_KEY_CLIENT_ID = "betterlife_custom_google_client_id";
+
+export function isValidGoogleClientId(clientId: unknown): clientId is string {
+  if (typeof clientId !== "string") return false;
+  const trimmed = clientId.trim();
+  if (!trimmed || trimmed === KNOWN_ANDROID_CLIENT_ID) return false;
+  return /^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(trimmed);
+}
+
+function generateCryptoToken(): string {
+  try {
+    if (typeof Crypto?.randomUUID === "function") {
+      return Crypto.randomUUID();
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    if (typeof globalThis.crypto?.randomUUID === "function") {
+      return globalThis.crypto.randomUUID();
+    }
+    if (typeof globalThis.crypto?.getRandomValues === "function") {
+      const bytes = new Uint8Array(16);
+      globalThis.crypto.getRandomValues(bytes);
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch {
+    // Fallback below
+  }
+  if (typeof Crypto?.getRandomBytes === "function") {
+    const bytes = Crypto.getRandomBytes(16);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  throw new Error("Cryptographic random generator is unavailable.");
+}
+
+export function verifyGoogleIdTokenNonce(
+  idToken: string | undefined | null,
+  expectedNonce: string | undefined | null
+): boolean {
+  if (!idToken || !expectedNonce) return false;
+  const claims = decodeJwtPayload(idToken);
+  if (!claims || typeof claims.nonce !== "string") return false;
+  return claims.nonce === expectedNonce;
+}
+
+export function extractGoogleUserFromIdToken(idToken: string): GoogleUser | null {
+  const claims = decodeJwtPayload(idToken);
+  if (!claims || typeof claims.email !== "string" || !claims.email.trim()) {
+    return null;
+  }
+  return {
+    name:
+      (typeof claims.name === "string" && claims.name.trim()) ||
+      (typeof claims.given_name === "string" && claims.given_name.trim()) ||
+      "Google User",
+    email: claims.email.trim().toLowerCase(),
+    photoUrl: typeof claims.picture === "string" ? claims.picture : undefined,
+    googleId: typeof claims.sub === "string" ? claims.sub : undefined,
+    idToken,
+  };
+}
 
 export const googleAuthService = {
   getClientId(): string {
-    // 1. Check custom client ID from storage if valid and not the blocked Android client ID
-    if (typeof window !== "undefined" && window.localStorage) {
-      const stored = window.localStorage.getItem(STORAGE_KEY_CLIENT_ID);
-      if (stored && stored.trim()) {
-        const clean = stored.trim();
-        // If user previously pasted Android client ID, fallback to Web Client ID to prevent Google Error 400
-        if (clean === KNOWN_ANDROID_CLIENT_ID) {
-          return DEFAULT_WEB_CLIENT_ID;
-        }
-        return clean;
-      }
+    const webId = (process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || "").trim();
+    if (isValidGoogleClientId(webId)) {
+      return webId;
     }
 
-    // 2. Check environment variable for Web Client ID
-    const webId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || "";
-    if (webId.trim() && webId.trim() !== KNOWN_ANDROID_CLIENT_ID) {
-      return webId.trim();
-    }
-
-    // 3. Fallback to tested and verified Web Client ID
     return DEFAULT_WEB_CLIENT_ID;
   },
 
-  setClientId(clientId: string): void {
+  setClientId(_clientId: string): void {
+    // Runtime client ID override via localStorage is disabled for security; scrub any legacy key.
     if (typeof window !== "undefined" && window.localStorage) {
-      if (clientId.trim()) {
-        window.localStorage.setItem(STORAGE_KEY_CLIENT_ID, clientId.trim());
-      } else {
+      try {
         window.localStorage.removeItem(STORAGE_KEY_CLIENT_ID);
+      } catch {
+        // ignore
       }
     }
   },
 
   resetClientId(): void {
     if (typeof window !== "undefined" && window.localStorage) {
-      window.localStorage.removeItem(STORAGE_KEY_CLIENT_ID);
+      try {
+        window.localStorage.removeItem(STORAGE_KEY_CLIENT_ID);
+      } catch {
+        // ignore
+      }
     }
   },
 
   getRedirectUri(): string {
     if (Platform.OS === "web") {
       if (typeof window !== "undefined" && window.location) {
-        // Use current origin if available, fallback to 8081
         return `${window.location.origin}/google-auth-callback`;
       }
       return "http://localhost:8081/google-auth-callback";
@@ -73,20 +126,26 @@ export const googleAuthService = {
   },
 
   buildAuthUrl(clientId: string): string {
-    // Prevent sending Android client ID to web auth endpoint
-    const safeClientId =
-      clientId === KNOWN_ANDROID_CLIENT_ID ? DEFAULT_WEB_CLIENT_ID : (clientId || DEFAULT_WEB_CLIENT_ID);
+    const safeClientId = isValidGoogleClientId(clientId)
+      ? clientId.trim()
+      : this.getClientId();
 
     const redirectUri = this.getRedirectUri();
-    const state = Crypto.randomUUID();
-    if (Platform.OS === "web" && typeof window !== "undefined") window.sessionStorage.setItem("betterlife_google_state", state);
+    const state = generateCryptoToken();
+    const nonce = generateCryptoToken();
+
+    if (Platform.OS === "web" && typeof window !== "undefined" && window.sessionStorage) {
+      window.sessionStorage.setItem(GOOGLE_STATE_STORAGE_KEY, state);
+      window.sessionStorage.setItem(GOOGLE_NONCE_STORAGE_KEY, nonce);
+    }
+
     const params = new URLSearchParams({
       client_id: safeClientId,
       redirect_uri: redirectUri,
-      response_type: "id_token token",
-      nonce: Crypto.randomUUID(),
+      response_type: "id_token",
+      nonce,
       state,
-      scope: "openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
+      scope: "openid profile email",
       prompt: "select_account",
     });
 
@@ -126,6 +185,18 @@ export const googleAuthService = {
       const left = window.screenX + (window.outerWidth - width) / 2;
       const top = window.screenY + (window.outerHeight - height) / 2;
 
+      const parsedAuthUrl = new URL(authUrl);
+      const expectedState = parsedAuthUrl.searchParams.get("state");
+      const expectedNonce = parsedAuthUrl.searchParams.get("nonce");
+
+      if (!expectedState || !expectedNonce) {
+        resolve({
+          success: false,
+          error: "Parameter keamanan OAuth tidak valid.",
+        });
+        return;
+      }
+
       const popup = window.open(
         authUrl,
         "google_oauth_popup",
@@ -141,27 +212,57 @@ export const googleAuthService = {
       }
 
       let isResolved = false;
-      const expectedState = new URL(authUrl).searchParams.get("state");
-      const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`betterlife_google_${expectedState}`) : null;
+      const channel =
+        typeof BroadcastChannel !== "undefined"
+          ? new BroadcastChannel(`betterlife_google_${expectedState}`)
+          : null;
+
+      const cleanup = () => {
+        window.removeEventListener("message", messageListener);
+        channel?.close();
+        clearInterval(checkPopupClosed);
+      };
 
       const messageListener = (event: MessageEvent) => {
-        if (event.origin !== window.location.origin || event.source !== popup || event.data?.state !== expectedState) return;
-        if (!event.data || typeof event.data !== "object") return;
+        if (
+          event.origin !== window.location.origin ||
+          (event.source !== null && event.source !== popup) ||
+          !event.data ||
+          typeof event.data !== "object" ||
+          event.data.state !== expectedState
+        ) {
+          return;
+        }
 
         if (event.data.type === "GOOGLE_AUTH_SUCCESS") {
+          const idToken = typeof event.data.idToken === "string" ? event.data.idToken : undefined;
+          if (!verifyGoogleIdTokenNonce(idToken, expectedNonce)) {
+            isResolved = true;
+            cleanup();
+            resolve({
+              success: false,
+              error: "Verifikasi nonce Google ID token gagal.",
+            });
+            return;
+          }
+          const extracted = idToken ? extractGoogleUserFromIdToken(idToken) : null;
+          const resolvedUser: GoogleUser = extracted
+            ? {
+                ...extracted,
+                ...(event.data.user?.name ? { name: String(event.data.user.name) } : {}),
+                ...(event.data.user?.photoUrl ? { photoUrl: String(event.data.user.photoUrl) } : {}),
+              }
+            : { ...event.data.user, idToken };
+
           isResolved = true;
-          window.removeEventListener("message", messageListener);
-          channel?.close();
-          clearInterval(checkPopupClosed);
+          cleanup();
           resolve({
             success: true,
-            user: { ...event.data.user, idToken: event.data.idToken },
+            user: resolvedUser,
           });
         } else if (event.data.type === "GOOGLE_AUTH_ERROR") {
           isResolved = true;
-          window.removeEventListener("message", messageListener);
-          channel?.close();
-          clearInterval(checkPopupClosed);
+          cleanup();
           resolve({
             success: false,
             error: event.data.error || "Authentication cancelled or failed.",
@@ -170,14 +271,23 @@ export const googleAuthService = {
       };
 
       window.addEventListener("message", messageListener);
-      if (channel) channel.onmessage = (event) => messageListener({ origin: window.location.origin, source: popup, data: event.data } as MessageEvent);
+      if (channel) {
+        channel.onmessage = (event) => {
+          if (!event.data || typeof event.data !== "object" || event.data.state !== expectedState) {
+            return;
+          }
+          messageListener({
+            origin: window.location.origin,
+            source: popup,
+            data: event.data,
+          } as MessageEvent);
+        };
+      }
 
       // Check if user manually closed popup
       const checkPopupClosed = setInterval(() => {
         if (popup.closed) {
-          clearInterval(checkPopupClosed);
-          window.removeEventListener("message", messageListener);
-          channel?.close();
+          cleanup();
           if (!isResolved) {
             resolve({
               success: false,

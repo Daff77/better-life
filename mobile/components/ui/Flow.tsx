@@ -144,8 +144,8 @@ export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, 
               <PressableScale
                 onPress={onBack}
                 pressedScale={0.92}
-                hitSlop={8}
-                className="w-10 h-10 -ml-2 rounded-full items-center justify-center"
+                hitSlop={4}
+                className="w-11 h-11 -ml-2 rounded-full items-center justify-center"
                 accessibilityRole="button"
                 accessibilityLabel="Kembali"
               >
@@ -280,8 +280,8 @@ export const TextField = React.forwardRef<any, TextFieldProps>(
           {password ? (
             <Pressable
               onPress={() => setVisible((v) => !v)}
-              hitSlop={10}
-              className="ml-2 w-9 h-9 items-center justify-center rounded-full"
+              hitSlop={4}
+              className="ml-2 w-11 h-11 items-center justify-center rounded-full"
               accessibilityRole="button"
               accessibilityLabel={visible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
             >
@@ -414,9 +414,9 @@ export const TextLink: React.FC<{ label: string; onPress: () => void; muted?: bo
     onPress={onPress}
     pressedScale={0.96}
     pressedOpacity={0.65}
-    hitSlop={8}
+    hitSlop={4}
     accessibilityRole="link"
-    className="py-1"
+    className="min-h-[44px] justify-center py-2"
   >
     <AppText
       weight="bold"

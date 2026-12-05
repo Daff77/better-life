@@ -461,8 +461,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                       </AppText>
                       <Pressable
                         onPress={handleEnableCustomMode}
-                        hitSlop={8}
-                        className="flex-row items-center gap-1"
+                        className="min-h-[44px] px-2 flex-row items-center justify-center gap-1"
                         accessibilityRole="button"
                         accessibilityLabel="Ketik nama makanan sendiri"
                       >
@@ -552,16 +551,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                       </View>
 
                       <View className="flex-1 min-w-0 mr-2.5">
-                        <View className="flex-row items-center gap-1.5 flex-wrap">
-                          <StatusPill
-                            label={isDrinkSlot ? "Minuman" : mealLabel(selectedMealType || currentMeal.category)}
-                            tone="accent"
-                            dot={false}
-                          />
-                          <AppText weight="medium" className="text-[11px] text-muted">
-                            · Nama menu
-                          </AppText>
-                        </View>
+                        <StatusPill
+                          label={isDrinkSlot ? "Minuman" : mealLabel(selectedMealType || currentMeal.category)}
+                          tone="accent"
+                          dot={false}
+                        />
                         <AppText
                           weight="semibold"
                           numberOfLines={2}
@@ -599,7 +593,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                               onChangeText={setCustomTitle}
                               placeholder="Contoh: Nasi Ayam Bakar"
                               placeholderTextColor="#8c9690"
-                              className="h-10 px-3 rounded-[12px] bg-card border border-line text-[13.5px] text-ink"
+                              className="h-11 px-3 rounded-[12px] bg-card border border-line text-[16px] text-ink"
                               style={{ fontFamily: "Urbanist-SemiBold" }}
                             />
                           </View>
@@ -613,7 +607,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                               keyboardType="numeric"
                               placeholder="250"
                               placeholderTextColor="#8c9690"
-                              className="h-10 px-3 rounded-[12px] bg-card border border-line text-[13.5px] text-ink"
+                              className="h-11 px-3 rounded-[12px] bg-card border border-line text-[16px] text-ink"
                               style={[{ fontFamily: "Urbanist-Bold" }, tnum]}
                             />
                           </View>
@@ -656,11 +650,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                       Porsi
                     </AppText>
 
-                    <View className="flex-row items-center bg-card-2 border border-line rounded-full p-1 flex-shrink-0">
+                    <View className="flex-row items-center bg-card-2 border border-line rounded-full p-1 gap-1 flex-shrink-0">
                       <PressableScale
                         onPress={handleDecrement}
                         disabled={quantity <= 0.5 || isSubmitting}
-                        className="w-9 h-9 rounded-full bg-card border border-line items-center justify-center"
+                        className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                         accessibilityRole="button"
                         accessibilityLabel="Kurangi porsi"
                       >
@@ -672,7 +666,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                         />
                       </PressableScale>
 
-                      <View className="w-16 items-center justify-center px-1">
+                      <View className="w-14 items-center justify-center px-1">
                         <AppText weight="bold" className="text-[15px] text-ink" style={tnum}>
                           {quantity}x
                         </AppText>
@@ -684,7 +678,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                       <PressableScale
                         onPress={handleIncrement}
                         disabled={quantity >= 10 || isSubmitting}
-                        className="w-9 h-9 rounded-full bg-card border border-line items-center justify-center"
+                        className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                         accessibilityRole="button"
                         accessibilityLabel="Tambah porsi"
                       >
@@ -698,7 +692,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                     </View>
                   </View>
 
-                  {/* 3. Meal Time Selection — Clean 2x2 Grid */}
+                  {/* 3. Meal Time Selection: Clean 2x2 Grid */}
                   <View>
                     <AppText weight="semibold" className="text-[13.5px] text-ink mb-2">
                       Waktu makan

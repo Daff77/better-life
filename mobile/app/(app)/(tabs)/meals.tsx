@@ -30,7 +30,7 @@ import { useFavoritesStore, favoriteToFoodItem } from "@/stores/useFavoritesStor
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
-import { MealIllustrations, getMealIllustration } from "@/constants/Assets";
+import { MealIllustrations } from "@/constants/Assets";
 import { FoodItem } from "@/data/mockRecipes";
 import { INGREDIENTS_DATABASE, calculateIngredientNutrition } from "@/data/ingredientsDatabase";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
@@ -195,7 +195,7 @@ export default function MealsScreen() {
       return (
         <View className="flex-row flex-wrap -mx-2">
           {[0, 1, 2, 3].map((idx) => (
-            <View key={idx} className="mb-4 px-2 w-1/2 md:w-1/3 lg:w-1/4">
+            <View key={idx} className="mb-4 px-2 w-1/2 md:w-1/2 lg:w-1/3 xl:w-1/4">
               <Surface noPadding className="overflow-hidden">
                 <SkeletonPulse height={104} borderRadius={0} />
                 <View className="p-3 gap-2">
@@ -233,12 +233,10 @@ export default function MealsScreen() {
           </AppText>
           <AppText weight="medium" className="text-[13px] text-muted text-center mt-1 mb-4 max-w-xs">
             {favoritesOnly
-              ? "Ketuk ikon hati pada kartu menu atau halaman detail resep untuk menyimpannya sebagai favorit."
-              : searchQuery
-              ? `Belum ada menu untuk "${searchQuery}". Coba kata lain atau hapus filter.`
-              : "Kombinasi waktu makan dan harga ini belum punya menu."}
+              ? "Belum ada menu favorit."
+              : "Tidak ada menu yang sesuai filter ini."}
           </AppText>
-          <PillButton label="Hapus semua filter" size="sm" onPress={resetFilters} />
+          <PillButton label="Reset filter" size="sm" onPress={resetFilters} />
         </Surface>
       );
     }
@@ -273,7 +271,7 @@ export default function MealsScreen() {
           <FadeInView
             key={meal.id}
             index={Math.min(i, 8)}
-            className="mb-4 px-2 w-1/2 md:w-1/3 lg:w-1/4"
+            className="mb-4 px-2 w-1/2 md:w-1/2 lg:w-1/3 xl:w-1/4"
           >
             <MealCard
               layout="stack"
@@ -320,8 +318,7 @@ export default function MealsScreen() {
                 <PressableScale
                   onPress={() => setIsCreateModalVisible(true)}
                   pressedScale={0.93}
-                  hitSlop={4}
-                  className="w-10 h-10 rounded-full bg-primary items-center justify-center"
+                  className="w-11 h-11 rounded-full bg-primary items-center justify-center"
                   accessibilityRole="button"
                   accessibilityLabel="Tambah resep"
                 >
@@ -438,9 +435,6 @@ export default function MealsScreen() {
               <AppText weight="semibold" className="text-[15px] text-ink">
                 Terakhir dicatat
               </AppText>
-              <AppText weight="medium" className="text-[12px] text-muted">
-                Ketuk Catat ulang untuk simpan instan
-              </AppText>
             </View>
             <ScrollView
               horizontal
@@ -467,7 +461,7 @@ export default function MealsScreen() {
                   <View className="flex-row items-center justify-between gap-2 mt-2.5 pt-2 border-t border-line">
                     <PressableScale
                       onPress={() => void handleQuickRelog(rec)}
-                      className="flex-1 h-8 rounded-full bg-primary-light items-center justify-center flex-row gap-1"
+                      className="flex-1 min-h-[44px] h-11 rounded-full bg-primary-light items-center justify-center flex-row gap-1.5"
                       accessibilityRole="button"
                       accessibilityLabel={`Catat ulang ${rec.title}`}
                     >
@@ -501,35 +495,6 @@ export default function MealsScreen() {
             />
           </Surface>
         </FadeInView>
-
-        {selectedSlot !== "Semua" && (
-          <View className="mt-4 rounded-[20px] bg-card border border-line p-3 flex-row items-center gap-3">
-            <View className="w-[84px] h-[64px] rounded-[14px] overflow-hidden bg-card-2 flex-shrink-0">
-              <Image
-                source={getMealIllustration(selectedSlot)}
-                style={{ width: "100%", height: "100%" }}
-                resizeMode="cover"
-              />
-            </View>
-            <View className="flex-1 min-w-0">
-              <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-primary-text">
-                Kategori Aktif
-              </AppText>
-              <AppText weight="semibold" numberOfLines={1} className="text-[15.5px] text-ink mt-0.5">
-                {mealLabel(selectedSlot)}
-              </AppText>
-              <AppText weight="medium" className="text-[12px] text-muted">
-                {filteredMeals.length} pilihan menu tersedia
-              </AppText>
-            </View>
-            <PillButton
-              label="Semua"
-              size="sm"
-              variant="ghost"
-              onPress={() => setSelectedSlot("Semua")}
-            />
-          </View>
-        )}
 
         <View className="flex-row items-center justify-between mt-5 mb-3 px-0.5">
           <AppText weight="semibold" className="text-[17px] text-ink" style={{ letterSpacing: -0.2 }}>

@@ -51,11 +51,6 @@ import {
 } from "@/stores/useJournalStore";
 import { useReminderStore } from "@/stores/useReminderStore";
 import { useFavoritesStore } from "@/stores/useFavoritesStore";
-import {
-  useJournalSyncStore,
-  getSyncStatusDisplay,
-  retryJournalSync,
-} from "@/lib/journalSync";
 import { computeAdaptiveReminderInsight } from "@/lib/adaptiveReminderDomain";
 import { analyticsApi, WeeklySummaryDigest } from "@/lib/api/analyticsApi";
 import { useActivityStats, useAddWaterMutation } from "@/hooks/useActivityQuery";
@@ -172,9 +167,6 @@ export default function HomeScreen() {
     () => computeJournalAggregates(todayJournal, personalization.targetCalories),
     [todayJournal, personalization.targetCalories]
   );
-
-  const syncState = useJournalSyncStore();
-  const syncDisplay = getSyncStatusDisplay(syncState.status);
 
   const mealSlots = useReminderStore((state) => state.mealSlots);
   const masterEnabled = useReminderStore((state) => state.masterEnabled);
@@ -340,7 +332,7 @@ export default function HomeScreen() {
   const handleClearToday = () => {
     confirmDestructive(
       isViewingToday ? "Kosongkan jurnal hari ini" : `Kosongkan jurnal ${selectedDateLabel}`,
-      `Semua catatan makanan pada ${isViewingToday ? "tanggal hari ini" : selectedDateLabel} akan dikosongkan. Anda masih bisa mengurungkannya sesaat setelah dihapus.`,
+      `Semua catatan pada ${isViewingToday ? "hari ini" : selectedDateLabel} akan dikosongkan.`,
       "Kosongkan",
       () => {
         void useJournalStore.getState().clearDay(selectedDate);
@@ -528,7 +520,7 @@ export default function HomeScreen() {
           <PressableScale
             onPress={() => router.push("/(app)/(tabs)/meals")}
             pressedScale={0.93}
-            className="w-10 h-10 rounded-full bg-primary items-center justify-center"
+            className="w-11 h-11 rounded-full bg-primary items-center justify-center"
             accessibilityRole="button"
             accessibilityLabel="Catat makanan"
           >
@@ -538,7 +530,7 @@ export default function HomeScreen() {
           {!hasDesktopNav && (
             <PressableScale
               onPress={() => router.push("/(app)/(tabs)/profile")}
-              className="w-10 h-10 rounded-full bg-card border border-line items-center justify-center flex-shrink-0"
+              className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center flex-shrink-0"
               accessibilityRole="button"
               accessibilityLabel="Buka profil"
             >
@@ -728,13 +720,10 @@ export default function HomeScreen() {
               : `${aggregates.entryCount} menu tercatat pada ${selectedDateLabel}`
           }
           right={
-            <View className="flex-row items-center gap-2 flex-wrap justify-end">
-              <StatusPill label={syncDisplay.label} tone={syncDisplay.tone} />
-              <RingButton
-                accessibilityLabel="Lihat semua menu"
-                onPress={() => router.push("/(app)/(tabs)/meals")}
-              />
-            </View>
+            <RingButton
+              accessibilityLabel="Lihat semua menu"
+              onPress={() => router.push("/(app)/(tabs)/meals")}
+            />
           }
         />
 
@@ -800,8 +789,7 @@ export default function HomeScreen() {
             <PressableScale
               onPress={() => setActiveDate(todayDate)}
               pressedScale={0.95}
-              hitSlop={4}
-              className="min-h-[40px] px-3.5 rounded-full bg-primary items-center justify-center flex-shrink-0"
+              className="min-h-[44px] px-3.5 rounded-full bg-primary items-center justify-center flex-shrink-0"
               accessibilityRole="button"
               accessibilityLabel="Kembali ke jurnal hari ini"
             >
@@ -812,38 +800,16 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* Sync Failure Recovery Banner */}
-        {syncState.status === "failed" && (
-          <View className="mb-3 p-3 rounded-[16px] bg-bad-soft border border-[#f5c2be] flex-row items-center justify-between gap-2.5">
-            <View className="flex-1 min-w-0">
-              <AppText weight="semibold" className="text-xs text-bad">
-                Gagal sinkronisasi ({syncState.failedCount} operasi tertunda)
-              </AppText>
-              <AppText weight="regular" numberOfLines={2} className="text-[11px] text-ink/80 mt-0.5">
-                {syncState.lastError || "Data tetap aman di perangkat. Periksa jaringan lalu coba lagi."}
-              </AppText>
-            </View>
-            <PillButton
-              label={syncState.isSyncing ? "Mencoba..." : "Coba lagi"}
-              size="sm"
-              variant="primary"
-              onPress={() => void retryJournalSync()}
-              disabled={syncState.isSyncing}
-              accessibilityLabel="Coba lagi sinkronisasi jurnal"
-            />
-          </View>
-        )}
-
         {/* Undo Banner for Delete or Day Reset */}
         {lastUndoAction && (
           <View className="mb-3 p-3 rounded-[16px] bg-block-ink flex-row items-center justify-between gap-2.5">
             <AppText weight="medium" numberOfLines={2} className="text-xs text-white flex-1">
               {lastUndoAction.label}
             </AppText>
-            <View className="flex-row items-center gap-1.5">
+            <View className="flex-row items-center gap-2">
               <PressableScale
                 onPress={() => void undoLastAction()}
-                className="px-3 py-1.5 rounded-full bg-primary"
+                className="min-h-[44px] px-3.5 rounded-full bg-primary items-center justify-center"
                 accessibilityRole="button"
                 accessibilityLabel="Urungkan penghapusan jurnal"
               >
@@ -853,11 +819,11 @@ export default function HomeScreen() {
               </PressableScale>
               <PressableScale
                 onPress={dismissUndo}
-                className="w-7 h-7 rounded-full items-center justify-center"
+                className="w-11 h-11 rounded-full items-center justify-center"
                 accessibilityRole="button"
                 accessibilityLabel="Tutup pesan urungkan"
               >
-                <LineIcon name="close" size={14} color="#ffffff" />
+                <LineIcon name="close" size={16} color="#ffffff" />
               </PressableScale>
             </View>
           </View>
@@ -931,10 +897,10 @@ export default function HomeScreen() {
                         </View>
 
                         <View
-                          className="w-7 h-7 rounded-full items-center justify-center flex-shrink-0"
+                          className="w-8 h-8 rounded-full items-center justify-center flex-shrink-0"
                           style={{ backgroundColor: Colors.primary.DEFAULT }}
                         >
-                          <LineIcon name="plus" size={14} color="#ffffff" strokeWidth={2.4} />
+                          <LineIcon name="plus" size={15} color="#ffffff" strokeWidth={2.4} />
                         </View>
                       </View>
                     </PressableScale>
@@ -981,15 +947,15 @@ export default function HomeScreen() {
               >
                 {drinkCalories > 0
                   ? `${fmt(drinkCalories)} kcal tercatat (${drinkEntries.length} gelas)`
-                  : "Jus buah, kopi, teh, atau smoothie"}
+                  : "Air, jus, kopi, atau smoothie"}
               </AppText>
             </View>
 
             <View
-              className="w-7 h-7 rounded-full items-center justify-center flex-shrink-0"
+              className="w-8 h-8 rounded-full items-center justify-center flex-shrink-0"
               style={{ backgroundColor: Colors.primary.DEFAULT }}
             >
-              <LineIcon name="plus" size={14} color="#ffffff" strokeWidth={2.4} />
+              <LineIcon name="plus" size={15} color="#ffffff" strokeWidth={2.4} />
             </View>
           </PressableScale>
         </View>
@@ -1002,8 +968,7 @@ export default function HomeScreen() {
               </AppText>
               <PressableScale
                 onPress={handleClearToday}
-                hitSlop={8}
-                className="min-h-[40px] justify-center px-1"
+                className="min-h-[44px] justify-center px-2"
                 accessibilityRole="button"
                 accessibilityLabel={isViewingToday ? "Kosongkan jurnal hari ini" : `Kosongkan jurnal ${selectedDateLabel}`}
               >
@@ -1078,7 +1043,7 @@ export default function HomeScreen() {
       <Surface>
         <CardHead
           title="Ringkasan 7 hari"
-          caption={`${weeklyDigest.startDate} sampai ${weeklyDigest.endDate} · dari data nyata`}
+          caption={`${weeklyDigest.startDate} – ${weeklyDigest.endDate}`}
           right={
             <StatusPill
               tone={hasLogged ? "good" : "plain"}
@@ -1090,7 +1055,7 @@ export default function HomeScreen() {
 
         {!hasLogged ? (
           <AppText weight="medium" className="text-[12.5px] text-muted leading-5">
-            Belum ada makanan tercatat dalam 7 hari terakhir. Setiap menu yang Anda simpan di jurnal akan langsung dihitung ke dalam rata-rata mingguan di sini.
+            Belum ada data minggu ini.
           </AppText>
         ) : (
           <View className="flex-row flex-wrap gap-2.5">
@@ -1331,11 +1296,11 @@ export default function HomeScreen() {
                       onPress={() =>
                         setEditQuantity((q) => Math.max(0.25, Math.round((q - 0.25) * 100) / 100))
                       }
-                      className="w-9 h-9 rounded-full bg-card border border-line items-center justify-center"
+                      className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                       accessibilityRole="button"
                       accessibilityLabel="Kurangi porsi 0.25"
                     >
-                      <LineIcon name="minus" size={14} color="#121a16" />
+                      <LineIcon name="minus" size={15} color="#121a16" />
                     </PressableScale>
                     <AppText weight="bold" className="text-[15px] text-ink min-w-[46px] text-center" style={tnum}>
                       {editQuantity}x
@@ -1344,11 +1309,11 @@ export default function HomeScreen() {
                       onPress={() =>
                         setEditQuantity((q) => Math.min(10, Math.round((q + 0.25) * 100) / 100))
                       }
-                      className="w-9 h-9 rounded-full bg-card border border-line items-center justify-center"
+                      className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                       accessibilityRole="button"
                       accessibilityLabel="Tambah porsi 0.25"
                     >
-                      <LineIcon name="plus" size={14} color="#121a16" />
+                      <LineIcon name="plus" size={15} color="#121a16" />
                     </PressableScale>
                   </View>
                 </View>

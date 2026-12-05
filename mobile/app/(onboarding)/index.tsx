@@ -312,7 +312,7 @@ export default function OnboardingScreen() {
           <FlowTitle
             eyebrow="Langkah 1 dari 8 · Tujuan Utama"
             title="Apa tujuan kesehatan utama Anda?"
-            caption="Pilihan ini menentukan target kalori dan makro harian."
+            caption="Menentukan target kalori dan makro harian."
           />
 
           <View className="gap-3">
@@ -361,7 +361,7 @@ export default function OnboardingScreen() {
           <FlowTitle
             eyebrow="Langkah 2 dari 8 · Metrik Tubuh"
             title="Berapa berat dan tinggi badan Anda?"
-            caption="Data ini membantu menghitung kebutuhan energi Anda."
+            caption="Untuk menghitung kebutuhan energi harian."
           />
 
           <View className="gap-4">
@@ -532,13 +532,10 @@ export default function OnboardingScreen() {
 
             {bmiInfo && (
               <FadeInView duration={220} translateY={4}>
-                <View className="flex-row items-center justify-between px-4 py-3 rounded-[16px] bg-card border border-line">
-                  <View>
+                <View className="flex-row items-center justify-between gap-2 px-4 py-3 rounded-[16px] bg-card border border-line">
+                  <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-[13px] text-ink">
                       Indeks Massa Tubuh (BMI)
-                    </AppText>
-                    <AppText weight="medium" className="text-[12px] text-muted">
-                      Estimasi proporsi berat & tinggi saat ini
                     </AppText>
                   </View>
                   <View className="flex-row items-center gap-2">
@@ -564,7 +561,7 @@ export default function OnboardingScreen() {
           <FlowTitle
             eyebrow="Langkah 3 dari 8 · Profil Biologis"
             title="Apa jenis kelamin biologis Anda?"
-            caption="Koefisien metabolisme basal antara perempuan dan laki-laki berbeda pada rumus Mifflin-St Jeor."
+            caption="Menentukan perhitungan metabolisme basal."
           />
 
           <View className="gap-3.5">
@@ -599,11 +596,11 @@ export default function OnboardingScreen() {
           <FlowTitle
             eyebrow="Langkah 4 dari 8 · Tanggal Lahir"
             title="Kapan Anda lahir?"
-            caption="Usia memengaruhi kebutuhan energi harian dan anjuran asupan protein."
+            caption="Usia memengaruhi kebutuhan energi harian."
           />
 
-          <View className="flex-row gap-2.5">
-            <View className="flex-1 min-w-0">
+          <View className="flex-row gap-2">
+            <View className="flex-[0.9] min-w-0">
               <TextField
                 label="Tanggal"
                 placeholder="15"
@@ -625,18 +622,18 @@ export default function OnboardingScreen() {
               <PressableScale
                 onPress={() => setShowMonthPicker(true)}
                 pressedScale={0.98}
-                className="h-[54px] px-4 rounded-[16px] bg-card border border-line-2 flex-row items-center justify-between"
+                className="h-[54px] px-3 rounded-[16px] bg-card border border-line-2 flex-row items-center justify-between gap-1"
                 accessibilityRole="button"
                 accessibilityLabel={`Pilih bulan lahir, saat ini ${birthMonth}`}
               >
-                <AppText weight="semibold" className="text-[15.5px] text-ink" numberOfLines={1}>
+                <AppText weight="semibold" className="text-[15px] text-ink flex-1 min-w-0" numberOfLines={1}>
                   {MONTHS_ID[birthMonth] || birthMonth}
                 </AppText>
-                <LineIcon name="chevronDown" size={18} color="#56605a" />
+                <LineIcon name="chevronDown" size={16} color="#56605a" />
               </PressableScale>
             </View>
 
-            <View className="flex-[1.1] min-w-0">
+            <View className="flex-[1.15] min-w-0">
               <TextField
                 label="Tahun"
                 placeholder="2000"
@@ -680,7 +677,7 @@ export default function OnboardingScreen() {
           <FlowTitle
             eyebrow="Langkah 5 dari 8 · Keahlian Memasak"
             title="Seberapa sering Anda memasak?"
-            caption="Kami akan menyesuaikan tingkat kesulitan dan waktu persiapan resep yang direkomendasikan."
+            caption="Menyesuaikan rekomendasi waktu masak resep."
           />
 
           <View className="gap-3">
@@ -717,7 +714,7 @@ export default function OnboardingScreen() {
           <FlowTitle
             eyebrow="Langkah 6 dari 8 · Pola Makan"
             title="Apa preferensi diet Anda?"
-            caption="Katalog resep dan rencana makan 7 hari akan disesuaikan dengan pola makan pilihan Anda."
+            caption="Menyesuaikan filter resep dan rencana makan."
           />
 
           <View className="gap-2.5">
@@ -766,7 +763,7 @@ export default function OnboardingScreen() {
           <FlowTitle
             eyebrow="Langkah 7 dari 8 · Alergi & Intoleransi"
             title="Apakah Anda memiliki alergi makanan?"
-            caption="Pilih bahan yang perlu dihindari (opsional)."
+            caption="Pilih bahan yang perlu dihindari."
           />
 
           <View className="gap-2.5">
@@ -839,12 +836,11 @@ export default function OnboardingScreen() {
           </AppText>
           <PressableScale
             onPress={() => setShowMonthPicker(false)}
-            hitSlop={8}
             pressedScale={0.92}
-            className="w-8 h-8 rounded-full bg-card-2 items-center justify-center"
+            className="w-11 h-11 rounded-full bg-card-2 items-center justify-center"
             accessibilityLabel="Tutup"
           >
-            <LineIcon name="close" size={16} color="#56605a" />
+            <LineIcon name="close" size={18} color="#56605a" />
           </PressableScale>
         </View>
 
@@ -865,7 +861,7 @@ export default function OnboardingScreen() {
                   borderColor: isSelected ? Colors.primary.DEFAULT : "#e6eae7",
                   borderWidth: 1,
                 }}
-                className="py-3 px-2 rounded-[12px] items-center justify-center"
+                className="min-h-[44px] py-3 px-2 rounded-[12px] items-center justify-center"
               >
                 <AppText
                   weight="semibold"

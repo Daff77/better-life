@@ -138,7 +138,6 @@ export default function LoginScreen() {
         </View>
 
         <FlowTitle
-          eyebrow="Selamat datang kembali"
           title="Masuk ke akun Anda"
         />
       </FadeInView>
@@ -150,7 +149,7 @@ export default function LoginScreen() {
           <TextField
             label="Email atau Username"
             icon="user"
-            placeholder="contoh: daffa@gmail.com"
+            placeholder="nama@email.com"
             value={identifier}
             onChangeText={(text) => {
               setIdentifier(text);

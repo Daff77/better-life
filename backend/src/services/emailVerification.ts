@@ -7,6 +7,10 @@ import { emailVerifications } from "../db/schema.js";
 export const digestCode = (email: string, code: string) =>
   createHmac("sha256", env.JWT_SECRET).update(JSON.stringify([email, code])).digest("hex");
 
+export function isEmailVerificationConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_VERIFICATION_FROM?.trim());
+}
+
 export function requiresEmailVerification() {
   return env.NODE_ENV !== "test" || Boolean(process.env.RESEND_API_KEY);
 }

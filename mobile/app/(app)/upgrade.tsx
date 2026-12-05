@@ -147,37 +147,37 @@ export default function UpgradeScreen() {
 
   const COMPARISON_ROWS = [
     {
-      feature: "Pencatatan makanan & kalori harian",
+      feature: "Catat makan & kalori",
       free: "Termasuk",
       premium: "Termasuk",
     },
     {
-      feature: "Pemantauan target makronutrisi",
+      feature: "Target makronutrisi",
       free: "Dasar",
       premium: "Lengkap + Serat",
     },
     {
-      feature: "Katalog resep sehat kurasi",
-      free: "Resep standar",
-      premium: "Penuh + Koleksi Chef",
+      feature: "Resep sehat kurasi",
+      free: "Standar",
+      premium: "Penuh + Chef",
     },
     {
-      feature: "Analitik tren 7 & 30 hari serta skor kepatuhan",
+      feature: "Analitik 7 & 30 hari",
       free: false,
       premium: true,
     },
     {
-      feature: "Perencana menu 7 hari otomatis & daftar belanja",
+      feature: "Rencana menu 7 hari",
       free: false,
       premium: true,
     },
     {
-      feature: "Rekomendasi menu sesuai anggaran pasar lokal",
+      feature: "Menu sesuai anggaran",
       free: false,
       premium: true,
     },
     {
-      feature: "Ekspor laporan nutrisi lengkap (CSV/JSON)",
+      feature: "Ekspor laporan (CSV/JSON)",
       free: false,
       premium: true,
     },
@@ -277,32 +277,12 @@ export default function UpgradeScreen() {
             </Surface>
           </FadeInView>
 
-          {/* Payment Gateway Readiness Banner */}
-          {!paymentReadiness.stripeConfigured && (
+          {!paymentReadiness.canCheckout && (
             <FadeInView duration={220} translateY={4}>
-              <Surface className="py-3.5 px-4 bg-[#fdf8ea] border-[#efe0b9]">
-                <View className="flex-row items-start gap-3">
-                  <RowIcon tone="amber" icon="shield" />
-                  <View className="flex-1 min-w-0">
-                    <View className="flex-row items-center gap-2 flex-wrap">
-                      <AppText weight="semibold" className="text-[13.5px] text-[#1b1406]">
-                        {paymentReadiness.sandboxEnabled
-                          ? "Mode Sandbox Pengujian Lokal Aktif"
-                          : "Gateway Pembayaran Belum Dikonfigurasi"}
-                      </AppText>
-                      <StatusPill
-                        tone="warn"
-                        label={paymentReadiness.sandboxEnabled ? "Sandbox" : "Menunggu Konfigurasi"}
-                        dot={false}
-                      />
-                    </View>
-                    <AppText weight="regular" className="text-xs text-[#56605a] mt-1 leading-relaxed">
-                      {paymentReadiness.sandboxEnabled
-                        ? "Kredensial Stripe nyata belum dipasang. Tombol aktivasi di bawah hanya menjalankan pengujian lokal (ENABLE_PAYMENT_SANDBOX=true) tanpa menagih pembayaran nyata."
-                        : `Aktivasi Premium tanpa verifikasi ditolak oleh server. Konfigurasikan variabel lingkungan berikut pada backend untuk mengaktifkan Stripe Checkout terverifikasi: ${paymentReadiness.missingRequirements.join(", ")}.`}
-                    </AppText>
-                  </View>
-                </View>
+              <Surface className="py-3 px-4 bg-card-2 border-line">
+                <AppText weight="medium" className="text-xs text-muted">
+                  Pembayaran online belum tersedia saat ini.
+                </AppText>
               </Surface>
             </FadeInView>
           )}
@@ -353,7 +333,7 @@ export default function UpgradeScreen() {
                     Menunggu konfirmasi pembayaran Stripe
                   </AppText>
                   <AppText weight="regular" className="text-xs text-muted mt-0.5">
-                    Setelah menyelesaikan pembayaran di jendela checkout, ketuk tombol verifikasi untuk menyinkronkan status akun.
+                    Setelah menyelesaikan pembayaran di jendela checkout, ketuk tombol verifikasi untuk memperbarui status keanggotaan.
                   </AppText>
                 </View>
                 <PillButton
@@ -542,12 +522,12 @@ export default function UpgradeScreen() {
                 <AppText weight="semibold" className="text-sm text-[#121a16]">
                   {SUBSCRIPTION_PLANS[selectedPlan].name}
                 </AppText>
-                <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
+                  <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
                   {paymentReadiness.stripeConfigured
-                    ? "Pembayaran diproses melalui Stripe Checkout dan diverifikasi otomatis oleh server."
+                    ? "Pembayaran diproses melalui Stripe Checkout."
                     : paymentReadiness.sandboxEnabled
-                    ? "Mode Sandbox Pengujian aktif (hanya untuk pengembangan lokal)."
-                    : "Menunggu konfigurasi penyedia pembayaran terverifikasi pada server."}
+                    ? "Mode uji coba lokal aktif."
+                    : "Pembayaran online belum tersedia saat ini."}
                 </AppText>
               </View>
               <PillButton
@@ -574,10 +554,10 @@ export default function UpgradeScreen() {
             <Surface>
               <CardHead
                 title="Perbandingan fitur"
-                subtitle="Fitur dasar tetap gratis selamanya"
+                subtitle="Fitur dasar gratis selamanya"
                 right={
-                  <View className="flex-row items-center gap-2 sm:gap-6">
-                    <AppText weight="semibold" className="text-[11px] sm:text-xs text-[#56605a] w-14 sm:w-16 text-center">
+                  <View className="flex-row items-center gap-1.5 sm:gap-5">
+                    <AppText weight="semibold" className="text-[11px] sm:text-xs text-[#56605a] w-12 sm:w-16 text-center">
                       Gratis
                     </AppText>
                     <AppText weight="bold" className="text-[11px] sm:text-xs text-[#0e7a52] w-16 sm:w-20 text-center">
@@ -594,8 +574,8 @@ export default function UpgradeScreen() {
                   last={index === COMPARISON_ROWS.length - 1}
                   title={row.feature}
                   right={
-                    <View className="flex-row items-center gap-2 sm:gap-6 flex-shrink-0">
-                      <View className="w-14 sm:w-16 items-center justify-center">
+                    <View className="flex-row items-center gap-1.5 sm:gap-5 flex-shrink-0">
+                      <View className="w-12 sm:w-16 items-center justify-center">
                         {typeof row.free === "string" ? (
                           <AppText weight="regular" className="text-[11px] sm:text-xs text-[#56605a] text-center">
                             {row.free}
@@ -628,11 +608,8 @@ export default function UpgradeScreen() {
           {/* Transparent Subscription Policy */}
           <FadeInView index={4}>
             <Surface className="bg-[#f0f4f1]">
-              <AppText weight="semibold" className="text-xs text-[#121a16] mb-1">
-                Kebijakan Langganan Transparan
-              </AppText>
-              <AppText weight="regular" className="text-[11px] text-[#56605a] leading-relaxed">
-                Better Life tidak pernah mengaktifkan paket berbayar tanpa bukti pembayaran terverifikasi dan tidak menggunakan hitung mundur palsu. Saat dibatalkan, akses Premium Anda tetap aktif hingga masa aktif berakhir dan seluruh catatan jurnal Anda tetap tersimpan utuh.
+              <AppText weight="medium" className="text-[12px] text-[#56605a] leading-relaxed">
+                Pembatalan dapat dilakukan kapan saja; akses Premium tetap aktif hingga akhir periode berjalan.
               </AppText>
             </Surface>
           </FadeInView>

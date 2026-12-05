@@ -1,6 +1,7 @@
 import { PersonalizationMetrics } from "./schemas";
 import { accountStorageKey } from "./accountScope";
 import { COOKIE_SESSION_MARKER, isBrowserSession } from "./api/transport";
+import { getStorageItem, setStorageItem, deleteStorageItem } from "./journalStorage";
 
 export interface StoredUser {
   id?: string;
@@ -33,97 +34,6 @@ const SESSION_KEY = "betterlife_session_v2";
 const LEGACY_USERS_KEY = "betterlife_registered_accounts_v1";
 const ACCOUNT_META_KEY = "betterlife_account_meta_v2";
 const PERSONALIZATION_KEY = "betterlife_personalization_v1";
-
-// Demo credentials hint strictly for UI quick-fill helper in development, never used to verify auth locally
-export const DEMO_LOGIN_HINT = {
-  email: "daffa@gmail.com",
-  password: "password123",
-} as const;
-
-// In-memory fallback if storage is blocked or in non-browser Node environments
-const memoryStore: Record<string, string> = {};
-
-function getPlatformInfo(): { isWeb: boolean; hasSecureStore: boolean } {
-  try {
-    const { Platform } = require("react-native");
-    if (Platform && Platform.OS === "web") {
-      return { isWeb: true, hasSecureStore: false };
-    }
-    if (Platform && (Platform.OS === "ios" || Platform.OS === "android")) {
-      return { isWeb: false, hasSecureStore: true };
-    }
-  } catch {
-    // Node environment or fallback
-  }
-  return { isWeb: true, hasSecureStore: false };
-}
-
-function getSecureStore() {
-  try {
-    return require("expo-secure-store");
-  } catch {
-    return null;
-  }
-}
-
-async function getStorageItem(key: string): Promise<string | null> {
-  try {
-    const { isWeb, hasSecureStore } = getPlatformInfo();
-    const SecureStore = hasSecureStore ? getSecureStore() : null;
-
-    if (!isWeb && SecureStore) {
-      return await SecureStore.getItemAsync(key);
-    }
-
-    if (typeof window !== "undefined" && window.localStorage) {
-      return window.localStorage.getItem(key);
-    }
-
-    return memoryStore[key] ?? null;
-  } catch {
-    return memoryStore[key] ?? null;
-  }
-}
-
-async function setStorageItem(key: string, value: string): Promise<void> {
-  try {
-    const { isWeb, hasSecureStore } = getPlatformInfo();
-    const SecureStore = hasSecureStore ? getSecureStore() : null;
-
-    if (!isWeb && SecureStore) {
-      await SecureStore.setItemAsync(key, value);
-      memoryStore[key] = value;
-      return;
-    }
-
-    if (typeof window !== "undefined" && window.localStorage) {
-      window.localStorage.setItem(key, value);
-    }
-    memoryStore[key] = value;
-  } catch {
-    memoryStore[key] = value;
-  }
-}
-
-async function deleteStorageItem(key: string): Promise<void> {
-  try {
-    const { isWeb, hasSecureStore } = getPlatformInfo();
-    const SecureStore = hasSecureStore ? getSecureStore() : null;
-
-    if (!isWeb && SecureStore) {
-      await SecureStore.deleteItemAsync(key);
-      delete memoryStore[key];
-      return;
-    }
-
-    if (typeof window !== "undefined" && window.localStorage) {
-      window.localStorage.removeItem(key);
-    }
-    delete memoryStore[key];
-  } catch {
-    delete memoryStore[key];
-  }
-}
 
 export const sessionStorage = {
   async getSession(): Promise<SessionData | null> {
@@ -169,6 +79,9 @@ export const sessionStorage = {
 
   async clearSession(): Promise<void> {
     await deleteStorageItem(SESSION_KEY);
+    if (isBrowserSession()) {
+      await deleteStorageItem(ACCOUNT_META_KEY);
+    }
   },
 
   /**

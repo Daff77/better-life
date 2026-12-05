@@ -5,7 +5,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { ensureDbReady } from "../db/index.js";
 import { emailVerifications, users } from "../db/schema.js";
-import { digestCode, requiresEmailVerification, sendVerificationCode } from "../services/emailVerification.js";
+import {
+  digestCode,
+  isEmailVerificationConfigured,
+  requiresEmailVerification,
+  sendVerificationCode,
+} from "../services/emailVerification.js";
 import {
   RegisterInputSchema,
   LoginInputSchema,
@@ -20,10 +25,58 @@ import { googleIdentity } from "../services/googleIdentity.js";
 
 export const authRouter = Router();
 
-const verificationLimit = rateLimit({ windowMs: 15 * 60_000, max: 5, skip: () => env.NODE_ENV === "test" });
+authRouter.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+function isUniqueViolationError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { code?: unknown; cause?: { code?: unknown }; message?: unknown };
+  if (record.code === "23505" || record.cause?.code === "23505") {
+    return true;
+  }
+  const msg = typeof record.message === "string" ? record.message : "";
+  return /duplicate key value violates unique constraint/i.test(msg);
+}
+
+const verificationLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.NODE_ENV === "test",
+});
+
+const checkEmailLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too Many Requests",
+    message: "Too many email availability checks. Please try again after 15 minutes.",
+  },
+  skip: () => env.NODE_ENV === "test",
+});
+
+const loginLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too Many Requests",
+    message: "Too many login attempts. Please try again after 15 minutes.",
+  },
+  skip: () => env.NODE_ENV === "test",
+});
 
 authRouter.post("/email-verification", verificationLimit, asyncHandler(async (req, res) => {
   const { email } = CheckEmailInputSchema.parse(req.body);
+  if (!isEmailVerificationConfigured()) {
+    return res.status(503).json({ message: "Email verification is unavailable." });
+  }
   const normalized = email.toLowerCase();
   if (!(await userRepository.findByEmail(normalized))) await sendVerificationCode(normalized);
   return res.status(202).json({ message: "Jika email dapat didaftarkan, kode verifikasi akan dikirim." });
@@ -32,6 +85,7 @@ authRouter.post("/email-verification", verificationLimit, asyncHandler(async (re
 // 0. Check Email Availability (Server-authoritative precheck for signup step 1)
 authRouter.post(
   "/check-email",
+  checkEmailLimit,
   asyncHandler(async (req: Request, res: Response) => {
     const parseResult = CheckEmailInputSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -83,17 +137,28 @@ authRouter.post(
       passwordHash: await bcrypt.hash(password, 10),
     };
     const db = await ensureDbReady();
-    const newUser = await db.transaction(async (tx) => {
-      if (mustVerify) {
-        const [verified] = await tx.delete(emailVerifications).where(and(
-          eq(emailVerifications.email, normalizedEmail),
-          eq(emailVerifications.codeDigest, digestCode(normalizedEmail, parseResult.data.verificationCode!)),
-          gt(emailVerifications.expiresAt, new Date()),
-        )).returning();
-        if (!verified) return null;
+    let newUser;
+    try {
+      newUser = await db.transaction(async (tx) => {
+        if (mustVerify) {
+          const [verified] = await tx.delete(emailVerifications).where(and(
+            eq(emailVerifications.email, normalizedEmail),
+            eq(emailVerifications.codeDigest, digestCode(normalizedEmail, parseResult.data.verificationCode!)),
+            gt(emailVerifications.expiresAt, new Date()),
+          )).returning();
+          if (!verified) return null;
+        }
+        return userRepository.create(input, tx);
+      });
+    } catch (err) {
+      if (isUniqueViolationError(err)) {
+        return res.status(409).json({
+          error: "Conflict",
+          message: "An account with this email is already registered. Please log in.",
+        });
       }
-      return userRepository.create(input, tx);
-    });
+      throw err;
+    }
     if (!newUser) return res.status(400).json({ message: "Kode verifikasi tidak valid atau sudah kedaluwarsa." });
 
     const token = await issueSession(req, res, newUser.id, newUser.email);
@@ -115,6 +180,7 @@ authRouter.post(
 // 2. User Login
 authRouter.post(
   "/login",
+  loginLimit,
   asyncHandler(async (req: Request, res: Response) => {
     const parseResult = LoginInputSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -142,23 +208,11 @@ authRouter.post(
       isMatch = false;
     }
 
-    const isLegacyDemoMatch =
-      !isMatch &&
-      env.NODE_ENV !== "production" &&
-      matchedUser.passwordHash === "hashed_pass_placeholder" &&
-      (matchedUser.email === "johndoe25@gmail.com" || matchedUser.email === "daffa@gmail.com") &&
-      password === "password123";
-
-    if (!isMatch && !isLegacyDemoMatch) {
+    if (!isMatch) {
       return res.status(401).json({
         error: "Unauthorized",
         message: "Invalid email or password.",
       });
-    }
-
-    if (isLegacyDemoMatch) {
-      const upgradedHash = await bcrypt.hash(password, 10);
-      await userRepository.update(matchedUser.id, { passwordHash: upgradedHash });
     }
 
     const profile = await profileRepository.findByUserId(matchedUser.id);
@@ -182,6 +236,7 @@ authRouter.post(
 // 3. Google OAuth Login / Sync
 authRouter.post(
   "/google",
+  loginLimit,
   asyncHandler(async (req: Request, res: Response) => {
     const parseResult = GoogleAuthInputSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -220,14 +275,24 @@ authRouter.post(
     if (!matchedUser) {
       isNewUser = true;
       const dummyHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
-      matchedUser = await userRepository.create({
-        id: `google-${randomUUID()}`,
-        name: name?.trim() || normalizedEmail.split("@")[0] || "Google User",
-        email: normalizedEmail,
-        phone: "",
-        passwordHash: dummyHash,
-        googleSubject: identity.sub,
-      });
+      try {
+        matchedUser = await userRepository.create({
+          id: `google-${randomUUID()}`,
+          name: name?.trim() || normalizedEmail.split("@")[0] || "Google User",
+          email: normalizedEmail,
+          phone: "",
+          passwordHash: dummyHash,
+          googleSubject: identity.sub,
+        });
+      } catch (err) {
+        if (isUniqueViolationError(err)) {
+          return res.status(409).json({
+            error: "Conflict",
+            message: "Account state changed during sign-in. Please try again.",
+          });
+        }
+        throw err;
+      }
     } else if (!matchedUser.googleSubject) {
       const password = parseResult.data.password;
       if (!password || !(await bcrypt.compare(password, matchedUser.passwordHash))) {

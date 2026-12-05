@@ -10,12 +10,22 @@ import { AnalyticsQuerySchema } from "../schemas/validation.js";
 
 export const analyticsRouter = Router();
 
+analyticsRouter.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 analyticsRouter.use(authMiddleware);
 
 function sanitizeCsvCell(value: unknown): string {
   const raw = String(value ?? "");
   const neutralized = /^[\s]*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return neutralized.replace(/"/g, '""');
+}
+
+function safeCsvNumber(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
 }
 
 function resolveReferenceDate(todayParam?: string): string {
@@ -29,6 +39,12 @@ function resolveReferenceDate(todayParam?: string): string {
 analyticsRouter.get(
   "/weekly-summary",
   asyncHandler(async (req: Request, res: Response) => {
+    if (req.query.today !== undefined && !isValidDateKey(req.query.today)) {
+      return res.status(400).json({
+        error: "INVALID_QUERY_PARAMS",
+        message: "today must be a valid calendar date (YYYY-MM-DD).",
+      });
+    }
     const userId = req.user!.userId;
     const todayParam = typeof req.query.today === "string" ? req.query.today : undefined;
     const refDate = resolveReferenceDate(todayParam);
@@ -134,6 +150,12 @@ analyticsRouter.get(
   "/reports",
   requireEntitlement(Entitlement.NUTRITION_REPORTS),
   asyncHandler(async (req: Request, res: Response) => {
+    if (req.query.today !== undefined && !isValidDateKey(req.query.today)) {
+      return res.status(400).json({
+        error: "INVALID_QUERY_PARAMS",
+        message: "today must be a valid calendar date (YYYY-MM-DD).",
+      });
+    }
     const userId = req.user!.userId;
     const todayParam = typeof req.query.today === "string" ? req.query.today : undefined;
     const [meals, profile] = await Promise.all([
@@ -195,7 +217,9 @@ analyticsRouter.get(
     const meals = await mealRepository.listByUser(userId);
 
     if (format === "csv") {
-      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader(
         "Content-Disposition",
         'attachment; filename="better_life_nutrition_export.csv"'
@@ -203,7 +227,7 @@ analyticsRouter.get(
       let csv =
         "ID,Name,Type,Calories,Protein(g),Carbs(g),Fat(g),Fiber(g),Quantity,DateKey,Time,LoggedAt\n";
       meals.forEach((m) => {
-        csv += `"${sanitizeCsvCell(m.id)}","${sanitizeCsvCell(m.name)}","${sanitizeCsvCell(m.type)}",${m.calories},${m.proteinGrams || 0},${m.carbsGrams || 0},${m.fatGrams || 0},${m.fiberGrams || 0},${m.quantity || 1},"${sanitizeCsvCell(m.dateKey)}","${sanitizeCsvCell(m.time)}","${new Date(m.loggedAt).toISOString()}"\n`;
+        csv += `"${sanitizeCsvCell(m.id)}","${sanitizeCsvCell(m.name)}","${sanitizeCsvCell(m.type)}",${safeCsvNumber(m.calories)},${safeCsvNumber(m.proteinGrams)},${safeCsvNumber(m.carbsGrams)},${safeCsvNumber(m.fatGrams)},${safeCsvNumber(m.fiberGrams)},${safeCsvNumber(m.quantity, 1)},"${sanitizeCsvCell(m.dateKey)}","${sanitizeCsvCell(m.time)}","${new Date(m.loggedAt).toISOString()}"\n`;
       });
       return res.send(csv);
     }

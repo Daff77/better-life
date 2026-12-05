@@ -14,7 +14,6 @@ import {
   LineIcon,
   PressableScale,
   CreateRecipeModal,
-  RingButton,
   SkeletonPulse,
 } from "@/components/ui";
 import { useRecipes } from "@/hooks/useRecipesQuery";
@@ -96,8 +95,7 @@ export default function RecipesScreen() {
               <PressableScale
                 onPress={() => setIsCreateModalVisible(true)}
                 pressedScale={0.93}
-                hitSlop={4}
-                className="w-10 h-10 rounded-full bg-primary items-center justify-center"
+                className="w-11 h-11 rounded-full bg-primary items-center justify-center"
                 accessibilityRole="button"
                 accessibilityLabel="Tambah resep"
               >
@@ -166,15 +164,12 @@ export default function RecipesScreen() {
           </ScrollView>
 
           {selectedCategory !== "Semua" && (
-            <View className="flex-row items-center justify-between mt-3 px-0.5">
-              <AppText weight="semibold" className="text-[13px] text-muted">
-                Menampilkan kategori:{" "}
-                <AppText weight="bold" className="text-ink">
-                  {mealLabel(selectedCategory)}
-                </AppText>
+            <View className="flex-row items-center justify-between gap-2 mt-3 px-0.5">
+              <AppText weight="semibold" className="text-[13px] text-muted flex-1 min-w-0" numberOfLines={1}>
+                Kategori: <AppText weight="bold" className="text-ink">{mealLabel(selectedCategory)}</AppText>
               </AppText>
               <FilterChip
-                label="Tampilkan semua"
+                label="Semua"
                 selected={false}
                 onPress={() => setSelectedCategory("Semua")}
               />
@@ -188,7 +183,7 @@ export default function RecipesScreen() {
               {[0, 1, 2, 3].map((idx) => (
                 <View
                   key={idx}
-                  className={isMobileStack ? "w-full" : "w-1/2 md:w-1/3 lg:w-1/4 px-2 mb-4"}
+                  className={isMobileStack ? "w-full" : "w-full sm:w-1/2 lg:w-1/3 xl:w-1/4 px-2 mb-4"}
                 >
                   <Surface noPadding className="overflow-hidden">
                     <SkeletonPulse height={132} borderRadius={0} />
@@ -221,10 +216,10 @@ export default function RecipesScreen() {
               </AppText>
               <AppText weight="medium" className="text-[13px] text-muted text-center max-w-xs mt-1 mb-4">
                 {searchQuery
-                  ? `Tidak ada resep untuk "${searchQuery}". Coba kata kunci lain atau buat resep baru.`
-                  : `Belum ada resep pada kategori "${mealLabel(selectedCategory)}".`}
+                  ? `Tidak ada resep untuk "${searchQuery}".`
+                  : `Belum ada resep ${mealLabel(selectedCategory).toLowerCase()}.`}
               </AppText>
-              <View className="flex-row items-center gap-2">
+              <View className="flex-row flex-wrap items-center justify-center gap-2">
                 <PillButton label="Tampilkan semua" size="sm" onPress={resetFilters} />
                 <PillButton
                   label="Tambah resep"
@@ -269,7 +264,7 @@ export default function RecipesScreen() {
                   <FadeInView
                     key={recipe.id}
                     index={Math.min(i, 8)}
-                    className={isMobileStack ? "w-full relative" : "w-1/2 md:w-1/3 lg:w-1/4 px-2 mb-4 relative"}
+                    className={isMobileStack ? "w-full" : "w-full sm:w-1/2 lg:w-1/3 xl:w-1/4 px-2 mb-4"}
                   >
                     <RecipeCard
                       title={recipe.title}
@@ -285,24 +280,10 @@ export default function RecipesScreen() {
                       svgName={recipe.svgIcon}
                       isPremium={isPremiumRecipe}
                       isLocked={isLocked}
+                      isCustom={isCustom}
+                      onDelete={isCustom ? () => handleDeleteCustomRecipe(recipe as FoodItem) : undefined}
                       onPress={handlePress}
                     />
-                    {isCustom && (
-                      <View className="absolute top-3 left-4 flex-row items-center gap-1.5">
-                        <View className="px-2.5 py-1 rounded-full bg-primary">
-                          <AppText weight="bold" className="text-[10.5px] text-white">
-                            Resep Saya
-                          </AppText>
-                        </View>
-                        <RingButton
-                          icon="trash"
-                          size="sm"
-                          variant="solid"
-                          accessibilityLabel={`Hapus ${recipe.title}`}
-                          onPress={() => handleDeleteCustomRecipe(recipe as FoodItem)}
-                        />
-                      </View>
-                    )}
                   </FadeInView>
                 );
               })}

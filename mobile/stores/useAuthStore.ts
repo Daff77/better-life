@@ -5,6 +5,7 @@ import { sessionStorage } from "@/lib/sessionStorage";
 import { API_BASE_URL } from "@/lib/api/config";
 import { activateAccount } from "@/lib/accountLifecycle";
 import { accountRevision } from "@/lib/accountScope";
+import { flushAllBackgroundSync, initBackgroundSyncListeners } from "@/lib/backgroundSync";
 import {
   isJwtTokenExpired,
   registerUnauthorizedSessionHandler,
@@ -123,6 +124,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   clearSessionNotice: () => set({ sessionNotice: null }),
 
   initializeAuth: async () => {
+    initBackgroundSyncListeners();
     try {
       await sessionStorage.sanitizeLegacyStorage();
       const session = await sessionStorage.getSession();
@@ -170,6 +172,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         onboardingCompleted: Boolean(session.onboardingCompleted),
         isLoading: false,
       });
+
+      void flushAllBackgroundSync();
 
       // Background server token validation when reachable (does NOT sign out on offline error)
       void (async () => {
@@ -356,6 +360,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isLoading: false,
     });
 
+    initBackgroundSyncListeners();
+    void flushAllBackgroundSync();
+
     return { success: true };
   },
 
@@ -449,6 +456,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isLoading: false,
     });
 
+    initBackgroundSyncListeners();
+    void flushAllBackgroundSync();
+
     return { success: true, isNewUser: isNew };
   },
 
@@ -482,8 +492,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       return { success: false, error: "Format alamat email belum valid." };
     }
-    if (!data.password || data.password.length < 6) {
-      return { success: false, error: "Kata sandi minimal 6 karakter." };
+    if (!data.password || data.password.trim().length === 0 || data.password.length < 8) {
+      return { success: false, error: "Kata sandi minimal 8 karakter." };
     }
 
     const trimmedPhone = data.phone?.trim() || "";
@@ -566,6 +576,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       sessionNotice: null,
       isLoading: false,
     });
+
+    initBackgroundSyncListeners();
 
     return { success: true };
   },

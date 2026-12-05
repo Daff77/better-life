@@ -16,21 +16,21 @@ function trackingDescription(
   error: string | null
 ) {
   if (Platform.OS === "web")
-    return "Sensor langkah tersedia di aplikasi Android dan iOS. Di sini, Anda bisa mengisi total langkah secara manual.";
+    return "Sensor langkah tersedia di aplikasi ponsel. Isi total langkah secara manual.";
   if (status === "tracking") {
     if (historyAvailable)
-      return "Sensor aktif. Riwayat langkah hari ini disinkronkan saat aplikasi dibuka kembali. Di Android, riwayat bergantung pada aplikasi kesehatan yang menyimpan langkah ke Health Connect dan dapat tertunda.";
-    return "Sensor aktif selama aplikasi terbuka. Langkah saat aplikasi ditutup belum tersedia dari riwayat kesehatan HP.";
+      return "Sensor aktif. Riwayat langkah Health Connect dapat tertunda.";
+    return "Sensor aktif selama aplikasi terbuka.";
   }
   if (status === "build-required")
-    return "Pelacakan Android memerlukan build Better Life sendiri. Sensor langkah tidak tersedia di Expo Go Android.";
+    return "Pelacakan otomatis memerlukan build aplikasi Android.";
   if (status === "unavailable")
-    return "Sensor langkah tidak tersedia di perangkat ini. Anda tetap bisa mencatat total harian.";
+    return "Sensor tidak tersedia. Catat total harian secara manual.";
   if (status === "denied" || status === "blocked")
-    return "Izin aktivitas fisik belum diberikan. Izinkan akses untuk membaca langkah dari HP.";
+    return "Izinkan akses aktivitas fisik untuk menghitung langkah otomatis.";
   return (
     error ??
-    "Aktifkan akses aktivitas fisik untuk menghitung langkah otomatis. Bawa HP saat berjalan."
+    "Aktifkan penghitung langkah otomatis atau masukkan manual."
   );
 }
 
@@ -65,8 +65,7 @@ function ManualStepsForm({ disabled }: { disabled: boolean }) {
         Catat total manual
       </AppText>
       <AppText className="text-muted">
-        Masukkan total dari HP atau jam Anda. Total manual dan sensor tidak dijumlahkan;
-        angka terbesar digunakan agar langkah tidak terhitung dua kali.
+        Angka terbesar antara manual dan sensor digunakan.
       </AppText>
       <Input
         label="Total langkah hari ini"
@@ -186,7 +185,7 @@ export default function StepsScreen() {
                 status === "blocked"
                   ? "Buka pengaturan izin"
                   : status === "tracking"
-                    ? "Sinkronkan langkah"
+                    ? "Perbarui langkah"
                     : "Aktifkan pelacakan langkah"
               }
               loading={busy}
@@ -211,8 +210,7 @@ export default function StepsScreen() {
             <Button title="Hentikan pelacakan" variant="ghost" onPress={stopTracking} />
           )}
           <AppText className="text-[12px] text-muted leading-4">
-            Data langkah disimpan di perangkat ini untuk akun Anda, per hari. Better Life
-            hanya membaca langkah; tidak menulis data ke Health Connect.
+            Data langkah tersimpan per hari dan tidak menulis balik ke Health Connect.
           </AppText>
         </Surface>
         <Surface>

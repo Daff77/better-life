@@ -17,9 +17,9 @@ const MOSAIC = [
 ];
 
 const FACTS: Array<{ icon: LineIconName; text: string }> = [
-  { icon: "target", text: "Target kalori dihitung dari data tubuh Anda" },
-  { icon: "utensils", text: "Catat makan harian dalam beberapa ketukan" },
-  { icon: "wallet", text: "Resep dan rencana menu sesuai budget lokal" },
+  { icon: "target", text: "Target kalori sesuai profil tubuh" },
+  { icon: "utensils", text: "Catat makan dalam hitungan detik" },
+  { icon: "wallet", text: "Resep & menu hemat harian" },
 ];
 
 export default function GetStartedScreen() {
@@ -63,9 +63,9 @@ export default function GetStartedScreen() {
       </FadeInView>
 
       <FadeInView index={1}>
-        <View className="flex-row flex-wrap gap-1.5 rounded-[24px] overflow-hidden" accessibilityElementsHidden>
+        <View className="flex-row flex-wrap justify-between gap-y-1.5 rounded-[24px] overflow-hidden" accessibilityElementsHidden>
           {MOSAIC.map((src, i) => (
-            <View key={i} style={{ width: "49%", flexGrow: 1, height: tile }} className="bg-card-2">
+            <View key={i} style={{ width: "48.8%", height: tile }} className="bg-card-2">
               <Image source={src} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
             </View>
           ))}
@@ -79,10 +79,10 @@ export default function GetStartedScreen() {
           style={{ fontSize: compact ? 28 : 32, lineHeight: compact ? 33 : 37, letterSpacing: -0.9 }}
           accessibilityRole="header"
         >
-          Makan lebih baik, satu hari dalam satu waktu.
+          Makan lebih terarah setiap hari.
         </AppText>
         <AppText weight="medium" className="text-[15px] text-muted mt-2.5" style={{ lineHeight: 21 }}>
-          Better Life menyusun target, mencatat asupan, dan menyarankan menu yang cocok untuk Anda.
+          Hitung target, catat asupan, dan pilih menu sesuai kebutuhan.
         </AppText>
       </FadeInView>
 

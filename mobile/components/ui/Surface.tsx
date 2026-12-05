@@ -75,7 +75,7 @@ export interface RingButtonProps {
   children?: React.ReactNode;
 }
 
-/** Circular icon control. Visual size 36/44, always a 44pt hit area. */
+/** Circular icon control. Visual size 36/44, always a >=44pt hit area on both Web and Native. */
 export const RingButton: React.FC<RingButtonProps> = ({
   icon = "arrowUpRight",
   onPress,
@@ -87,7 +87,7 @@ export const RingButton: React.FC<RingButtonProps> = ({
   children,
 }) => {
   const dim = size === "sm" ? 36 : 44;
-  const slop = size === "sm" ? 6 : 2;
+  const hitDim = Math.max(44, dim);
   const skin =
     variant === "solid"
       ? "bg-card border border-line"
@@ -101,18 +101,23 @@ export const RingButton: React.FC<RingButtonProps> = ({
     <PressableScale
       onPress={onPress}
       disabled={disabled}
-      hitSlop={{ top: slop, bottom: slop, left: slop, right: slop }}
-      className={`rounded-full items-center justify-center flex-shrink-0 ${skin} ${
-        Platform.OS === "web" ? "hover:bg-card-2" : ""
-      }`}
-      style={[
-        { width: dim, height: dim },
-        variant === "solid" ? ({ boxShadow: SURFACE_SHADOW } as ViewStyle) : null,
-      ]}
+      className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
+      style={{ minWidth: hitDim, minHeight: hitDim }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
-      {children ?? <LineIcon name={icon} size={size === "sm" ? 17 : 20} color={iconColor} />}
+      <View
+        accessible={false}
+        className={`rounded-full items-center justify-center ${skin} ${
+          Platform.OS === "web" ? "hover:bg-card-2" : ""
+        }`}
+        style={[
+          { width: dim, height: dim },
+          variant === "solid" ? ({ boxShadow: SURFACE_SHADOW } as ViewStyle) : null,
+        ]}
+      >
+        {children ?? <LineIcon name={icon} size={size === "sm" ? 17 : 20} color={iconColor} />}
+      </View>
     </PressableScale>
   );
 };
@@ -573,7 +578,7 @@ const SegmentedOption: React.FC<{
         if (width > 0) onMeasure({ x, width });
       }}
       pressedScale={0.96}
-      className={`h-9 px-3.5 rounded-full items-center justify-center ${stretch ? "flex-1" : ""} ${
+      className={`min-h-[44px] h-11 px-3.5 rounded-full items-center justify-center ${stretch ? "flex-1" : ""} ${
         showStaticThumb && selected ? "bg-card" : ""
       }`}
       style={
@@ -737,7 +742,7 @@ export const PillButton: React.FC<PillButtonProps> = ({
       onPress={onPress}
       disabled={disabled}
       className={`flex-row items-center justify-center gap-2 rounded-full ${
-        size === "sm" ? "h-10 px-3.5" : "h-11 px-4"
+        size === "sm" ? "min-h-[44px] h-11 px-3.5" : "min-h-[44px] h-11 px-4"
       } ${skin.box} ${className ?? ""}`}
       style={variant === "primary" ? ({ boxShadow: "0px 4px 10px rgba(14, 122, 82, 0.22)" } as ViewStyle) : undefined}
       accessibilityRole="button"
@@ -838,6 +843,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
         }
       }}
       disabled={disabled}
+      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
       pressedScale={0.95}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}

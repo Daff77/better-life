@@ -19,7 +19,7 @@ export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress
   <PressableScale
     onPress={onPress}
     pressedScale={0.96}
-    className={`h-10 px-4 rounded-full flex-row items-center justify-center ${
+    className={`min-h-[44px] h-11 px-4 rounded-full flex-row items-center justify-center ${
       selected ? "bg-block-ink" : "bg-card border border-line"
     }`}
     style={selected ? undefined : ({ boxShadow: SURFACE_SHADOW } as ViewStyle)}

@@ -517,6 +517,67 @@ function explainRecipeSelection(recipe, context) {
   return reasons;
 }
 
+const CONTROL_OR_WHITESPACE_RE = /[\x00-\x1f\x7f\s]/;
+const LOCAL_UPLOADED_URI_RE = /^(file|content|ph|assets-library):\/\/.+$/i;
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/i;
+
+function isLocalUploadedUri(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  if (CONTROL_OR_WHITESPACE_RE.test(trimmed)) return false;
+  return LOCAL_UPLOADED_URI_RE.test(trimmed);
+}
+
+function isSafeImageUrl(value, options = {}) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (CONTROL_OR_WHITESPACE_RE.test(trimmed)) return false;
+
+  const allowDataImage = options?.allowDataImage !== false;
+  const allowHttpLocalhost = options?.allowHttpLocalhost === true;
+  const hasExplicitMax =
+    typeof options?.maxLength === "number" &&
+    Number.isFinite(options.maxLength) &&
+    options.maxLength > 0;
+
+  if (/^data:/i.test(trimmed)) {
+    if (!allowDataImage) return false;
+    const maxDataLen = hasExplicitMax ? options.maxLength : 2000000;
+    if (trimmed.length > maxDataLen) return false;
+    const match = SAFE_DATA_IMAGE_RE.exec(trimmed);
+    if (!match) return false;
+    const base64Body = match[2];
+    if (base64Body.length % 4 === 1) return false;
+    return base64Body.replace(/=/g, "").length >= 2;
+  }
+
+  const maxUrlLen = hasExplicitMax ? options.maxLength : 2048;
+  if (trimmed.length > maxUrlLen) return false;
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  if (parsed.username || parsed.password) return false;
+
+  if (parsed.protocol === "https:") {
+    return Boolean(parsed.hostname);
+  }
+
+  if (parsed.protocol === "http:") {
+    if (!allowHttpLocalhost) return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  }
+
+  return false;
+}
+
 module.exports = {
   ALLERGEN_KEYWORD_MAP,
   formatLocalDateKey,
@@ -529,4 +590,6 @@ module.exports = {
   filterEligibleRecipes,
   inspectIngredientsToVerify,
   explainRecipeSelection,
+  isLocalUploadedUri,
+  isSafeImageUrl,
 };

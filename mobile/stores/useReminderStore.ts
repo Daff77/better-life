@@ -1,7 +1,7 @@
 import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
 import { accountRevision, accountStorageKey } from "@/lib/accountScope";
-import { getStorageItem, setStorageItem } from "@/lib/journalStorage";
+import { deleteStorageItem, getStorageItem, setStorageItem } from "@/lib/journalStorage";
 import { sessionStorage } from "@/lib/sessionStorage";
 import { API_BASE_URL } from "@/lib/api/config";
 import { notifyUnauthorizedSession } from "@/lib/authToken";
@@ -82,6 +82,28 @@ export const DEFAULT_REMINDER_SNAPSHOT: ReminderSettingsSnapshot = {
 };
 
 const REMINDER_STORAGE_PREFIX = "betterlife_reminders_v1";
+const REMINDER_PENDING_SYNC_PREFIX = "betterlife_reminders_pending_sync_v1";
+
+async function setReminderPendingSync(pending: boolean): Promise<void> {
+  const key = accountStorageKey(REMINDER_PENDING_SYNC_PREFIX);
+  try {
+    if (pending) {
+      await setStorageItem(key, "1");
+    } else {
+      await deleteStorageItem(key);
+    }
+  } catch {
+    // Non-fatal marker error
+  }
+}
+
+async function isReminderPendingSync(): Promise<boolean> {
+  try {
+    return (await getStorageItem(accountStorageKey(REMINDER_PENDING_SYNC_PREFIX))) === "1";
+  } catch {
+    return false;
+  }
+}
 
 async function readReminderStorage(): Promise<ReminderSettingsSnapshot | null> {
   const key = accountStorageKey(REMINDER_STORAGE_PREFIX);
@@ -191,10 +213,19 @@ function extractSnapshot(state: ReminderState): ReminderSettingsSnapshot {
   };
 }
 
-async function syncReminderSnapshotToServer(snapshot: ReminderSettingsSnapshot, expectedRevision: number) {
+let reminderMutationSeq = 0;
+let reminderPersistChain: Promise<void> = Promise.resolve();
+
+async function syncReminderSnapshotToServer(
+  snapshot: ReminderSettingsSnapshot,
+  expectedRevision: number,
+  expectedSeq?: number
+) {
+  let hasSession = false;
   try {
     const session = await sessionStorage.getSession();
     if (!session?.token || expectedRevision !== accountRevision()) return;
+    hasSession = true;
     const res = await fetchApi(`${API_BASE_URL}/profile/reminders`, {
       method: "PUT",
       headers: {
@@ -204,10 +235,32 @@ async function syncReminderSnapshotToServer(snapshot: ReminderSettingsSnapshot, 
       body: JSON.stringify(snapshot),
     });
     if (res.status === 401 && expectedRevision === accountRevision()) {
+      await setReminderPendingSync(true);
       await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      return;
+    }
+    if (res.ok) {
+      if (
+        expectedRevision === accountRevision() &&
+        (expectedSeq === undefined || expectedSeq === reminderMutationSeq)
+      ) {
+        await setReminderPendingSync(false);
+      }
+    } else if ((res.status >= 500 || res.status === 429) && expectedRevision === accountRevision()) {
+      await setReminderPendingSync(true);
+    } else if (
+      res.status >= 400 &&
+      res.status < 500 &&
+      expectedRevision === accountRevision() &&
+      (expectedSeq === undefined || expectedSeq === reminderMutationSeq)
+    ) {
+      await setReminderPendingSync(false);
     }
   } catch {
-    // Non-fatal offline state; local account storage retains settings
+    // Non-fatal offline state; local account storage retains settings & dirty marker for silent flush
+    if (hasSession && expectedRevision === accountRevision()) {
+      await setReminderPendingSync(true);
+    }
   }
 }
 
@@ -223,6 +276,7 @@ interface ReminderState extends ReminderSettingsSnapshot {
   refreshNotificationStatus: () => Promise<void>;
   getSnapshot: () => ReminderSettingsSnapshot;
   applySnapshot: (snapshot: Partial<ReminderSettingsSnapshot>, syncRemote?: boolean) => Promise<void>;
+  flushPendingSync: () => Promise<void>;
 
   setMasterEnabled: (enabled: boolean) => void;
   setWaterReminderEnabled: (enabled: boolean) => void;
@@ -239,8 +293,15 @@ interface ReminderState extends ReminderSettingsSnapshot {
 }
 
 export const useReminderStore = create<ReminderState>((set, get) => {
-  const persistAndReschedule = async (nextSnapshot: ReminderSettingsSnapshot) => {
-    const rev = accountRevision();
+  const persistAndReschedule = async (
+    nextSnapshot: ReminderSettingsSnapshot,
+    rev: number,
+    seq: number
+  ) => {
+    if (rev !== accountRevision()) return;
+    await setReminderPendingSync(true);
+    if (rev !== accountRevision()) return;
+
     await writeReminderStorage(nextSnapshot);
     if (rev !== accountRevision()) return;
 
@@ -253,10 +314,12 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       platformSupport: notificationScheduler.getPlatformSupport(),
     });
 
-    void syncReminderSnapshotToServer(nextSnapshot, rev);
+    void syncReminderSnapshotToServer(nextSnapshot, rev, seq);
   };
 
   const mutateSettings = (recipe: (prev: ReminderState) => Partial<ReminderSettingsSnapshot>) => {
+    const rev = accountRevision();
+    const seq = ++reminderMutationSeq;
     const nextPartial = recipe(get());
     const merged = sanitizeSnapshot({
       ...extractSnapshot(get()),
@@ -264,7 +327,9 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       updatedAt: new Date().toISOString(),
     });
     set({ ...merged });
-    void persistAndReschedule(merged);
+    reminderPersistChain = reminderPersistChain
+      .catch(() => undefined)
+      .then(() => persistAndReschedule(merged, rev, seq));
   };
 
   return {
@@ -368,12 +433,17 @@ export const useReminderStore = create<ReminderState>((set, get) => {
 
     applySnapshot: async (snapshot, syncRemote = true) => {
       const rev = accountRevision();
+      const seq = ++reminderMutationSeq;
       const cleaned = sanitizeSnapshot({
         ...extractSnapshot(get()),
         ...snapshot,
         updatedAt: new Date().toISOString(),
       });
       set({ ...cleaned, isHydrated: true });
+      if (syncRemote) {
+        await setReminderPendingSync(true);
+        if (rev !== accountRevision()) return;
+      }
       await writeReminderStorage(cleaned);
       if (rev !== accountRevision()) return;
       const scheduleResult = await notificationScheduler.syncSchedule(cleaned);
@@ -383,8 +453,18 @@ export const useReminderStore = create<ReminderState>((set, get) => {
         scheduledCount: scheduleResult.scheduledCount,
       });
       if (syncRemote) {
-        await syncReminderSnapshotToServer(cleaned, rev);
+        await syncReminderSnapshotToServer(cleaned, rev, seq);
       }
+    },
+
+    flushPendingSync: async () => {
+      await reminderPersistChain.catch(() => undefined);
+      const rev = accountRevision();
+      if (!(await isReminderPendingSync())) return;
+      const local = await readReminderStorage();
+      const snapshot = local ?? extractSnapshot(get());
+      if (rev !== accountRevision()) return;
+      await syncReminderSnapshotToServer(snapshot, rev, reminderMutationSeq);
     },
 
     setMasterEnabled: (enabled) => mutateSettings(() => ({ masterEnabled: enabled })),

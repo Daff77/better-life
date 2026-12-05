@@ -1,10 +1,14 @@
 import { Router, Request, Response } from "express";
+import rateLimit from "express-rate-limit";
+import { ensureDbReady } from "../db/index.js";
+import { env } from "../config/env.js";
 import {
   UpdateProfileInputSchema,
   PersonalizationInputSchema,
   ReminderSettingsInputSchema,
   FavoriteFoodInputSchema,
   AccountBackupPayloadSchema,
+  SafeIdSchema,
 } from "../schemas/validation.js";
 import {
   userRepository,
@@ -18,6 +22,19 @@ import { authMiddleware } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 
 export const profileRouter = Router();
+
+const restoreLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user!.userId,
+  message: {
+    error: "Too Many Requests",
+    message: "Too many backup restore attempts. Please try again after 15 minutes.",
+  },
+  skip: () => env.NODE_ENV === "test",
+});
 
 profileRouter.use(authMiddleware);
 
@@ -184,8 +201,15 @@ profileRouter.post(
 profileRouter.delete(
   "/favorites/:itemId",
   asyncHandler(async (req: Request, res: Response) => {
+    const idCheck = SafeIdSchema.safeParse(req.params.itemId);
+    if (!idCheck.success) {
+      return res.status(400).json({
+        error: "Validation Error",
+        message: "Invalid favorite item identifier.",
+      });
+    }
     const userId = req.user!.userId;
-    await favoriteRepository.remove(userId, req.params.itemId);
+    await favoriteRepository.remove(userId, idCheck.data);
     return res.json({ message: "Favorite removed" });
   })
 );
@@ -274,6 +298,7 @@ profileRouter.get(
 
 profileRouter.post(
   "/restore",
+  restoreLimiter,
   asyncHandler(async (req: Request, res: Response) => {
     const parseResult = AccountBackupPayloadSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -299,68 +324,81 @@ profileRouter.post(
       });
     }
 
-    if (payload.personalization) {
-      const p = payload.personalization;
-      const currentYear = new Date().getFullYear();
-      await profileRepository.upsert(userId, {
-        goal: p.goal,
-        weight: p.weight,
-        targetWeight: p.targetWeight ?? null,
-        height: p.height,
-        gender: p.gender,
-        birthDate: p.birthDate ?? { day: 15, month: "June", year: currentYear - (p.age ?? 25) },
-        cookingSkill: p.cookingSkill,
-        dietType: p.dietType,
-        allergies: p.allergies,
-        targetCalories: p.targetCalories,
-        onboardingCompleted: p.onboardingCompleted ?? true,
-      });
-    }
+    const db = await ensureDbReady();
+    const summary = await db.transaction(async (tx) => {
+      if (payload.personalization) {
+        const p = payload.personalization;
+        const currentYear = new Date().getFullYear();
+        await profileRepository.upsert(
+          userId,
+          {
+            goal: p.goal,
+            weight: p.weight,
+            targetWeight: p.targetWeight ?? null,
+            height: p.height,
+            gender: p.gender,
+            birthDate: p.birthDate ?? { day: 15, month: "June", year: currentYear - (p.age ?? 25) },
+            cookingSkill: p.cookingSkill,
+            dietType: p.dietType,
+            allergies: p.allergies,
+            targetCalories: p.targetCalories,
+            onboardingCompleted: p.onboardingCompleted ?? true,
+          },
+          tx
+        );
+      }
 
-    if (payload.reminders) {
-      await reminderRepository.saveForUser(userId, payload.reminders);
-    }
+      if (payload.reminders) {
+        await reminderRepository.saveForUser(userId, payload.reminders, tx);
+      }
 
-    let restoredFavorites = 0;
-    for (const fav of payload.favorites) {
-      await favoriteRepository.upsert(userId, fav);
-      restoredFavorites++;
-    }
+      let restoredFavorites = 0;
+      for (const fav of payload.favorites) {
+        await favoriteRepository.upsert(userId, fav, tx);
+        restoredFavorites++;
+      }
 
-    let restoredMeals = 0;
-    for (const meal of payload.meals) {
-      await mealRepository.upsert(userId, {
-        id: meal.id,
-        type: meal.type,
-        name: meal.name,
-        calories: meal.calories,
-        proteinGrams: meal.proteinGrams,
-        carbsGrams: meal.carbsGrams,
-        fatGrams: meal.fatGrams,
-        fiberGrams: meal.fiberGrams,
-        estimatedCostIdr: meal.estimatedCostIdr,
-        quantity: meal.quantity,
-        dateKey: meal.dateKey,
-        time: meal.time,
-        loggedAt: meal.loggedAt ? new Date(meal.loggedAt) : new Date(),
-        updatedAt: meal.updatedAt ? new Date(meal.updatedAt) : new Date(),
-      });
-      restoredMeals++;
-    }
+      let restoredMeals = 0;
+      for (const meal of payload.meals) {
+        await mealRepository.upsert(
+          userId,
+          {
+            id: meal.id,
+            type: meal.type,
+            name: meal.name,
+            calories: meal.calories,
+            proteinGrams: meal.proteinGrams,
+            carbsGrams: meal.carbsGrams,
+            fatGrams: meal.fatGrams,
+            fiberGrams: meal.fiberGrams,
+            estimatedCostIdr: meal.estimatedCostIdr,
+            quantity: meal.quantity,
+            dateKey: meal.dateKey,
+            time: meal.time,
+            loggedAt: meal.loggedAt ? new Date(meal.loggedAt) : new Date(),
+            updatedAt: meal.updatedAt ? new Date(meal.updatedAt) : new Date(),
+          },
+          tx
+        );
+        restoredMeals++;
+      }
 
-    let restoredActivities = 0;
-    for (const act of payload.activities) {
-      await activityRepository.upsert(userId, act.date, act);
-      restoredActivities++;
-    }
+      let restoredActivities = 0;
+      for (const act of payload.activities) {
+        await activityRepository.upsert(userId, act.date, act, tx);
+        restoredActivities++;
+      }
 
-    return res.json({
-      message: "Backup restored safely without duplicates.",
-      summary: {
+      return {
         restoredMeals,
         restoredFavorites,
         restoredActivities,
-      },
+      };
+    });
+
+    return res.json({
+      message: "Backup restored safely without duplicates.",
+      summary,
     });
   })
 );

@@ -27,7 +27,7 @@ export default function AppLayout() {
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View className="flex-1 overflow-hidden" style={{ flex: 1, overflow: "hidden" }}>
       <AuthenticatedStepTracking />
       <Stack
         screenOptions={{

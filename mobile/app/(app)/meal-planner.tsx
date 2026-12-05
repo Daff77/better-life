@@ -297,17 +297,14 @@ export default function MealPlannerScreen() {
                 title="Keunggulan Meal Planner Premium"
               />
               {[
-                "Jadwal 7 hari bervariasi tanpa pengulangan menu yang membosankan",
-                "Filter eksklusi alergen otomatis (Susu, Telur, Seafood, Kacang, Gluten, Kedelai)",
-                "Dukungan preferensi diet (Vegetarian, Vegan, Pescatarian, Halal, Keto)",
-                "Optimasi anggaran belanja harian sesuai harga bahan lokal Indonesia",
-                "Penggantian menu 1 ketukan disertai selisih kalori & biaya langsung",
-                "Daftar belanja bahan pangan terkonsolidasi dengan checklist interaktif",
+                "Jadwal menu 7 hari sesuai kalori & anggaran",
+                "Filter alergi dan preferensi diet otomatis",
+                "Daftar belanja harian terkonsolidasi",
               ].map((item, idx) => (
                 <ListRow
                   key={idx}
                   first={idx === 0}
-                  last={idx === 5}
+                  last={idx === 2}
                   left={
                     <RowIcon tone="soft">
                       <LineIcon name="check" size={15} color="#0e7a52" />
@@ -392,7 +389,7 @@ export default function MealPlannerScreen() {
               weight="regular"
               className="text-xs text-[#56605a] text-center max-w-md mb-5 leading-relaxed"
             >
-              Mesin perencana nutrisi kami akan menyeimbangkan resep terhadap target kalori ({preferences.dailyCalorieTarget} kcal), pantangan alergi, dan anggaran harian Anda.
+              Susun menu 7 hari sesuai target {preferences.dailyCalorieTarget} kcal dan anggaran Anda.
             </AppText>
             <PillButton
               label={isGenerating ? "Menyusun jadwal..." : "Buat rencana 7 hari"}
@@ -577,7 +574,7 @@ export default function MealPlannerScreen() {
                         subtitle="Ketuk hidangan untuk melihat resep atau ganti sesuai selera"
                       />
 
-                      <View className="gap-3">
+                      <View>
                         {currentDay.meals.map((item, idx) => {
                           const reasons =
                             item.selectionReasons && item.selectionReasons.length > 0
@@ -602,7 +599,7 @@ export default function MealPlannerScreen() {
                           return (
                             <View
                               key={idx}
-                              className="p-3.5 rounded-[18px] bg-[#f0f4f1] border border-[#e6eae7] gap-2.5"
+                              className={`py-3.5 gap-2.5 ${idx > 0 ? "border-t border-[#e6eae7]" : ""}`}
                             >
                               <View className="flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <PressableScale
@@ -628,15 +625,17 @@ export default function MealPlannerScreen() {
                                   />
 
                                   <View className="flex-1 min-w-0">
-                                    <View className="flex-row items-center gap-1.5 flex-wrap">
-                                      <StatusPill tone="neutral" label={item.slot} />
+                                    <View className="flex-row items-center gap-2 flex-wrap">
+                                      <AppText weight="semibold" className="text-[11.5px] text-[#56605a]">
+                                        {item.slot}
+                                      </AppText>
                                       {item.recipe.isPremium && (
                                         <StatusPill tone="warn" label="Koleksi Chef" />
                                       )}
                                     </View>
                                     <AppText
                                       weight="semibold"
-                                      className="text-[14px] text-[#121a16] mt-1"
+                                      className="text-[14px] text-[#121a16] mt-0.5"
                                       numberOfLines={1}
                                     >
                                       {item.recipe.title}
@@ -672,7 +671,7 @@ export default function MealPlannerScreen() {
 
                               {/* Selection Reasons & Ingredients to Verify */}
                               {(reasons.length > 0 || verifyNotes.length > 0) && (
-                                <View className="pt-2 border-t border-[#dfe6e1] gap-1.5">
+                                <View className="pt-2 border-t border-line/60 gap-1.5">
                                   {reasons.length > 0 && (
                                     <View className="flex-row items-start gap-1.5">
                                       <LineIcon name="check" size={13} color="#0e7a52" />
@@ -680,7 +679,7 @@ export default function MealPlannerScreen() {
                                         weight="medium"
                                         className="text-[11.5px] text-[#121a16] flex-1 leading-4"
                                       >
-                                        Alasan dipilih: {reasons.join(" · ")}
+                                        {reasons.join(" · ")}
                                       </AppText>
                                     </View>
                                   )}
@@ -691,7 +690,7 @@ export default function MealPlannerScreen() {
                                         weight="medium"
                                         className="text-[11.5px] text-[#946000] flex-1 leading-4"
                                       >
-                                        Periksa bahan ({vn.ingredient}): {vn.note}
+                                        Periksa ({vn.ingredient}): {vn.note}
                                       </AppText>
                                     </View>
                                   ))}
@@ -725,7 +724,7 @@ export default function MealPlannerScreen() {
                   ))}
                   <View className="mt-3 pt-3 border-t border-[#e6eae7]">
                     <AppText weight="regular" className="text-[11px] text-[#56605a] leading-relaxed">
-                      {activePlan.summary.disclaimer}
+                      Estimasi nutrisi dan biaya sebagai panduan harian.
                     </AppText>
                   </View>
                 </Surface>
@@ -774,7 +773,7 @@ export default function MealPlannerScreen() {
                               key={item.id}
                               onPress={() => toggleShoppingItem(item.id)}
                               pressedScale={0.99}
-                              className={`py-3 flex-row items-center justify-between ${
+                              className={`min-h-[44px] py-3 flex-row items-center justify-between ${
                                 itemIdx > 0 ? "border-t border-[#e6eae7]" : ""
                               }`}
                               accessibilityRole="checkbox"
@@ -901,7 +900,7 @@ export default function MealPlannerScreen() {
                             setSelectedRestrictions([...selectedRestrictions, opt]);
                           }
                         }}
-                        className={`px-3 py-1.5 rounded-full border ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-full border justify-center ${
                           isSelected
                             ? "bg-[#141c18] border-[#141c18]"
                             : "bg-[#f0f4f1] border-[#e6eae7]"
@@ -937,7 +936,7 @@ export default function MealPlannerScreen() {
                             setSelectedAllergies([...selectedAllergies, allergen]);
                           }
                         }}
-                        className={`px-3 py-1.5 rounded-full border ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-full border justify-center ${
                           isSelected
                             ? "bg-[#f3b23c] border-[#f3b23c]"
                             : "bg-[#f0f4f1] border-[#e6eae7]"

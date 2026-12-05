@@ -1,5 +1,5 @@
 import React from "react";
-import { View, TextInput, Platform, ViewStyle } from "react-native";
+import { View, Pressable, TextInput, Platform, ViewStyle } from "react-native";
 import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
 import { SURFACE_SHADOW } from "./Surface";
@@ -24,15 +24,20 @@ export const SearchField: React.FC<SearchFieldProps> = ({
   onSubmit,
 }) => {
   const [focused, setFocused] = React.useState(false);
+  const inputRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   return (
-    <View
-      className={`flex-row items-center bg-card rounded-full px-4 h-12 border ${
+    <Pressable
+      onPress={() => inputRef.current?.focus()}
+      accessible={false}
+      {...(Platform.OS === "web" ? ({ tabIndex: -1 } as any) : {})}
+      className={`flex-row items-center bg-card rounded-full px-4 min-h-[48px] border ${
         focused ? "border-primary" : "border-line"
       }`}
       style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
     >
       <LineIcon name="search" size={18} color={focused ? "#0e7a52" : "#56605a"} />
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -42,10 +47,11 @@ export const SearchField: React.FC<SearchFieldProps> = ({
         onSubmitEditing={onSubmit}
         returnKeyType="search"
         accessibilityLabel={accessibilityLabel}
-        className="flex-1 ml-2.5 text-ink"
+        className="flex-1 min-h-[44px] ml-2.5 text-ink"
         style={{
           fontFamily: "Urbanist-Medium",
           fontSize: 16,
+          minHeight: 44,
           includeFontPadding: false,
           ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {}),
         }}
@@ -53,14 +59,18 @@ export const SearchField: React.FC<SearchFieldProps> = ({
       {Boolean(value) && (
         <PressableScale
           onPress={() => onChangeText("")}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          className="w-7 h-7 rounded-full bg-card-2 items-center justify-center ml-1"
+          className="w-11 h-11 rounded-full items-center justify-center ml-0.5 -mr-1.5"
           accessibilityRole="button"
           accessibilityLabel="Hapus pencarian"
         >
-          <LineIcon name="close" size={13} color="#56605a" />
+          <View
+            accessible={false}
+            className="w-9 h-9 rounded-full bg-card-2 items-center justify-center"
+          >
+            <LineIcon name="close" size={13} color="#56605a" />
+          </View>
         </PressableScale>
       )}
-    </View>
+    </Pressable>
   );
 };

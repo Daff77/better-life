@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { z } from "zod";
+import { isAllowedCheckoutRedirectUrl } from "../config/env.js";
 import { subscriptionRepository } from "../repositories/index.js";
 import { ensureDbReady } from "../db/index.js";
 import {
@@ -203,10 +204,11 @@ export class SubscriptionService {
 
     const missingRequirements: string[] = [];
     if (!stripeConfigured) {
-      if (!hasStripeSecret) missingRequirements.push("STRIPE_SECRET_KEY");
-      if (!hasStripeWebhook) missingRequirements.push("STRIPE_WEBHOOK_SECRET");
+      if (!hasStripeSecret || !hasStripeWebhook) {
+        missingRequirements.push("stripe_not_configured");
+      }
       if (!hasStripePrices) {
-        missingRequirements.push("STRIPE_PRICE_MONTHLY & STRIPE_PRICE_ANNUAL");
+        missingRequirements.push("stripe_prices_not_configured");
       }
     }
 
@@ -354,6 +356,13 @@ export class SubscriptionService {
 
       if (!priceId) {
         throw new Error(`Stripe price ID for plan '${planId}' is not configured.`);
+      }
+
+      if (urls?.successUrl && !isAllowedCheckoutRedirectUrl(urls.successUrl)) {
+        throw new Error("Invalid checkout success redirect URL.");
+      }
+      if (urls?.cancelUrl && !isAllowedCheckoutRedirectUrl(urls.cancelUrl)) {
+        throw new Error("Invalid checkout cancel redirect URL.");
       }
 
       const mode = plan.interval === "lifetime" ? "payment" : "subscription";

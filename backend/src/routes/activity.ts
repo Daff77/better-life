@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { formatLocalDateKey, isValidDateKey } from "@better-life/shared";
 import {
   AddStepsInputSchema,
   AddWaterInputSchema,
@@ -13,18 +14,17 @@ export const activityRouter = Router();
 activityRouter.use(authMiddleware);
 
 function resolveLocalDateKey(explicit?: unknown): string {
-  if (typeof explicit === "string" && /^\d{4}-\d{2}-\d{2}$/.test(explicit)) {
+  if (isValidDateKey(explicit)) {
     return explicit;
   }
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return formatLocalDateKey(new Date());
 }
 
 // 1. GET /api/activity/stats (or GET /api/activity)
 const getActivityHandler = asyncHandler(async (req: Request, res: Response) => {
+  if (req.query.date !== undefined && !isValidDateKey(req.query.date)) {
+    return res.status(400).json({ error: "Validation Error", message: "Invalid date parameter." });
+  }
   const userId = req.user!.userId;
   const dateKey = resolveLocalDateKey(req.query.date);
   const stats = await activityRepository.getByUserAndDate(userId, dateKey);

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import pg from "pg";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePg, NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -217,9 +218,16 @@ async function seedReferenceData(dbInstance: AppDatabase): Promise<void> {
       });
   }
 
-  // 2. In non-production, seed baseline demo accounts only if they do not exist yet
-  if (env.NODE_ENV !== "production") {
-    const demoPasswordHash = await bcrypt.hash("password123", 10);
+  // 2. Opt-in local development demo accounts only when explicitly enabled
+  if (
+    env.NODE_ENV === "development" &&
+    (process.env.ENABLE_DEV_DEMO_USERS === "true" || env.ENABLE_DEV_DEMO_USERS === "true")
+  ) {
+    const devSeedPassword =
+      process.env.DEV_DEMO_USER_PASSWORD && process.env.DEV_DEMO_USER_PASSWORD.trim().length >= 8
+        ? process.env.DEV_DEMO_USER_PASSWORD.trim()
+        : crypto.randomBytes(24).toString("hex");
+    const demoPasswordHash = await bcrypt.hash(devSeedPassword, 10);
 
     await (dbInstance as any)
       .insert(schema.users)

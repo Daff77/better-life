@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeImageUrl, isLocalUploadedUri } from "@better-life/shared";
 
 // ==========================================
 // CLIENT STATE SCHEMAS
@@ -142,7 +143,13 @@ export const FoodItemSchema = z.object({
   difficulty: z.enum(["Easy", "Medium", "Hard"]),
   description: z.string(),
   svgIcon: z.enum(["Breakfast", "Lunch", "Dinner", "Snacks", "Drinks"]).optional().default("Breakfast"),
-  imageUrl: z.string().optional(),
+  imageUrl: z
+    .string()
+    .max(250_000)
+    .refine((val) => isSafeImageUrl(val) || isLocalUploadedUri(val), {
+      message: "URL gambar tidak valid atau tidak aman.",
+    })
+    .optional(),
   estimatedCostIdr: z.number().optional(),
   isPremium: z.boolean().optional(),
   nutrition: z.object({

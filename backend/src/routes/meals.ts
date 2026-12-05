@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
-import { LogMealInputSchema, UpdateMealInputSchema } from "../schemas/validation.js";
+import { formatLocalDateKey, isValidDateKey } from "@better-life/shared";
+import { LogMealInputSchema, SafeIdSchema, UpdateMealInputSchema } from "../schemas/validation.js";
 import { mealRepository } from "../repositories/index.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
@@ -11,10 +12,13 @@ mealsRouter.use(authMiddleware);
 // 1. GET /api/meals (and legacy /logged) — Retrieve authenticated user's logged meals
 const getMealsHandler = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.userId;
-  const dateKey =
-    typeof req.query.dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.dateKey)
-      ? req.query.dateKey
-      : undefined;
+  let dateKey: string | undefined;
+  if (req.query.dateKey !== undefined) {
+    if (!isValidDateKey(req.query.dateKey)) {
+      return res.status(400).json({ error: "Validation Error", message: "Invalid dateKey format." });
+    }
+    dateKey = req.query.dateKey;
+  }
   const meals = await mealRepository.listByUser(userId, dateKey);
   return res.json(meals);
 });
@@ -38,10 +42,7 @@ const logMealHandler = asyncHandler(async (req: Request, res: Response) => {
 
   const loggedAt = data.loggedAt ? new Date(data.loggedAt) : now;
   const incomingUpdatedAt = data.updatedAt ? new Date(data.updatedAt) : now;
-  const localYear = loggedAt.getFullYear();
-  const localMonth = String(loggedAt.getMonth() + 1).padStart(2, "0");
-  const localDay = String(loggedAt.getDate()).padStart(2, "0");
-  const dateKey = data.dateKey || `${localYear}-${localMonth}-${localDay}`;
+  const dateKey = data.dateKey || formatLocalDateKey(loggedAt);
   const timeStr =
     data.time || now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -83,6 +84,14 @@ mealsRouter.post("/log", logMealHandler);
 mealsRouter.put(
   "/:id",
   asyncHandler(async (req: Request, res: Response) => {
+    const idCheck = SafeIdSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      return res.status(400).json({
+        error: "Validation Error",
+        message: "Invalid meal identifier.",
+      });
+    }
+
     const parseResult = UpdateMealInputSchema.safeParse(req.body);
     if (!parseResult.success) {
       return res.status(400).json({
@@ -92,7 +101,7 @@ mealsRouter.put(
     }
 
     const userId = req.user!.userId;
-    const mealId = req.params.id;
+    const mealId = idCheck.data;
     const existing = await mealRepository.findById(userId, mealId);
 
     if (!existing) {
@@ -136,8 +145,16 @@ mealsRouter.put(
 mealsRouter.delete(
   "/:id",
   asyncHandler(async (req: Request, res: Response) => {
+    const idCheck = SafeIdSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      return res.status(400).json({
+        error: "Validation Error",
+        message: "Invalid meal identifier.",
+      });
+    }
+
     const userId = req.user!.userId;
-    const mealId = req.params.id;
+    const mealId = idCheck.data;
 
     const removed = await mealRepository.deleteById(userId, mealId);
     if (!removed) {
@@ -160,8 +177,8 @@ mealsRouter.post(
   asyncHandler(async (req: Request, res: Response) => {
     const userId = req.user!.userId;
     const dateKey = req.body?.dateKey;
-    if (typeof dateKey !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-      return res.status(400).json({ error: "dateKey is required" });
+    if (!isValidDateKey(dateKey)) {
+      return res.status(400).json({ error: "Valid dateKey (YYYY-MM-DD) is required" });
     }
     const deletedCount = await mealRepository.deleteByDateKey(userId, dateKey);
     return res.json({

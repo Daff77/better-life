@@ -3,7 +3,6 @@ import { ActivityIndicator, FlatList, Pressable, TextInput, View } from "react-n
 import { AppText } from "./ui/AppText";
 import { LineIcon } from "./ui/LineIcon";
 import { ModalSheet } from "./ui/ModalSheet";
-import { StatusPill } from "./ui/Surface";
 import {
   ChatMessage,
   ChatThread,
@@ -46,8 +45,6 @@ export function AssistantChat({ request }: Props) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [syncStatus, setSyncStatus] = useState<"synced" | "unsynced" | "syncing">("synced");
-  const [syncError, setSyncError] = useState("");
 
   const list = useRef<FlatList<ChatMessage>>(null);
   const followLatest = useRef(true);
@@ -68,20 +65,13 @@ export function AssistantChat({ request }: Props) {
         setThreads(saved);
         setActive(saved[0]?.id || null);
         setReady(true);
-        const hasPending = saved.some((t) => t.pendingSync);
-        if (hasPending) {
-          setSyncStatus("unsynced");
-          setSyncError("Sebagian riwayat belum tersinkron ke server.");
-        } else {
-          setSyncStatus("synced");
-          setSyncError("");
+        if (saved.some((t) => t.pendingSync)) {
+          void runCloudSync();
         }
       })
       .catch(() => {
         if (alive.current) {
           setReady(true);
-          setSyncStatus("unsynced");
-          setSyncError("Riwayat belum tersinkron. Anda tetap dapat mengirim pesan.");
         }
       });
     return () => {
@@ -91,16 +81,14 @@ export function AssistantChat({ request }: Props) {
 
   async function runCloudSync() {
     if (scope.current.revision !== accountRevision()) return;
-    setSyncStatus("syncing");
-    const result = await syncChatHistoryToCloud(scope.current.key);
-    if (!alive.current || scope.current.revision !== accountRevision()) return;
-    if (result.synced) {
-      setSyncStatus("synced");
-      setSyncError("");
-      setThreads((prev) => prev.map((t) => ({ ...t, pendingSync: undefined })));
-    } else {
-      setSyncStatus("unsynced");
-      setSyncError(result.error || "Riwayat belum tersinkron. Tersimpan di perangkat.");
+    try {
+      const result = await syncChatHistoryToCloud(scope.current.key);
+      if (!alive.current || scope.current.revision !== accountRevision()) return;
+      if (result.synced) {
+        setThreads((prev) => prev.map((t) => ({ ...t, pendingSync: undefined })));
+      }
+    } catch {
+      // Silent background sync retry handled on next resume/send
     }
   }
 
@@ -198,8 +186,7 @@ export function AssistantChat({ request }: Props) {
       void runCloudSync();
     } catch {
       if (alive.current) {
-        setSyncStatus("unsynced");
-        setSyncError("Gagal menghapus riwayat di perangkat.");
+        setError("Gagal menghapus riwayat di perangkat.");
       }
     }
   }
@@ -239,9 +226,6 @@ export function AssistantChat({ request }: Props) {
               </AppText>
             </View>
           </Pressable>
-          {syncStatus === "unsynced" && (
-            <StatusPill label="Belum tersinkron" tone="warn" dot />
-          )}
         </View>
 
         <Pressable
@@ -263,47 +247,6 @@ export function AssistantChat({ request }: Props) {
           </View>
         </Pressable>
       </View>
-
-      {syncStatus === "unsynced" && (
-        <View
-          accessibilityRole="alert"
-          style={{
-            backgroundColor: "#fbebd0",
-            borderColor: "#f3d5a0",
-            borderWidth: 1,
-            borderRadius: 14,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            marginBottom: 8,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 8,
-          }}
-        >
-          <AppText weight="semibold" style={{ color: "#8f4e00", fontSize: 12, flex: 1, minWidth: 150 }}>
-            {syncError || "Riwayat belum tersinkron ke server."}
-          </AppText>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Coba lagi sinkronisasi riwayat chat"
-            onPress={() => void runCloudSync()}
-            style={{
-              minHeight: 40,
-              paddingHorizontal: 14,
-              borderRadius: 999,
-              backgroundColor: green,
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            <AppText weight="bold" style={{ color: "#ffffff", fontSize: 12 }}>
-              Coba lagi
-            </AppText>
-          </Pressable>
-        </View>
-      )}
 
       <FlatList
         key={active ?? "new"}
@@ -504,7 +447,7 @@ export function AssistantChat({ request }: Props) {
           </Pressable>
         </View>
         <AppText style={{ color: Colors.neutral.muted, fontSize: 12, textAlign: "center" }}>
-          Pesan dikirim ke penyedia AI. Riwayat disinkronkan ke akun dan bisa dihapus dari Riwayat. AI bisa keliru dan tidak memberi diagnosis.
+          AI hanya referensi nutrisi, bukan diagnosis medis.
         </AppText>
       </View>
 
@@ -536,9 +479,6 @@ export function AssistantChat({ request }: Props) {
             <LineIcon name="close" size={22} />
           </Pressable>
         </View>
-        <AppText style={{ color: Colors.neutral.muted, fontSize: 13 }}>
-          Tersimpan di perangkat dan disinkronkan ke akun Anda.
-        </AppText>
         <FlatList
           data={threads}
           keyExtractor={(thread) => thread.id}
@@ -571,7 +511,6 @@ export function AssistantChat({ request }: Props) {
                 </AppText>
                 <AppText style={{ fontSize: 12, color: Colors.neutral.muted }}>
                   {new Date(thread.updatedAt).toLocaleDateString("id-ID")} · {thread.messages.length} pesan
-                  {thread.pendingSync ? " · Belum tersinkron" : ""}
                 </AppText>
               </Pressable>
               <Pressable

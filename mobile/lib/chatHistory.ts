@@ -2,6 +2,7 @@ import { fetchApi } from "@/lib/api/transport";
 import { z } from "zod";
 import { accountStorageKey } from "./accountScope";
 import { getStorageItem, setStorageItem } from "./journalStorage";
+import { notifyUnauthorizedSession } from "./authToken";
 
 export const ChatMessageSchema = z.object({
   id: z.string(),
@@ -43,7 +44,39 @@ function stripSyncMeta(thread: ChatThread): Omit<ChatThread, "pendingSync"> {
   };
 }
 
-export async function localHistory(key: string): Promise<ChatThread[]> {
+const keyLocks = new Map<string, Promise<void>>();
+
+function withKeyLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = keyLocks.get(key) ?? Promise.resolve();
+  const next = prev.then(fn, fn);
+  const cleanup = next.then(
+    () => undefined,
+    () => undefined
+  );
+  keyLocks.set(key, cleanup);
+  void cleanup.then(() => {
+    if (keyLocks.get(key) === cleanup) {
+      keyLocks.delete(key);
+    }
+  });
+  return next;
+}
+
+function threadsMatchSnapshot(latest: ChatThread, uploaded: ChatThread): boolean {
+  if (latest.updatedAt !== uploaded.updatedAt) return false;
+  if (latest.title !== uploaded.title) return false;
+  if (latest.messages.length !== uploaded.messages.length) return false;
+  for (let i = 0; i < uploaded.messages.length; i++) {
+    const a = latest.messages[i];
+    const b = uploaded.messages[i];
+    if (a.id !== b.id || a.content !== b.content || a.role !== b.role || a.time !== b.time) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function localHistoryUnlocked(key: string): Promise<ChatThread[]> {
   const raw = await getStorageItem(key);
   if (!raw) return [];
   const result = z.array(ThreadSchema).safeParse(JSON.parse(raw));
@@ -51,7 +84,11 @@ export async function localHistory(key: string): Promise<ChatThread[]> {
   return result.data;
 }
 
-async function getPendingDeletedIds(key: string): Promise<string[]> {
+export function localHistory(key: string): Promise<ChatThread[]> {
+  return withKeyLock(key, () => localHistoryUnlocked(key));
+}
+
+async function getPendingDeletedIdsUnlocked(key: string): Promise<string[]> {
   const raw = await getStorageItem(deletedIdsKey(key));
   if (!raw) return [];
   try {
@@ -62,7 +99,7 @@ async function getPendingDeletedIds(key: string): Promise<string[]> {
   }
 }
 
-async function setPendingDeletedIds(key: string, ids: string[]): Promise<void> {
+async function setPendingDeletedIdsUnlocked(key: string, ids: string[]): Promise<void> {
   await setStorageItem(deletedIdsKey(key), JSON.stringify(Array.from(new Set(ids))));
 }
 
@@ -79,15 +116,29 @@ async function cloud(
     throw new Error("Sesi telah berubah.");
   }
   const { API_BASE_URL } = await import("./api/config");
-  const response = await fetchApi(`${API_BASE_URL}/assistant/history${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${session.token}`,
-      "Content-Type": "application/json",
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(15000),
-  });
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+  if (timeoutId && typeof (timeoutId as any)?.unref === "function") {
+    (timeoutId as any).unref();
+  }
+  let response: Response;
+  try {
+    response = await fetchApi(`${API_BASE_URL}/assistant/history${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${session.token}`,
+        "Content-Type": "application/json",
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+  if (response.status === 401) {
+    await notifyUnauthorizedSession();
+    throw new Error("Sesi Anda telah berakhir.");
+  }
   if (!response.ok) {
     if (response.status === 409 || response.status === 413) {
       const detail = await response.json().catch(() => null);
@@ -98,7 +149,7 @@ async function cloud(
   return response.json();
 }
 
-export async function saveLocalChatHistory(
+async function saveLocalChatHistoryUnlocked(
   key: string,
   threads: ChatThread[],
   removedIds: string[] = []
@@ -106,9 +157,17 @@ export async function saveLocalChatHistory(
   if (key !== chatHistoryKey()) throw new Error("Sesi telah berubah.");
   await setStorageItem(key, JSON.stringify(threads));
   if (removedIds.length > 0) {
-    const existingDeleted = await getPendingDeletedIds(key);
-    await setPendingDeletedIds(key, [...existingDeleted, ...removedIds]);
+    const existingDeleted = await getPendingDeletedIdsUnlocked(key);
+    await setPendingDeletedIdsUnlocked(key, [...existingDeleted, ...removedIds]);
   }
+}
+
+export function saveLocalChatHistory(
+  key: string,
+  threads: ChatThread[],
+  removedIds: string[] = []
+): Promise<void> {
+  return withKeyLock(key, () => saveLocalChatHistoryUnlocked(key, threads, removedIds));
 }
 
 let syncChain: Promise<ChatSyncResult> = Promise.resolve({ synced: true });
@@ -120,25 +179,33 @@ export function syncChatHistoryToCloud(key: string): Promise<ChatSyncResult> {
         return { synced: false, error: "Sesi telah berubah." };
       }
 
-      const deletedIds = await getPendingDeletedIds(key);
-      const remainingDeleted: string[] = [];
+      const deletedIds = await withKeyLock(key, () => getPendingDeletedIdsUnlocked(key));
+      const succeededDeleted = new Set<string>();
+      const failedDeleted: string[] = [];
 
       for (const id of deletedIds) {
         try {
           await cloud("/" + encodeURIComponent(id), "DELETE", undefined, key);
+          succeededDeleted.add(id);
         } catch {
-          remainingDeleted.push(id);
+          failedDeleted.push(id);
         }
       }
-      await setPendingDeletedIds(key, remainingDeleted);
 
-      const currentThreads = await localHistory(key);
+      if (succeededDeleted.size > 0) {
+        await withKeyLock(key, async () => {
+          if (key !== chatHistoryKey()) return;
+          const latestDeleted = await getPendingDeletedIdsUnlocked(key);
+          const remaining = latestDeleted.filter((id) => !succeededDeleted.has(id));
+          await setPendingDeletedIdsUnlocked(key, remaining);
+        });
+      }
+
+      const snapshotThreads = await withKeyLock(key, () => localHistoryUnlocked(key));
       let hadThreadError = false;
-      const updatedThreads: ChatThread[] = [];
 
-      for (const thread of currentThreads) {
+      for (const thread of snapshotThreads) {
         if (!thread.pendingSync) {
-          updatedThreads.push(thread);
           continue;
         }
         try {
@@ -148,18 +215,36 @@ export function syncChatHistoryToCloud(key: string): Promise<ChatSyncResult> {
             stripSyncMeta(thread),
             key
           );
-          updatedThreads.push(stripSyncMeta(thread));
+
+          await withKeyLock(key, async () => {
+            if (key !== chatHistoryKey()) return;
+            const latestThreads = await localHistoryUnlocked(key);
+            const latestDeletedIds = new Set(await getPendingDeletedIdsUnlocked(key));
+            if (latestDeletedIds.has(thread.id)) {
+              return;
+            }
+            let changed = false;
+            const nextThreads = latestThreads.map((t) => {
+              if (
+                t.id === thread.id &&
+                t.pendingSync &&
+                threadsMatchSnapshot(t, thread)
+              ) {
+                changed = true;
+                return stripSyncMeta(t);
+              }
+              return t;
+            });
+            if (changed) {
+              await setStorageItem(key, JSON.stringify(nextThreads));
+            }
+          });
         } catch {
           hadThreadError = true;
-          updatedThreads.push(thread);
         }
       }
 
-      if (key === chatHistoryKey()) {
-        await setStorageItem(key, JSON.stringify(updatedThreads));
-      }
-
-      if (remainingDeleted.length > 0 || hadThreadError) {
+      if (failedDeleted.length > 0 || hadThreadError) {
         return {
           synced: false,
           error: "Riwayat belum tersinkron. Perubahan tetap tersimpan di perangkat.",
@@ -182,8 +267,10 @@ export function syncChatHistoryToCloud(key: string): Promise<ChatSyncResult> {
 }
 
 export async function loadChatHistory(key: string): Promise<ChatThread[]> {
-  const local = await localHistory(key);
-  const deletedIds = new Set(await getPendingDeletedIds(key));
+  const { local, deletedIds } = await withKeyLock(key, async () => ({
+    local: await localHistoryUnlocked(key),
+    deletedIds: new Set(await getPendingDeletedIdsUnlocked(key)),
+  }));
   try {
     const result = await cloud("?page=1", "GET", undefined, key);
     if (!result) return local.filter((t) => !deletedIds.has(t.id));
@@ -221,30 +308,48 @@ export async function loadChatHistory(key: string): Promise<ChatThread[]> {
         seenCursors.add(nextCursor);
       }
     } while (nextCursor);
-    const afterSyncLocal = await localHistory(key);
-    const stillPendingLocal = afterSyncLocal.filter(
-      (t) => t.pendingSync && !deletedIds.has(t.id)
-    );
 
-    const mergedMap = new Map<string, ChatThread>();
-    for (const t of serverThreads) {
-      if (!deletedIds.has(t.id)) {
-        mergedMap.set(t.id, stripSyncMeta(t));
-      }
-    }
-    for (const t of stillPendingLocal) {
-      const existing = mergedMap.get(t.id);
-      if (!existing || t.updatedAt >= existing.updatedAt) {
-        mergedMap.set(t.id, t);
-      }
-    }
+    return await withKeyLock(key, async () => {
+      if (key !== chatHistoryKey()) throw new Error("Sesi telah berubah.");
+      const afterSyncLocal = await localHistoryUnlocked(key);
+      const latestDeletedIds = new Set(await getPendingDeletedIdsUnlocked(key));
+      const stillPendingLocal = afterSyncLocal.filter(
+        (t) => t.pendingSync && !latestDeletedIds.has(t.id)
+      );
 
-    const merged = Array.from(mergedMap.values()).sort((a, b) =>
-      b.updatedAt.localeCompare(a.updatedAt)
-    );
-    await setStorageItem(key, JSON.stringify(merged));
-    return merged;
+      const mergedMap = new Map<string, ChatThread>();
+      for (const t of serverThreads) {
+        if (!latestDeletedIds.has(t.id)) {
+          mergedMap.set(t.id, stripSyncMeta(t));
+        }
+      }
+      for (const t of stillPendingLocal) {
+        const existing = mergedMap.get(t.id);
+        if (!existing || t.updatedAt >= existing.updatedAt) {
+          mergedMap.set(t.id, t);
+        }
+      }
+
+      const merged = Array.from(mergedMap.values()).sort((a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt)
+      );
+      await setStorageItem(key, JSON.stringify(merged));
+      return merged;
+    });
   } catch (err) {
+    if (key === chatHistoryKey()) {
+      try {
+        const fallback = await withKeyLock(key, async () => ({
+          threads: await localHistoryUnlocked(key),
+          deleted: new Set(await getPendingDeletedIdsUnlocked(key)),
+        }));
+        if (fallback.threads.length) {
+          return fallback.threads.filter((t) => !fallback.deleted.has(t.id));
+        }
+      } catch {
+        // Fall back to initial snapshot below
+      }
+    }
     if (local.length) return local.filter((t) => !deletedIds.has(t.id));
     throw err;
   }
@@ -254,21 +359,23 @@ let writes = Promise.resolve();
 
 export function saveChatHistory(key: string, threads: ChatThread[]) {
   const write = writes.then(async () => {
-    if (key !== chatHistoryKey()) throw new Error("Sesi telah berubah.");
-    const previous = await localHistory(key);
-    const removedIds = previous
-      .filter((t) => !threads.some((n) => n.id === t.id))
-      .map((t) => t.id);
+    await withKeyLock(key, async () => {
+      if (key !== chatHistoryKey()) throw new Error("Sesi telah berubah.");
+      const previous = await localHistoryUnlocked(key);
+      const removedIds = previous
+        .filter((t) => !threads.some((n) => n.id === t.id))
+        .map((t) => t.id);
 
-    const markedThreads = threads.map((t) => {
-      const prev = previous.find((p) => p.id === t.id);
-      const changed =
-        !prev ||
-        JSON.stringify(stripSyncMeta(prev)) !== JSON.stringify(stripSyncMeta(t));
-      return changed ? { ...stripSyncMeta(t), pendingSync: true } : t;
+      const markedThreads = threads.map((t) => {
+        const prev = previous.find((p) => p.id === t.id);
+        const changed =
+          !prev ||
+          JSON.stringify(stripSyncMeta(prev)) !== JSON.stringify(stripSyncMeta(t));
+        return changed ? { ...stripSyncMeta(t), pendingSync: true } : t;
+      });
+
+      await saveLocalChatHistoryUnlocked(key, markedThreads, removedIds);
     });
-
-    await saveLocalChatHistory(key, markedThreads, removedIds);
     const syncRes = await syncChatHistoryToCloud(key);
     if (!syncRes.synced && syncRes.error) {
       throw new Error(syncRes.error);

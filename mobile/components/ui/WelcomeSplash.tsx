@@ -145,6 +145,8 @@ export const WelcomeSplash: React.FC = () => {
 
   const overlayStyle = useAnimatedStyle(() => ({
     opacity: overlay.value,
+  }));
+  const contentScaleStyle = useAnimatedStyle(() => ({
     transform: reduceMotion ? [] : [{ scale: 1 + (1 - overlay.value) * 0.03 }],
   }));
   const logoStyle = useAnimatedStyle(() => ({
@@ -167,37 +169,40 @@ export const WelcomeSplash: React.FC = () => {
   return (
     <Animated.View
       pointerEvents="auto"
+      className="overflow-hidden"
       style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle]}
       accessibilityRole="alert"
       accessibilityLabel={`${greetingForNow()}${firstName ? `, ${firstName}` : ""}. Selamat datang di Better Life`}
     >
-      <Pressable
-        onPress={triggerDismiss}
-        style={styles.pressableFill}
-        accessibilityRole="button"
-        accessibilityLabel="Ketuk untuk melanjutkan"
-      >
-        <View className="items-center px-8">
-          <Animated.View style={logoStyle}>
-            <BrandLogo size={72} />
-          </Animated.View>
-          <Animated.View style={[line1Style, { marginTop: 24 }]}>
-            <AppText weight="medium" className="text-[15px] text-muted text-center">
-              {greetingForNow()}
-            </AppText>
-          </Animated.View>
-          <Animated.View style={[line2Style, { marginTop: 4 }]}>
-            <AppText
-              weight="semibold"
-              numberOfLines={2}
-              className="text-[28px] text-ink text-center"
-              style={{ letterSpacing: -0.7, lineHeight: 34 }}
-            >
-              {firstName ? `Selamat datang, ${firstName}` : "Selamat datang"}
-            </AppText>
-          </Animated.View>
-        </View>
-      </Pressable>
+      <Animated.View style={[styles.pressableFill, contentScaleStyle]}>
+        <Pressable
+          onPress={triggerDismiss}
+          style={styles.pressableFill}
+          accessibilityRole="button"
+          accessibilityLabel="Ketuk untuk melanjutkan"
+        >
+          <View className="items-center px-8">
+            <Animated.View style={logoStyle}>
+              <BrandLogo size={72} />
+            </Animated.View>
+            <Animated.View style={[line1Style, { marginTop: 24 }]}>
+              <AppText weight="medium" className="text-[15px] text-muted text-center">
+                {greetingForNow()}
+              </AppText>
+            </Animated.View>
+            <Animated.View style={[line2Style, { marginTop: 4 }]}>
+              <AppText
+                weight="semibold"
+                numberOfLines={2}
+                className="text-[28px] text-ink text-center"
+                style={{ letterSpacing: -0.7, lineHeight: 34 }}
+              >
+                {firstName ? `Selamat datang, ${firstName}` : "Selamat datang"}
+              </AppText>
+            </Animated.View>
+          </View>
+        </Pressable>
+      </Animated.View>
     </Animated.View>
   );
 };
@@ -207,6 +212,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#edf1ee",
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
     zIndex: 1000,
     elevation: 1000,
   },

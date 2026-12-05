@@ -231,12 +231,12 @@ export default function AnalyticsScreen() {
           }
         />
 
-        <View className="flex-row gap-3 mt-1">
+        <View className="flex-col sm:flex-row gap-3 mt-1">
           <View className="flex-1 bg-card-2 border border-line rounded-[18px] p-3.5">
             <AppText weight="medium" className="text-[11.5px] text-muted">
               Berat saat ini
             </AppText>
-            <View className="flex-row items-baseline justify-between mt-1">
+            <View className="flex-row items-center justify-between flex-wrap gap-2 mt-1">
               <AppText
                 weight="bold"
                 className="text-[24px] text-ink"
@@ -247,20 +247,22 @@ export default function AnalyticsScreen() {
                   kg
                 </AppText>
               </AppText>
-              <View className="flex-row items-center gap-1.5">
+              <View className="flex-row items-center gap-2">
                 <PressableScale
                   onPress={() => handleAdjustWeight(-0.5)}
-                  className="w-7 h-7 rounded-full bg-card border border-line items-center justify-center"
+                  className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
+                  accessibilityRole="button"
                   accessibilityLabel="Kurangi berat 0.5 kg"
                 >
-                  <LineIcon name="minus" size={13} color="#121a16" />
+                  <LineIcon name="minus" size={16} color="#121a16" />
                 </PressableScale>
                 <PressableScale
                   onPress={() => handleAdjustWeight(0.5)}
-                  className="w-7 h-7 rounded-full bg-primary-light items-center justify-center"
+                  className="w-11 h-11 rounded-full bg-primary-light items-center justify-center"
+                  accessibilityRole="button"
                   accessibilityLabel="Tambah berat 0.5 kg"
                 >
-                  <LineIcon name="plus" size={13} color="#0e7a52" />
+                  <LineIcon name="plus" size={16} color="#0e7a52" />
                 </PressableScale>
               </View>
             </View>
@@ -308,7 +310,7 @@ export default function AnalyticsScreen() {
         <Surface>
           <CardHead
             title="Ringkasan mingguan (7 hari)"
-            subtitle={`${weeklyDigest.startDate} sampai ${weeklyDigest.endDate} · dihitung dari catatan nyata`}
+            subtitle={`${weeklyDigest.startDate} – ${weeklyDigest.endDate}`}
             right={
               <StatusPill
                 tone={weeklyDigest.loggedDaysCount > 0 ? "ok" : "neutral"}
@@ -318,7 +320,7 @@ export default function AnalyticsScreen() {
           />
           {weeklyDigest.loggedDaysCount === 0 ? (
             <AppText weight="regular" className="text-xs text-muted leading-relaxed">
-              Belum ada makanan tercatat pada 7 hari terakhir. Tambahkan catatan makan harian Anda untuk melihat rata-rata kalori dan makronutrisi mingguan.
+              Belum ada catatan dalam 7 hari terakhir.
             </AppText>
           ) : (
             <View className="flex-row flex-wrap gap-2.5">
@@ -370,9 +372,10 @@ export default function AnalyticsScreen() {
           right={
             <PressableScale
               onPress={() => router.push("/(app)/(tabs)")}
-              className="px-3 py-1.5 rounded-full bg-card-2 border border-line"
+              className="min-h-[44px] px-3.5 rounded-full bg-card-2 border border-line items-center justify-center"
+              accessibilityRole="button"
             >
-              <AppText weight="bold" className="text-[11.5px] text-ink">
+              <AppText weight="bold" className="text-[12px] text-ink">
                 Buka Jurnal
               </AppText>
             </PressableScale>
@@ -382,7 +385,7 @@ export default function AnalyticsScreen() {
         {consumedHistory.length === 0 ? (
           <View className="py-5 items-center">
             <AppText weight="medium" className="text-[13px] text-muted text-center">
-              Belum ada histori menu yang tercatat. Tambahkan makanan pertama Anda di Jurnal Harian.
+              Belum ada histori menu.
             </AppText>
           </View>
         ) : (
@@ -467,8 +470,7 @@ export default function AnalyticsScreen() {
       <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]" testID="analytics-screen-locked">
         <Header
           onBack={() => router.back()}
-          title="Monitoring & analitik nutrisi"
-          subtitle="Statistik berat badan, histori menu, dan tren kalori"
+          title="Analitik nutrisi"
           rightComponent={<StatusPill tone="warn" label="Gratis" />}
         />
 
@@ -497,7 +499,7 @@ export default function AnalyticsScreen() {
                 Pantau tren kalori 7 & 30 hari secara presisi
               </AppText>
               <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-4">
-                Buka grafik kepatuhan target harian, proporsi energi makronutrisi, analisis waktu makan, serta estimasi pengeluaran belanja dari jurnal makanan Anda.
+                Buka grafik tren 7 & 30 hari, distribusi makro, dan estimasi biaya makan.
               </AppText>
               <View className="self-start">
                 <PillButton
@@ -512,8 +514,7 @@ export default function AnalyticsScreen() {
 
             <Surface>
               <CardHead
-                title="Fitur analitik yang terbuka"
-                subtitle="Dihitung langsung dari catatan makan harian Anda"
+                title="Fitur analitik Premium"
               />
               <ListRow
                 first
@@ -522,9 +523,7 @@ export default function AnalyticsScreen() {
                     <LineIcon name="chart" size={16} color="#0e7a52" />
                   </RowIcon>
                 }
-                title="Tren kalori & skor kepatuhan 7/30 hari"
-                subtitle="Evaluasi surplus atau defisit kalori terhadap target harian"
-                right={<StatusPill tone="ok" label="Termasuk" />}
+                title="Tren kalori & kepatuhan 7/30 hari"
               />
               <ListRow
                 left={
@@ -533,8 +532,6 @@ export default function AnalyticsScreen() {
                   </RowIcon>
                 }
                 title="Proporsi energi makronutrisi"
-                subtitle="Distribusi kalori dari protein, karbohidrat, lemak, dan serat"
-                right={<StatusPill tone="ok" label="Termasuk" />}
               />
               <ListRow
                 last
@@ -544,8 +541,6 @@ export default function AnalyticsScreen() {
                   </RowIcon>
                 }
                 title="Estimasi biaya pangan & ekspor CSV"
-                subtitle="Ringkasan pengeluaran makan harian dan unduhan data lengkap"
-                right={<StatusPill tone="ok" label="Termasuk" />}
               />
             </Surface>
           </View>
@@ -569,8 +564,7 @@ export default function AnalyticsScreen() {
     <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]" testID="analytics-screen">
       <Header
         onBack={() => router.back()}
-        title="Monitoring & analitik nutrisi"
-        subtitle="Evaluasi berat badan, histori menu, kalori, makronutrisi, dan anggaran"
+        title="Analitik nutrisi"
         rightComponent={
           <RingButton
             onPress={() => fetchAnalytics()}
@@ -627,7 +621,7 @@ export default function AnalyticsScreen() {
                   value={customStartInput}
                   onChangeText={setCustomStartInput}
                   placeholder="2026-11-10"
-                  className="h-10 px-3 rounded-[12px] bg-card-2 border border-line text-ink text-xs"
+                  className="min-h-[44px] h-11 px-3 rounded-[12px] bg-card-2 border border-line text-ink text-[16px]"
                   style={{ fontFamily: "Urbanist-SemiBold" }}
                 />
               </View>
@@ -639,7 +633,7 @@ export default function AnalyticsScreen() {
                   value={customEndInput}
                   onChangeText={setCustomEndInput}
                   placeholder="2026-11-18"
-                  className="h-10 px-3 rounded-[12px] bg-card-2 border border-line text-ink text-xs"
+                  className="min-h-[44px] h-11 px-3 rounded-[12px] bg-card-2 border border-line text-ink text-[16px]"
                   style={{ fontFamily: "Urbanist-SemiBold" }}
                 />
               </View>
@@ -833,6 +827,7 @@ export default function AnalyticsScreen() {
                   </AppText>
                 </View>
 
+                <View className="overflow-hidden">
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -927,6 +922,7 @@ export default function AnalyticsScreen() {
                     })}
                   </View>
                 </ScrollView>
+                </View>
 
                 {/* Legend */}
                 <View className="flex-row items-center justify-between flex-wrap gap-3 pt-4 mt-2 border-t border-[#e6eae7]">
@@ -980,7 +976,7 @@ export default function AnalyticsScreen() {
 
                   {selectedPoint.hasData ? (
                     <View className="gap-4">
-                      {/* Day Macro Stats Strip — 2x2 rows on mobile */}
+                      {/* Day Macro Stats Strip: 2x2 rows on mobile */}
                       <View className="gap-2.5">
                         {[
                           [
@@ -1363,7 +1359,7 @@ export default function AnalyticsScreen() {
 
               <View className="mt-3 pt-3 border-t border-[#e6eae7]">
                 <AppText weight="regular" className="text-[11px] text-[#56605a] text-center">
-                  {analyticsData?.disclaimer}
+                  Estimasi nutrisi sebagai panduan harian.
                 </AppText>
               </View>
             </Surface>

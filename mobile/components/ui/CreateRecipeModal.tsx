@@ -19,8 +19,8 @@ import { MealIllustrations, getMealIllustration } from "@/constants/Assets";
 import {
   pickImageFromGallery,
   takePhotoWithCamera,
-  isLocalUploadedUri,
 } from "@/lib/imagePicker";
+import { isSafeImageUrl, isLocalUploadedUri } from "@better-life/shared";
 import {
   INGREDIENTS_DATABASE,
   IngredientItem,
@@ -317,6 +317,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       return;
     }
 
+    const trimmedImg = imageUrl.trim();
+    if (trimmedImg && !(isSafeImageUrl(trimmedImg) || isLocalUploadedUri(trimmedImg))) {
+      setErrorMsg("URL gambar harus berupa link https:// atau foto dari perangkat.");
+      return;
+    }
+
     const catMeta = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[1];
     const validSteps = steps.map((s) => s.trim()).filter(Boolean);
     const autoDescription = `Resep sehat berbahan ${validIngredients
@@ -333,7 +339,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       difficulty,
       description: autoDescription,
       svgIcon: catMeta.svgIcon,
-      imageUrl: imageUrl.trim() ? imageUrl.trim() : undefined,
+      imageUrl: trimmedImg ? trimmedImg : undefined,
       estimatedCostIdr: calculatedTotal.estimatedCostIdr,
       nutrition: {
         proteinGrams: calculatedTotal.proteinGrams,
@@ -364,8 +370,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     onClose();
   };
 
-  const previewImageSource = imageUrl.trim()
-    ? { uri: imageUrl.trim() }
+  const trimmedPreviewUri = imageUrl.trim();
+  const isSafePreviewUri =
+    Boolean(trimmedPreviewUri) &&
+    (isSafeImageUrl(trimmedPreviewUri) || isLocalUploadedUri(trimmedPreviewUri));
+  const previewImageSource = isSafePreviewUri
+    ? { uri: trimmedPreviewUri }
     : getMealIllustration(category);
 
   return (
@@ -444,12 +454,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                       <PressableScale
                         onPress={handleResetPhoto}
                         pressedScale={0.94}
-                        className="w-7 h-7 rounded-full items-center justify-center"
+                        className="w-11 h-11 rounded-full items-center justify-center"
                         style={{ backgroundColor: "rgba(18, 26, 22, 0.78)" }}
                         accessibilityRole="button"
                         accessibilityLabel="Hapus foto resep"
                       >
-                        <LineIcon name="close" size={13} color="#ffffff" />
+                        <LineIcon name="close" size={16} color="#ffffff" />
                       </PressableScale>
                     </View>
                   )}
@@ -470,12 +480,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
 
                 {/* Photo Source Controls (Gallery, Camera, URL) + Thumbnail Strip */}
                 <View className="px-3 pt-2.5 pb-2.5 border-b border-line bg-card">
-                  <View className="flex-row items-center gap-2 mb-2.5">
+                  <View className="flex-row items-center gap-2 mb-2.5 flex-wrap">
                     <PressableScale
                       onPress={handlePickGalleryPhoto}
                       disabled={isPickingPhoto}
                       pressedScale={0.96}
-                      className={`flex-1 h-9 px-3 rounded-full flex-row items-center justify-center gap-1.5 border ${
+                      className={`flex-1 min-w-[120px] min-h-[44px] h-11 px-3 rounded-full flex-row items-center justify-center gap-1.5 border ${
                         imageSourceKind === "gallery"
                           ? "bg-primary border-primary"
                           : "bg-primary-light border-primary/20"
@@ -495,7 +505,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                           imageSourceKind === "gallery" ? "text-white" : "text-primary-text"
                         }`}
                       >
-                        Unggah Galeri
+                        Galeri
                       </AppText>
                     </PressableScale>
 
@@ -503,7 +513,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                       onPress={handleTakeCameraPhoto}
                       disabled={isPickingPhoto}
                       pressedScale={0.96}
-                      className={`h-9 px-3 rounded-full flex-row items-center justify-center gap-1.5 border ${
+                      className={`min-h-[44px] h-11 px-3.5 rounded-full flex-row items-center justify-center gap-1.5 border ${
                         imageSourceKind === "camera"
                           ? "bg-block-ink border-block-ink"
                           : "bg-card-2 border-line"
@@ -529,7 +539,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     <PressableScale
                       onPress={() => setShowUrlInput((v) => !v)}
                       pressedScale={0.96}
-                      className={`h-9 px-3 rounded-full flex-row items-center justify-center gap-1.5 border ${
+                      className={`min-h-[44px] h-11 px-3.5 rounded-full flex-row items-center justify-center gap-1.5 border ${
                         showUrlInput || imageSourceKind === "url"
                           ? "bg-block-ink border-block-ink"
                           : "bg-card-2 border-line"
@@ -562,7 +572,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                       <PressableScale
                         onPress={handlePickGalleryPhoto}
                         pressedScale={0.95}
-                        className="w-12 h-10 rounded-[10px] overflow-hidden border-2 border-primary"
+                        className="w-12 h-11 rounded-[10px] overflow-hidden border-2 border-primary"
                         accessibilityRole="button"
                         accessibilityLabel="Foto yang diunggah"
                       >
@@ -577,7 +587,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     <PressableScale
                       onPress={handleResetPhoto}
                       pressedScale={0.95}
-                      className={`w-12 h-10 rounded-[10px] overflow-hidden border-2 ${
+                      className={`w-12 h-11 rounded-[10px] overflow-hidden border-2 ${
                         !imageUrl ? "border-primary" : "border-line"
                       }`}
                       accessibilityRole="button"
@@ -597,7 +607,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                           key={p.id}
                           onPress={() => handleSelectPreset(p.url)}
                           pressedScale={0.95}
-                          className={`w-12 h-10 rounded-[10px] overflow-hidden border-2 ${
+                          className={`w-12 h-11 rounded-[10px] overflow-hidden border-2 ${
                             selected ? "border-primary" : "border-line"
                           }`}
                         >
@@ -612,7 +622,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                   </ScrollView>
 
                   {showUrlInput && (
-                    <View className="mt-2.5 flex-row items-center gap-1.5">
+                    <View className="mt-2.5 flex-row items-center gap-2">
                       <TextInput
                         value={urlDraft}
                         onChangeText={handleUrlDraftChange}
@@ -620,18 +630,18 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                         placeholderTextColor="#8a948e"
                         autoCapitalize="none"
                         autoCorrect={false}
-                        className="flex-1 h-9 bg-card-2 border border-line rounded-[10px] px-3 text-[12.5px] text-ink"
+                        className="flex-1 min-h-[44px] h-11 bg-card-2 border border-line rounded-[12px] px-3 text-[16px] text-ink"
                         style={{ fontFamily: "Urbanist-Medium", includeFontPadding: false }}
                       />
                       {Boolean(urlDraft) && (
                         <PressableScale
                           onPress={() => handleUrlDraftChange("")}
                           pressedScale={0.94}
-                          className="w-9 h-9 rounded-[10px] bg-card-2 border border-line items-center justify-center"
+                          className="w-11 h-11 rounded-[12px] bg-card-2 border border-line items-center justify-center"
                           accessibilityRole="button"
                           accessibilityLabel="Bersihkan link URL"
                         >
-                          <LineIcon name="close" size={13} color="#6b746f" />
+                          <LineIcon name="close" size={16} color="#6b746f" />
                         </PressableScale>
                       )}
                     </View>
@@ -706,7 +716,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                         key={cat.id}
                         onPress={() => setCategory(cat.id)}
                         pressedScale={0.96}
-                        className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border ${
+                        className={`min-h-[44px] flex-row items-center gap-1.5 px-3 py-2 rounded-full border ${
                           active ? "bg-block-ink border-block-ink" : "bg-card-2 border-line"
                         }`}
                       >
@@ -740,7 +750,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     onChangeText={setPrepTime}
                     keyboardType="numeric"
                     placeholder="15"
-                    className="h-10 bg-card-2 border border-line rounded-[12px] px-3 text-ink text-[13.5px] text-center"
+                    className="min-h-[48px] bg-card-2 border border-line rounded-[12px] px-3 text-ink text-[16px] text-center"
                     style={{ fontFamily: "Urbanist-Bold", includeFontPadding: false }}
                   />
                 </View>
@@ -749,23 +759,27 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                   <AppText weight="semibold" className="text-[11.5px] text-muted mb-1">
                     Porsi
                   </AppText>
-                  <View className="h-10 bg-card-2 border border-line rounded-[12px] flex-row items-center justify-between px-2">
+                  <View className="min-h-[48px] bg-card-2 border border-line rounded-[12px] flex-row items-center justify-between px-1 gap-2">
                     <PressableScale
                       onPress={() => setServings((s) => Math.max(1, s - 1))}
                       pressedScale={0.9}
-                      className="w-6 h-6 rounded-full bg-card items-center justify-center border border-line"
+                      className="w-11 h-11 rounded-full bg-card items-center justify-center border border-line"
+                      accessibilityRole="button"
+                      accessibilityLabel="Kurangi jumlah porsi"
                     >
-                      <LineIcon name="minus" size={11} color="#121a16" />
+                      <LineIcon name="minus" size={14} color="#121a16" />
                     </PressableScale>
-                    <AppText weight="bold" className="text-[13.5px] text-ink" style={tnum}>
+                    <AppText weight="bold" className="text-[14px] text-ink" style={tnum}>
                       {servings}x
                     </AppText>
                     <PressableScale
                       onPress={() => setServings((s) => Math.min(10, s + 1))}
                       pressedScale={0.9}
-                      className="w-6 h-6 rounded-full bg-card items-center justify-center border border-line"
+                      className="w-11 h-11 rounded-full bg-card items-center justify-center border border-line"
+                      accessibilityRole="button"
+                      accessibilityLabel="Tambah jumlah porsi"
                     >
-                      <LineIcon name="plus" size={11} color="#121a16" />
+                      <LineIcon name="plus" size={14} color="#121a16" />
                     </PressableScale>
                   </View>
                 </View>
@@ -775,7 +789,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 <AppText weight="semibold" className="text-[11.5px] text-muted mb-1">
                   Kesulitan
                 </AppText>
-                <View className="h-10 bg-card-2 border border-line rounded-[12px] flex-row p-1 gap-1">
+                <View className="min-h-[48px] bg-card-2 border border-line rounded-[12px] flex-row p-1 gap-1">
                   {DIFFICULTIES.map((d) => {
                     const active = difficulty === d.id;
                     return (
@@ -783,7 +797,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                         key={d.id}
                         onPress={() => setDifficulty(d.id)}
                         pressedScale={0.96}
-                        className={`flex-1 rounded-[9px] items-center justify-center ${
+                        className={`flex-1 min-h-[44px] rounded-[9px] items-center justify-center ${
                           active ? "bg-block-ink" : ""
                         }`}
                       >
@@ -816,8 +830,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                       onSubmitEditing={() => handleAddTypedIngredient()}
                       placeholder="Nama bahan (mis. Dada ayam, Telur)"
                       placeholderTextColor="#8a948e"
-                      className="text-[13px] text-ink"
-                      style={{ fontFamily: "Urbanist-Medium", includeFontPadding: false, padding: 0 }}
+                      className="min-h-[44px] text-[13px] text-ink"
+                      style={{ fontFamily: "Urbanist-Medium", includeFontPadding: false, padding: 0, minHeight: 44 }}
                     />
                   </View>
 
@@ -828,8 +842,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                       keyboardType="numeric"
                       placeholder="100"
                       placeholderTextColor="#8a948e"
-                      className="flex-1 text-center text-[13px] text-ink"
-                      style={{ fontFamily: "Urbanist-Bold", includeFontPadding: false, padding: 0 }}
+                      className="flex-1 min-h-[44px] text-center text-[13px] text-ink"
+                      style={{ fontFamily: "Urbanist-Bold", includeFontPadding: false, padding: 0, minHeight: 44 }}
                     />
                     <AppText weight="semibold" className="text-[11px] text-muted">
                       g
@@ -872,7 +886,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                             key={sug.id}
                             onPress={() => handleAddTypedIngredient(sug)}
                             pressedScale={0.96}
-                            className="px-2.5 py-1 rounded-full bg-card border border-line flex-row items-center gap-1"
+                            className="min-h-[44px] px-3 py-2 rounded-full bg-card border border-line flex-row items-center gap-1"
                           >
                             <LineIcon name="plus" size={10} color="#0e7a52" />
                             <AppText weight="semibold" className="text-[11px] text-ink">
@@ -892,7 +906,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     return (
                       <View
                         key={ingredient.id}
-                        className="bg-card-2 border border-line rounded-[14px] px-3 py-2.5 flex-row items-center justify-between gap-2"
+                        className="bg-card-2 border border-line rounded-[14px] px-3 py-2.5 flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                       >
                         <View className="flex-1 min-w-0">
                           <AppText weight="semibold" numberOfLines={1} className="text-[13px] text-ink">
@@ -910,24 +924,26 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                           </AppText>
                         </View>
 
-                        <View className="flex-row items-center gap-1.5 flex-shrink-0">
+                        <View className="flex-row items-center justify-end gap-2 flex-shrink-0">
                           <PressableScale
                             onPress={() => handleAdjustGrams(ingredient.id, -20)}
                             pressedScale={0.9}
-                            className="w-6 h-6 rounded-full bg-card border border-line items-center justify-center"
+                            className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
+                            accessibilityRole="button"
+                            accessibilityLabel={`Kurangi takaran ${ingredient.name}`}
                           >
-                            <LineIcon name="minus" size={11} color="#121a16" />
+                            <LineIcon name="minus" size={14} color="#121a16" />
                           </PressableScale>
 
-                          <View className="flex-row items-center bg-card border border-line rounded-[9px] px-1.5 h-7">
+                          <View className="flex-row items-center bg-card border border-line rounded-[10px] px-2 h-11">
                             <TextInput
                               value={String(grams)}
                               onChangeText={(t) => handleSetGramsText(ingredient.id, t)}
                               keyboardType="numeric"
-                              className="w-10 text-center text-[12px] text-ink"
-                              style={{ fontFamily: "Urbanist-Bold", includeFontPadding: false, padding: 0 }}
+                              className="w-12 min-h-[44px] text-center text-[14px] text-ink"
+                              style={{ fontFamily: "Urbanist-Bold", includeFontPadding: false, padding: 0, minHeight: 44 }}
                             />
-                            <AppText weight="semibold" className="text-[10.5px] text-muted">
+                            <AppText weight="semibold" className="text-[11px] text-muted">
                               g
                             </AppText>
                           </View>
@@ -935,17 +951,21 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                           <PressableScale
                             onPress={() => handleAdjustGrams(ingredient.id, 20)}
                             pressedScale={0.9}
-                            className="w-6 h-6 rounded-full bg-card border border-line items-center justify-center"
+                            className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
+                            accessibilityRole="button"
+                            accessibilityLabel={`Tambah takaran ${ingredient.name}`}
                           >
-                            <LineIcon name="plus" size={11} color="#121a16" />
+                            <LineIcon name="plus" size={14} color="#121a16" />
                           </PressableScale>
 
                           <PressableScale
                             onPress={() => handleRemoveIngredient(ingredient.id)}
                             pressedScale={0.9}
-                            className="w-6 h-6 rounded-full items-center justify-center"
+                            className="w-11 h-11 rounded-full items-center justify-center"
+                            accessibilityRole="button"
+                            accessibilityLabel={`Hapus bahan ${ingredient.name}`}
                           >
-                            <LineIcon name="close" size={13} color="#8a948e" />
+                            <LineIcon name="close" size={16} color="#8a948e" />
                           </PressableScale>
                         </View>
                       </View>
@@ -981,15 +1001,17 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                         onChangeText={(t) => handleUpdateStep(idx, t)}
                         placeholder={`Langkah ke-${idx + 1}...`}
                         placeholderTextColor="#8a948e"
-                        className="flex-1 min-h-[40px] bg-card-2 border border-line rounded-[12px] px-3 py-2 text-[12.5px] text-ink"
-                        style={{ fontFamily: "Urbanist-Medium", includeFontPadding: false }}
+                        className="flex-1 min-h-[44px] bg-card-2 border border-line rounded-[12px] px-3 py-2 text-[12.5px] text-ink"
+                        style={{ fontFamily: "Urbanist-Medium", includeFontPadding: false, minHeight: 44 }}
                       />
                       {steps.length > 1 && (
                         <PressableScale
                           onPress={() => handleRemoveStep(idx)}
-                          className="w-6 h-6 rounded-full items-center justify-center"
+                          className="w-11 h-11 rounded-full items-center justify-center"
+                          accessibilityRole="button"
+                          accessibilityLabel={`Hapus langkah ${idx + 1}`}
                         >
-                          <LineIcon name="close" size={13} color="#8a948e" />
+                          <LineIcon name="close" size={16} color="#8a948e" />
                         </PressableScale>
                       )}
                     </View>

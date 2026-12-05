@@ -4,10 +4,88 @@ import { PersonalizationMetrics, PersonalizationSchema } from "@/lib/schemas";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { sessionStorage } from "@/lib/sessionStorage";
 import { API_BASE_URL } from "@/lib/api/config";
-import { accountRevision } from "@/lib/accountScope";
+import { accountRevision, accountStorageKey } from "@/lib/accountScope";
+import { deleteStorageItem, getStorageItem, setStorageItem } from "@/lib/journalStorage";
 import { notifyUnauthorizedSession } from "@/lib/authToken";
 import { calculatePersonalizedPlan } from "@/lib/nutritionDomain";
 export { calculatePersonalizedPlan } from "@/lib/nutritionDomain";
+
+const PERSONALIZATION_PENDING_SYNC_PREFIX = "betterlife_personalization_pending_sync_v1";
+
+async function setPersonalizationPendingSync(pending: boolean): Promise<void> {
+  const key = accountStorageKey(PERSONALIZATION_PENDING_SYNC_PREFIX);
+  try {
+    if (pending) {
+      await setStorageItem(key, "1");
+    } else {
+      await deleteStorageItem(key);
+    }
+  } catch {
+    // Non-fatal marker error
+  }
+}
+
+async function isPersonalizationPendingSync(): Promise<boolean> {
+  try {
+    return (await getStorageItem(accountStorageKey(PERSONALIZATION_PENDING_SYNC_PREFIX))) === "1";
+  } catch {
+    return false;
+  }
+}
+
+async function pushPersonalizationToServer(
+  updatedMetrics: PersonalizationMetrics,
+  expectedRevision: number
+): Promise<boolean> {
+  const currentYear = new Date().getFullYear();
+  let hasSession = false;
+  try {
+    const session = await sessionStorage.getSession();
+    if (!session?.token || expectedRevision !== accountRevision()) return false;
+    hasSession = true;
+    const res = await fetchApi(`${API_BASE_URL}/profile/personalization`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${session.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        goal: updatedMetrics.goal,
+        weight: updatedMetrics.weight,
+        targetWeight: updatedMetrics.targetWeight,
+        height: updatedMetrics.height,
+        gender: updatedMetrics.gender,
+        birthDate: updatedMetrics.birthDate,
+        age: currentYear - (updatedMetrics.birthDate?.year || 2000),
+        targetCalories: updatedMetrics.targetCalories,
+        dietType: updatedMetrics.dietType,
+        cookingSkill: updatedMetrics.cookingSkill,
+        allergies: updatedMetrics.allergies,
+        onboardingCompleted: true,
+      }),
+    });
+    if (res.status === 401 && expectedRevision === accountRevision()) {
+      await setPersonalizationPendingSync(true);
+      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      return false;
+    }
+    if (res.ok) {
+      if (expectedRevision === accountRevision()) {
+        await setPersonalizationPendingSync(false);
+      }
+      return true;
+    }
+    if ((res.status >= 500 || res.status === 429) && expectedRevision === accountRevision()) {
+      await setPersonalizationPendingSync(true);
+    }
+    return false;
+  } catch {
+    if (hasSession && expectedRevision === accountRevision()) {
+      await setPersonalizationPendingSync(true);
+    }
+    return false;
+  }
+}
 
 export interface PlanCalculationResult {
   bmr: number;
@@ -32,6 +110,7 @@ interface OnboardingState {
   }>;
   completeOnboarding: () => Promise<void>;
   calculateCalories: () => PlanCalculationResult;
+  flushPendingSync: () => Promise<void>;
 }
 
 export const DEFAULT_PERSONALIZATION: PersonalizationMetrics = {
@@ -75,6 +154,10 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       // Reconcile profile from backend when authenticated (especially important on new device login)
       const session = await sessionStorage.getSession();
       if (session?.token && revision === accountRevision()) {
+        if (persisted && (await isPersonalizationPendingSync())) {
+          await pushPersonalizationToServer(persisted, revision);
+          return;
+        }
         try {
           const res = await fetchApi(`${API_BASE_URL}/profile`, {
             headers: { Authorization: `Bearer ${session.token}` },
@@ -193,37 +276,7 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       return { success: false, error: "Akun telah berubah. Silakan ulangi." };
     }
 
-    try {
-      const session = await sessionStorage.getSession();
-      if (session?.token) {
-        const res = await fetchApi(`${API_BASE_URL}/profile/personalization`, {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${session.token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            goal: updatedMetrics.goal,
-            weight: updatedMetrics.weight,
-            targetWeight: updatedMetrics.targetWeight,
-            height: updatedMetrics.height,
-            gender: updatedMetrics.gender,
-            birthDate: updatedMetrics.birthDate,
-            age: currentYear - (updatedMetrics.birthDate?.year || 2000),
-            targetCalories: updatedMetrics.targetCalories,
-            dietType: updatedMetrics.dietType,
-            cookingSkill: updatedMetrics.cookingSkill,
-            allergies: updatedMetrics.allergies,
-            onboardingCompleted: true,
-          }),
-        });
-        if (res.status === 401 && revision === accountRevision()) {
-          await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
-        }
-      }
-    } catch {
-      // Non-fatal if backend is offline
-    }
+    await pushPersonalizationToServer(updatedMetrics, revision);
 
     try {
       const { useJournalStore, getTodayDateKey } = require("@/stores/useJournalStore");
@@ -265,5 +318,13 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
     }));
 
     return plan;
+  },
+
+  flushPendingSync: async () => {
+    const revision = accountRevision();
+    if (!(await isPersonalizationPendingSync())) return;
+    const persisted = await sessionStorage.getPersonalization();
+    if (!persisted || revision !== accountRevision()) return;
+    await pushPersonalizationToServer(persisted, revision);
   },
 }));

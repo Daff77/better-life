@@ -14,8 +14,7 @@
       "package": "com.daff77.betterlife",
       "permissions": [
         "android.permission.ACTIVITY_RECOGNITION",
-        "android.permission.health.READ_STEPS",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.health.READ_STEPS"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",

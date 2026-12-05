@@ -276,22 +276,11 @@ export default function RecipeDetailScreen() {
         title={recipe.title}
         subtitle={`${mealLabel(recipe.category)} · ${recipe.prepTimeMinutes} mnt · ${diffLabel}`}
         rightComponent={
-          <View className="flex-row items-center gap-3">
-            <StatusPill
-              tone={isCustomRecipe ? "good" : (recipe as any)?.isPremium ? "warn" : "ok"}
-              label={
-                isCustomRecipe
-                  ? "Resep Saya"
-                  : (recipe as any)?.isPremium
-                  ? "Koleksi Chef"
-                  : mealLabel(recipe.category)
-              }
-            />
+          <View className="flex-row items-center gap-2">
             <PressableScale
               onPress={() => void toggleFavorite(recipe)}
               pressedScale={0.93}
-              hitSlop={4}
-              className={`w-10 h-10 rounded-full items-center justify-center border ${
+              className={`w-11 h-11 rounded-full items-center justify-center border ${
                 isFavorited ? "bg-[#fde9e7] border-[#f5c2be]" : "bg-card border-line"
               }`}
               accessibilityRole="button"
@@ -302,7 +291,7 @@ export default function RecipeDetailScreen() {
             >
               <AnimatedHeart
                 filled={isFavorited}
-                size={16}
+                size={17}
                 activeColor="#b92d26"
                 inactiveColor="#121a16"
               />
@@ -310,7 +299,8 @@ export default function RecipeDetailScreen() {
             {isCustomRecipe && (
               <RingButton
                 icon="trash"
-                size="sm"
+                size="md"
+                accessibilityLabel={`Hapus ${recipe.title}`}
                 onPress={() => {
                   confirmDestructive(
                     "Hapus Resep Saya",
@@ -348,7 +338,13 @@ export default function RecipeDetailScreen() {
                   resizeMode="cover"
                 />
 
-                <View className="absolute top-3.5 left-3.5 flex-row items-center gap-1.5">
+                <View className="absolute top-3.5 left-3.5 right-3.5 flex-row items-center gap-1.5 flex-wrap">
+                  {(isCustomRecipe || (recipe as any)?.isPremium) && (
+                    <StatusPill
+                      tone={isCustomRecipe ? "good" : "warn"}
+                      label={isCustomRecipe ? "Resep Saya" : "Koleksi Chef"}
+                    />
+                  )}
                   <View className="px-3 py-1 rounded-full bg-[#121a16]/85">
                     <AppText
                       weight="bold"
@@ -435,7 +431,7 @@ export default function RecipeDetailScreen() {
                 {ingredientsToVerify.length > 0 && (
                   <View className="mt-1 pt-2.5 border-t border-[#e6eae7] gap-2">
                     <AppText weight="semibold" className="text-xs text-[#946000]">
-                      Bahan & bumbu yang perlu diperiksa pada label kemasan:
+                      Periksa label bahan:
                     </AppText>
                     {ingredientsToVerify.map((item, idx) => (
                       <View key={idx} className="flex-row items-start gap-2">
@@ -484,7 +480,7 @@ export default function RecipeDetailScreen() {
                       Buka takaran presisi & panduan chef
                     </AppText>
                     <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-3">
-                      Aktifkan Better Life Premium untuk membuka koleksi resep chef lengkap beserta analisis makronutrisi mendalam.
+                      Aktifkan Premium untuk membuka resep chef lengkap dan analisis nutrisi.
                     </AppText>
                     <View className="self-start">
                       <PillButton
@@ -504,8 +500,8 @@ export default function RecipeDetailScreen() {
                 title={activeTab === "instructions" ? "Langkah memasak" : "Komposisi bahan"}
                 subtitle={
                   activeTab === "instructions"
-                    ? `${recipe.instructions.length} tahapan terstruktur`
-                    : `${recipe.ingredients.length} bahan utama per porsi`
+                    ? `${recipe.instructions.length} langkah`
+                    : `${recipe.ingredients.length} bahan · 1 porsi saji`
                 }
               />
 
@@ -577,7 +573,7 @@ export default function RecipeDetailScreen() {
 
                         <RingButton
                           icon="refresh"
-                          size="sm"
+                          size="md"
                           onPress={handleResetTimer}
                           accessibilityLabel="Reset timer memasak"
                         />
@@ -626,7 +622,7 @@ export default function RecipeDetailScreen() {
                           <PressableScale
                             onPress={() => handleStartStepTimer(step.step, stepMins)}
                             pressedScale={0.96}
-                            className={`flex-row items-center mt-2 px-3 py-1.5 rounded-full self-start gap-1.5 border ${
+                            className={`flex-row items-center mt-2 min-h-[44px] px-3.5 py-2 rounded-full self-start gap-1.5 border ${
                               isThisStepTiming && isTimerRunning
                                 ? "bg-primary border-primary"
                                 : "bg-[#fbfdfc] border-[#e6eae7]"
@@ -669,7 +665,6 @@ export default function RecipeDetailScreen() {
                         </RowIcon>
                       }
                       title={ing.name}
-                      subtitle="Takaran per 1 porsi saji"
                       right={
                         <View className="px-2.5 py-1 rounded-full bg-[#f0f4f1] border border-[#e6eae7] flex-shrink-0">
                           <AppText

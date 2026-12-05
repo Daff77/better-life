@@ -15,6 +15,11 @@ import {
 
 export const subscriptionRouter = Router();
 
+subscriptionRouter.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 // 1. GET /api/subscription/plans — Public plan catalog & payment provider readiness
 subscriptionRouter.get("/plans", (_req: Request, res: Response) => {
   return res.json({

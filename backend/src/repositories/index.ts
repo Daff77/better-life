@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { formatLocalDateKey } from "@better-life/shared";
+import { env } from "../config/env.js";
 import { ensureDbReady } from "../db/index.js";
 import * as schema from "../db/schema.js";
 import { FoodItemData } from "../data/seedData.js";
@@ -255,6 +256,9 @@ export const userRepository = {
     passwordHash: string;
     googleSubject?: string | null;
   }): Promise<UserEntity> {
+    if (env.NODE_ENV === "production") {
+      throw new Error("userRepository.upsert is disabled in production.");
+    }
     const db = (await ensureDbReady()) as any;
     const now = new Date();
     const normalizedEmail = input.email.trim().toLowerCase();
@@ -318,8 +322,8 @@ export const userRepository = {
 // 2. PROFILE REPOSITORY
 // ============================================================================
 export const profileRepository = {
-  async findByUserId(userId: string): Promise<ProfileEntity | null> {
-    const db = (await ensureDbReady()) as any;
+  async findByUserId(userId: string, db: any = undefined): Promise<ProfileEntity | null> {
+    db ??= (await ensureDbReady()) as any;
     const rows = await db
       .select()
       .from(schema.profiles)
@@ -348,9 +352,10 @@ export const profileRepository = {
 
   async upsert(
     userId: string,
-    data: Omit<ProfileEntity, "id" | "userId" | "createdAt" | "updatedAt">
+    data: Omit<ProfileEntity, "id" | "userId" | "createdAt" | "updatedAt">,
+    db: any = undefined
   ): Promise<ProfileEntity> {
-    const db = (await ensureDbReady()) as any;
+    db ??= (await ensureDbReady()) as any;
     const now = new Date();
     const profileId = `profile-${userId}`;
 
@@ -391,7 +396,7 @@ export const profileRepository = {
         },
       });
 
-    return (await this.findByUserId(userId))!;
+    return (await this.findByUserId(userId, db))!;
   },
 };
 
@@ -466,9 +471,10 @@ export const mealRepository = {
       time?: string;
       loggedAt?: Date;
       updatedAt?: Date;
-    }
+    },
+    db: any = undefined
   ): Promise<LoggedMealEntity> {
-    const db = (await ensureDbReady()) as any;
+    db ??= (await ensureDbReady()) as any;
     const now = new Date();
     const rawId = input.id || `meal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const pk = toScopedMealPk(userId, rawId);
@@ -557,8 +563,8 @@ export const mealRepository = {
 // 5. ACTIVITY REPOSITORY (STEPS + WATER HYDRATION)
 // ============================================================================
 export const activityRepository = {
-  async getByUserAndDate(userId: string, dateKey: string): Promise<ActivityEntity> {
-    const db = (await ensureDbReady()) as any;
+  async getByUserAndDate(userId: string, dateKey: string, db: any = undefined): Promise<ActivityEntity> {
+    db ??= (await ensureDbReady()) as any;
     const rows = await db
       .select()
       .from(schema.activityStats)
@@ -610,10 +616,11 @@ export const activityRepository = {
       waterGoal: number;
       exerciseCalories: number;
       exerciseDurationMinutes: number;
-    }>
+    }>,
+    db: any = undefined
   ): Promise<ActivityEntity> {
-    const db = (await ensureDbReady()) as any;
-    const current = await this.getByUserAndDate(userId, dateKey);
+    db ??= (await ensureDbReady()) as any;
+    const current = await this.getByUserAndDate(userId, dateKey, db);
     const nextSteps =
       patch.steps !== undefined ? Math.max(0, Math.min(200000, Math.round(patch.steps))) : current.steps;
     const nextSensorSteps =
@@ -675,7 +682,7 @@ export const activityRepository = {
         },
       });
 
-    return this.getByUserAndDate(userId, dateKey);
+    return this.getByUserAndDate(userId, dateKey, db);
   },
 
   async listByUser(userId: string): Promise<ActivityEntity[]> {
@@ -910,8 +917,8 @@ export const mealPlanRepository = {
 // 8. REMINDER SETTINGS REPOSITORY
 // ============================================================================
 export const reminderRepository = {
-  async getByUserId(userId: string): Promise<Record<string, unknown> | null> {
-    const db = (await ensureDbReady()) as any;
+  async getByUserId(userId: string, db: any = undefined): Promise<Record<string, unknown> | null> {
+    db ??= (await ensureDbReady()) as any;
     const rows = await db
       .select()
       .from(schema.reminderSettings)
@@ -920,8 +927,12 @@ export const reminderRepository = {
     return rows[0] ? (rows[0].settings as Record<string, unknown>) : null;
   },
 
-  async saveForUser(userId: string, settings: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const db = (await ensureDbReady()) as any;
+  async saveForUser(
+    userId: string,
+    settings: Record<string, unknown>,
+    db: any = undefined
+  ): Promise<Record<string, unknown>> {
+    db ??= (await ensureDbReady()) as any;
     const now = new Date();
     await db
       .insert(schema.reminderSettings)
@@ -937,7 +948,7 @@ export const reminderRepository = {
           updatedAt: now,
         },
       });
-    return (await this.getByUserId(userId))!;
+    return (await this.getByUserId(userId, db))!;
   },
 };
 
@@ -982,9 +993,10 @@ export const favoriteRepository = {
       fiberGrams?: number;
       estimatedCostIdr?: number;
       imageUrl?: string | null;
-    }
+    },
+    db: any = undefined
   ): Promise<FavoriteFoodEntity> {
-    const db = (await ensureDbReady()) as any;
+    db ??= (await ensureDbReady()) as any;
     const pk = `${userId}::${item.itemId}`;
     const [saved] = await db
       .insert(schema.userFavorites)

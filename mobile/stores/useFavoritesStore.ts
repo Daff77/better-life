@@ -1,7 +1,7 @@
 import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
 import { accountRevision, accountStorageKey } from "@/lib/accountScope";
-import { getStorageItem, setStorageItem } from "@/lib/journalStorage";
+import { deleteStorageItem, getStorageItem, setStorageItem } from "@/lib/journalStorage";
 import { sessionStorage } from "@/lib/sessionStorage";
 import { API_BASE_URL } from "@/lib/api/config";
 import { notifyUnauthorizedSession } from "@/lib/authToken";
@@ -22,6 +22,175 @@ export interface FavoriteFoodItem {
 }
 
 const FAVORITES_STORAGE_PREFIX = "betterlife_favorites_v1";
+const FAVORITES_PENDING_SYNC_PREFIX = "betterlife_favorites_pending_sync_v1";
+
+interface PendingFavoriteOps {
+  upserts: string[];
+  deletes: string[];
+}
+
+async function readPendingFavoriteOps(): Promise<PendingFavoriteOps> {
+  try {
+    const raw = await getStorageItem(accountStorageKey(FAVORITES_PENDING_SYNC_PREFIX));
+    if (!raw) return { upserts: [], deletes: [] };
+    const parsed = JSON.parse(raw);
+    return {
+      upserts: Array.isArray(parsed?.upserts)
+        ? parsed.upserts.filter((id: unknown): id is string => typeof id === "string")
+        : [],
+      deletes: Array.isArray(parsed?.deletes)
+        ? parsed.deletes.filter((id: unknown): id is string => typeof id === "string")
+        : [],
+    };
+  } catch {
+    return { upserts: [], deletes: [] };
+  }
+}
+
+async function writePendingFavoriteOps(ops: PendingFavoriteOps): Promise<void> {
+  const key = accountStorageKey(FAVORITES_PENDING_SYNC_PREFIX);
+  try {
+    const upserts = Array.from(new Set(ops.upserts));
+    const deletes = Array.from(new Set(ops.deletes));
+    if (upserts.length === 0 && deletes.length === 0) {
+      await deleteStorageItem(key);
+    } else {
+      await setStorageItem(key, JSON.stringify({ upserts, deletes }));
+    }
+  } catch {
+    // Non-fatal marker error
+  }
+}
+
+let pendingOpsLock: Promise<void> = Promise.resolve();
+const favoriteOpSeq = new Map<string, number>();
+
+function withPendingOpsLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = pendingOpsLock.then(fn, fn);
+  pendingOpsLock = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+function nextFavoriteOpSeq(itemId: string): number {
+  const next = (favoriteOpSeq.get(itemId) ?? 0) + 1;
+  favoriteOpSeq.set(itemId, next);
+  return next;
+}
+
+function currentFavoriteOpSeq(itemId: string): number {
+  return favoriteOpSeq.get(itemId) ?? 0;
+}
+
+function recordPendingFavoriteOp(kind: "upsert" | "delete", itemId: string): Promise<number> {
+  return withPendingOpsLock(async () => {
+    const seq = nextFavoriteOpSeq(itemId);
+    const current = await readPendingFavoriteOps();
+    if (kind === "upsert") {
+      await writePendingFavoriteOps({
+        upserts: [...current.upserts, itemId],
+        deletes: current.deletes.filter((id) => id !== itemId),
+      });
+    } else {
+      await writePendingFavoriteOps({
+        upserts: current.upserts.filter((id) => id !== itemId),
+        deletes: [...current.deletes, itemId],
+      });
+    }
+    return seq;
+  });
+}
+
+function clearPendingFavoriteOp(
+  kind: "upsert" | "delete",
+  itemId: string,
+  expectedSeq?: number
+): Promise<void> {
+  return withPendingOpsLock(async () => {
+    if (expectedSeq !== undefined && expectedSeq !== currentFavoriteOpSeq(itemId)) {
+      return;
+    }
+    const current = await readPendingFavoriteOps();
+    await writePendingFavoriteOps({
+      upserts: kind === "upsert" ? current.upserts.filter((id) => id !== itemId) : current.upserts,
+      deletes: kind === "delete" ? current.deletes.filter((id) => id !== itemId) : current.deletes,
+    });
+  });
+}
+
+async function pushFavoriteUpsert(
+  fav: FavoriteFoodItem,
+  token: string,
+  rev: number,
+  expectedSeq?: number
+): Promise<boolean> {
+  try {
+    const res = await fetchApi(`${API_BASE_URL}/profile/favorites`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        itemId: fav.itemId,
+        title: fav.title,
+        category: fav.category,
+        calories: fav.calories,
+        proteinGrams: fav.proteinGrams,
+        carbsGrams: fav.carbsGrams,
+        fatGrams: fav.fatGrams,
+        fiberGrams: fav.fiberGrams,
+        estimatedCostIdr: fav.estimatedCostIdr ?? 0,
+        imageUrl: fav.imageUrl ?? null,
+      }),
+    });
+    if (res.status === 401 && rev === accountRevision()) {
+      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      return false;
+    }
+    if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429)) {
+      if (rev === accountRevision()) {
+        await clearPendingFavoriteOp("upsert", fav.itemId, expectedSeq);
+      }
+      return res.ok;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function pushFavoriteDelete(
+  itemId: string,
+  token: string,
+  rev: number,
+  expectedSeq?: number
+): Promise<boolean> {
+  try {
+    const res = await fetchApi(
+      `${API_BASE_URL}/profile/favorites/${encodeURIComponent(itemId)}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    if (res.status === 401 && rev === accountRevision()) {
+      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      return false;
+    }
+    if (res.ok || res.status === 404 || (res.status >= 400 && res.status < 500 && res.status !== 429)) {
+      if (rev === accountRevision()) {
+        await clearPendingFavoriteOp("delete", itemId, expectedSeq);
+      }
+      return res.ok || res.status === 404;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 function normalizeCategory(raw: string): FavoriteFoodItem["category"] {
   if (raw === "Breakfast" || raw === "Lunch" || raw === "Dinner" || raw === "Snack" || raw === "Drink") {
@@ -117,6 +286,7 @@ interface FavoritesState {
   isFavorite: (itemId: string) => boolean;
   toggleFavorite: (meal: FoodItem | FavoriteFoodItem) => Promise<boolean>;
   mergeFromBackup: (incoming: Array<Partial<FavoriteFoodItem>>, syncRemote?: boolean) => Promise<number>;
+  flushPendingSync: () => Promise<void>;
 }
 
 export const useFavoritesStore = create<FavoritesState>((set, get) => ({
@@ -133,6 +303,12 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
     try {
       const session = await sessionStorage.getSession();
       if (session?.token && rev === accountRevision()) {
+        await get().flushPendingSync();
+        if (rev !== accountRevision()) return;
+
+        const pendingAfterFlush = await readPendingFavoriteOps();
+        const pendingDeleteSet = new Set(pendingAfterFlush.deletes);
+
         const res = await fetchApi(`${API_BASE_URL}/profile/favorites`, {
           headers: { Authorization: `Bearer ${session.token}` },
         });
@@ -143,19 +319,21 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
         if (res.ok && rev === accountRevision()) {
           const payload = await res.json();
           if (Array.isArray(payload?.favorites)) {
-            const remoteMapped: FavoriteFoodItem[] = payload.favorites.map((r: any) => ({
-              itemId: r.itemId,
-              title: r.title,
-              category: normalizeCategory(r.category),
-              calories: r.calories,
-              proteinGrams: r.proteinGrams ?? 0,
-              carbsGrams: r.carbsGrams ?? 0,
-              fatGrams: r.fatGrams ?? 0,
-              fiberGrams: r.fiberGrams ?? 0,
-              estimatedCostIdr: r.estimatedCostIdr ?? undefined,
-              imageUrl: r.imageUrl ?? undefined,
-              savedAt: r.createdAt ?? new Date().toISOString(),
-            }));
+            const remoteMapped: FavoriteFoodItem[] = payload.favorites
+              .filter((r: any) => !pendingDeleteSet.has(String(r?.itemId || "")))
+              .map((r: any) => ({
+                itemId: r.itemId,
+                title: r.title,
+                category: normalizeCategory(r.category),
+                calories: r.calories,
+                proteinGrams: r.proteinGrams ?? 0,
+                carbsGrams: r.carbsGrams ?? 0,
+                fatGrams: r.fatGrams ?? 0,
+                fiberGrams: r.fiberGrams ?? 0,
+                estimatedCostIdr: r.estimatedCostIdr ?? undefined,
+                imageUrl: r.imageUrl ?? undefined,
+                savedAt: r.createdAt ?? new Date().toISOString(),
+              }));
             merged = dedupeFavorites([...local, ...remoteMapped]);
             await writeFavoritesStorage(merged);
           }
@@ -190,16 +368,8 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
       try {
         const session = await sessionStorage.getSession();
         if (session?.token && rev === accountRevision()) {
-          const res = await fetchApi(
-            `${API_BASE_URL}/profile/favorites/${encodeURIComponent(itemId)}`,
-            {
-              method: "DELETE",
-              headers: { Authorization: `Bearer ${session.token}` },
-            }
-          );
-          if (res.status === 401 && rev === accountRevision()) {
-            await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
-          }
+          const seq = await recordPendingFavoriteOp("delete", itemId);
+          await pushFavoriteDelete(itemId, session.token, rev, seq);
         }
       } catch {
         // Offline safe
@@ -234,28 +404,8 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
     try {
       const session = await sessionStorage.getSession();
       if (session?.token && rev === accountRevision()) {
-        const res = await fetchApi(`${API_BASE_URL}/profile/favorites`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${session.token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            itemId: newItem.itemId,
-            title: newItem.title,
-            category: newItem.category,
-            calories: newItem.calories,
-            proteinGrams: newItem.proteinGrams,
-            carbsGrams: newItem.carbsGrams,
-            fatGrams: newItem.fatGrams,
-            fiberGrams: newItem.fiberGrams,
-            estimatedCostIdr: newItem.estimatedCostIdr ?? 0,
-            imageUrl: newItem.imageUrl ?? null,
-          }),
-        });
-        if (res.status === 401 && rev === accountRevision()) {
-          await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
-        }
+        const seq = await recordPendingFavoriteOp("upsert", newItem.itemId);
+        await pushFavoriteUpsert(newItem, session.token, rev, seq);
       }
     } catch {
       // Offline safe
@@ -324,5 +474,33 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
     }
 
     return newlyAddedCount;
+  },
+
+  flushPendingSync: async () => {
+    const rev = accountRevision();
+    const pending = await withPendingOpsLock(() => readPendingFavoriteOps());
+    if (pending.deletes.length === 0 && pending.upserts.length === 0) return;
+
+    const session = await sessionStorage.getSession();
+    if (!session?.token || rev !== accountRevision()) return;
+
+    for (const itemId of pending.deletes) {
+      if (rev !== accountRevision()) return;
+      await pushFavoriteDelete(itemId, session.token, rev, currentFavoriteOpSeq(itemId));
+    }
+
+    const currentFavs = get().favorites.length > 0 ? get().favorites : await readFavoritesStorage();
+    const byId = new Map(currentFavs.map((f) => [f.itemId, f]));
+
+    for (const itemId of pending.upserts) {
+      if (rev !== accountRevision()) return;
+      const seq = currentFavoriteOpSeq(itemId);
+      const item = byId.get(itemId);
+      if (!item) {
+        await clearPendingFavoriteOp("upsert", itemId, seq);
+        continue;
+      }
+      await pushFavoriteUpsert(item, session.token, rev, seq);
+    }
   },
 }));

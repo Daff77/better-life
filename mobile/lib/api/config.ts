@@ -12,9 +12,39 @@ const HTTPS_TUNNEL_HOST_PATTERNS = [
   ".loca.lt",
 ];
 
+const isProductionRuntime =
+  typeof __DEV__ !== "undefined" ? !__DEV__ : process.env.NODE_ENV === "production";
+
 function isTunnelHost(host: string): boolean {
   const lower = host.toLowerCase();
   return HTTPS_TUNNEL_HOST_PATTERNS.some((suffix) => lower.includes(suffix));
+}
+
+function isLocalHostname(host: string): boolean {
+  const lower = host.toLowerCase();
+  return (
+    lower === "localhost" ||
+    lower === "127.0.0.1" ||
+    lower === "::1" ||
+    lower === "[::1]" ||
+    lower === "10.0.2.2"
+  );
+}
+
+function isLocalApiUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return isLocalHostname(parsed.hostname);
+  } catch {
+    return url.includes("localhost") || url.includes("127.0.0.1");
+  }
+}
+
+function assertProductionHttpsIfRemote(url: string, isProduction: boolean): void {
+  if (!isProduction || !url) return;
+  if (/^http:\/\//i.test(url) && !isLocalApiUrl(url)) {
+    throw new Error("Insecure HTTP API URL is not allowed in production. Use HTTPS.");
+  }
 }
 
 export function resolveApiBaseOrigin(options?: {
@@ -22,9 +52,15 @@ export function resolveApiBaseOrigin(options?: {
   envUrl?: string;
   hostUri?: string;
   webLocation?: { hostname?: string; origin?: string } | null;
+  isProduction?: boolean;
 }): string {
   const os = options?.platformOS ?? Platform.OS;
   const envUrl = (options?.envUrl ?? process.env.EXPO_PUBLIC_API_URL ?? "").trim();
+  const isProduction = options?.isProduction ?? isProductionRuntime;
+
+  if (envUrl) {
+    assertProductionHttpsIfRemote(envUrl, isProduction);
+  }
 
   if (os === "web") {
     const loc =
@@ -35,15 +71,15 @@ export function resolveApiBaseOrigin(options?: {
           : null;
 
     const isEnvLocal =
-      !envUrl || envUrl.includes("localhost") || envUrl.includes("127.0.0.1");
+      !envUrl || isLocalApiUrl(envUrl);
     const isBrowserRemoteHost =
       Boolean(loc?.hostname) &&
-      loc?.hostname !== "localhost" &&
-      loc?.hostname !== "127.0.0.1" &&
+      !isLocalHostname(loc?.hostname ?? "") &&
       Boolean(loc?.origin);
 
     // When Expo Web is opened over LAN IP or an HTTPS tunnel, route /api through Metro's proxy on same origin.
     if (isEnvLocal && isBrowserRemoteHost && loc?.origin) {
+      assertProductionHttpsIfRemote(loc.origin, isProduction);
       return loc.origin;
     }
 
@@ -53,8 +89,7 @@ export function resolveApiBaseOrigin(options?: {
   // Explicit non-localhost production/staging URL takes precedence on native.
   if (
     envUrl &&
-    !envUrl.includes("localhost") &&
-    !envUrl.includes("127.0.0.1")
+    !isLocalApiUrl(envUrl)
   ) {
     return envUrl;
   }

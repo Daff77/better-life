@@ -63,8 +63,10 @@ export async function resolveAuthenticatedUser(req: Request): Promise<Authentica
     const options = { algorithms: ["HS256" as const] };
     claims = jwt.verify(token, env.JWT_SECRET, options);
     if (typeof claims === "string" || typeof claims.userId !== "string" || typeof claims.email !== "string") return null;
-    if (env.NODE_ENV === "test" && !claims.sessionId) return { userId: claims.userId, email: claims.email };
-    if (typeof claims.sessionId !== "string" || typeof claims.exp !== "number" ||
+    if (env.NODE_ENV === "test" && process.env.NODE_ENV === "test" && !claims.sessionId) {
+      return { userId: claims.userId, email: claims.email };
+    }
+    if (typeof claims.sessionId !== "string" || !claims.sessionId || typeof claims.exp !== "number" ||
         claims.iss !== "better-life" || claims.aud !== "better-life-client") return null;
   } catch {
     return null;
@@ -77,10 +79,39 @@ export async function resolveAuthenticatedUser(req: Request): Promise<Authentica
   return session ? { userId: claims.userId, email: claims.email, sessionId: session.id } : null;
 }
 
+function discardRequestBody(req: Request, timeoutMs = 500): Promise<void> {
+  if (req.complete || req.readableEnded) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      req.removeListener("end", finish);
+      req.removeListener("close", finish);
+      req.removeListener("aborted", finish);
+      req.removeListener("error", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    req.once("end", finish);
+    req.once("close", finish);
+    req.once("aborted", finish);
+    req.once("error", finish);
+    req.resume();
+  });
+}
+
 export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   try {
     const user = await resolveAuthenticatedUser(req);
-    if (!user) return res.status(401).json({ error: "Unauthorized", message: "Please log in again." });
+    if (!user) {
+      await discardRequestBody(req);
+      if (res.headersSent || res.destroyed) return;
+      return res.status(401).json({ error: "Unauthorized", message: "Please log in again." });
+    }
     req.user = user;
     next();
   } catch (err) {

@@ -62,6 +62,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = ({ state, navig
   const reduceMotion = Boolean(useReducedMotion());
   const { width } = useWindowDimensions();
   const isDesktop = width >= NAV_DESKTOP_BREAKPOINT;
+  const isCompactDesktop = width >= NAV_DESKTOP_BREAKPOINT && width < 960;
   const isPremium = useSubscriptionStore((s) => s.isPremium);
   const user = useAuthStore((s) => s.user);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -176,26 +177,28 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = ({ state, navig
       <>
         <View
           style={{ position: fixed, top: 0, left: 0, right: 0, height: NAV_TOPBAR_HEIGHT, zIndex: 50 }}
-          className="bg-canvas flex-row items-center px-6 gap-5"
+          className="bg-canvas flex-row items-center px-4 lg:px-6 gap-3 lg:gap-5"
           accessibilityRole="navigation"
           accessibilityLabel="Navigasi utama"
         >
           <PressableScale
             onPress={() => handleTabPress(state.routes[0].key, state.routes[0].name, state.index === 0)}
             pressedScale={0.97}
-            className="flex-row items-center gap-2.5 min-h-[44px]"
+            className="flex-row items-center gap-2 min-h-[44px] flex-shrink-0"
             accessibilityRole="link"
             accessibilityLabel="Better Life, beranda"
           >
             <View className="w-10 h-10 rounded-[13px] bg-primary items-center justify-center">
               <LineIcon name="leaf" size={21} color="#ffffff" strokeWidth={2} />
             </View>
-            <AppText weight="bold" className="text-[20px] text-ink" style={{ letterSpacing: -0.4 }}>
-              Better Life
-            </AppText>
+            {!isCompactDesktop ? (
+              <AppText weight="bold" className="text-[20px] text-ink" style={{ letterSpacing: -0.4 }}>
+                Better Life
+              </AppText>
+            ) : null}
           </PressableScale>
 
-          <View className="flex-1 items-center">
+          <View className="flex-1 min-w-0 items-center">
             <View
               className="relative flex-row bg-card border border-line rounded-full p-1 gap-0.5"
               style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
@@ -226,7 +229,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = ({ state, navig
                     onPress={() => handleTabPress(route.key, route.name, isFocused)}
                     onLayout={(e) => handleTabLayout(route.key, e.nativeEvent.layout)}
                     pressedScale={0.96}
-                    className={`h-10 px-4 rounded-full flex-row items-center gap-2 ${
+                    className={`min-h-[44px] h-11 px-3 lg:px-4 rounded-full flex-row items-center gap-1.5 lg:gap-2 ${
                       !hasMeasuredTab && isFocused
                         ? "bg-block-ink"
                         : !isFocused && web
@@ -238,7 +241,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = ({ state, navig
                     accessibilityLabel={m.label}
                   >
                     <LineIcon name={m.icon} size={17} color={isFocused ? "#f2f6f3" : "#2e3a33"} />
-                    <AppText weight="semibold" className={`text-[14px] ${isFocused ? "text-block-on-ink" : "text-ink-2"}`}>
+                    <AppText weight="semibold" className={`text-[13.5px] lg:text-[14px] ${isFocused ? "text-block-on-ink" : "text-ink-2"}`}>
                       {m.label}
                     </AppText>
                   </PressableScale>
@@ -247,11 +250,11 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = ({ state, navig
             </View>
           </View>
 
-          <View className="flex-row items-center gap-2.5">
+          <View className="flex-row items-center gap-2 flex-shrink-0">
             <PressableScale
               onPress={() => router.push("/(app)/upgrade")}
               pressedScale={0.97}
-              className={`h-11 pl-3 pr-4 rounded-full bg-card border border-line flex-row items-center gap-2 ${
+              className={`h-11 px-3 lg:pl-3 lg:pr-4 rounded-full bg-card border border-line flex-row items-center gap-2 ${
                 web ? "hover:bg-card-2" : ""
               }`}
               style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
@@ -265,8 +268,8 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = ({ state, navig
                   boxShadow: `0px 0px 0px 3px ${isPremium ? "rgba(14,122,82,0.2)" : "rgba(243,178,60,0.3)"}`,
                 } as ViewStyle}
               />
-              <AppText weight="semibold" className="text-[13.5px] text-ink">
-                {isPremium ? "Premium aktif" : "Coba Premium"}
+              <AppText weight="semibold" className="text-[13px] lg:text-[13.5px] text-ink">
+                {isCompactDesktop ? "Premium" : isPremium ? "Premium aktif" : "Coba Premium"}
               </AppText>
             </PressableScale>
             <PressableScale
@@ -293,7 +296,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = ({ state, navig
         <View
           style={{
             position: fixed,
-            left: 20,
+            left: isCompactDesktop ? 12 : 20,
             top: 0,
             bottom: 0,
             zIndex: 40,

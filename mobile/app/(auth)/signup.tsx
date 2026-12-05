@@ -148,8 +148,8 @@ export default function SignupScreen() {
     if (!password) {
       setPasswordError("Kata sandi wajib diisi.");
       valid = false;
-    } else if (password.length < 6) {
-      setPasswordError("Kata sandi minimal 6 karakter.");
+    } else if (password.length < 8) {
+      setPasswordError("Kata sandi minimal 8 karakter.");
       valid = false;
     } else if (password.length > 72) {
       setPasswordError("Kata sandi maksimal 72 karakter.");
@@ -259,7 +259,7 @@ export default function SignupScreen() {
           <FlowTitle
             eyebrow="Langkah 1 dari 3 · Email"
             title="Daftarkan email Anda"
-            caption="Gunakan alamat email aktif untuk membuat akun dan menyinkronkan catatan harian Anda."
+            caption="Buat akun untuk menyimpan progres."
           />
 
           <TextField
@@ -341,7 +341,6 @@ export default function SignupScreen() {
               keyboardType="phone-pad"
               returnKeyType="done"
               onSubmitEditing={handleStep2ProfileContinue}
-              hint="Digunakan hanya untuk pemulihan akun."
               accessibilityLabel="Input nomor telepon opsional"
             />
           </View>
@@ -354,7 +353,7 @@ export default function SignupScreen() {
           <FlowTitle
             eyebrow="Langkah 3 dari 3 · Keamanan"
             title="Buat kata sandi"
-            caption="Gunakan minimal 6 karakter."
+            caption="Gunakan minimal 8 karakter."
           />
 
           <View className="gap-4">
@@ -384,7 +383,7 @@ export default function SignupScreen() {
               label="Kata Sandi Baru"
               icon="lock"
               password
-              placeholder="Minimal 6 karakter"
+              placeholder="Minimal 8 karakter"
               value={password}
               onChangeText={(val) => {
                 setPassword(val);
@@ -420,8 +419,8 @@ export default function SignupScreen() {
           <View className="mt-4 p-3.5 rounded-[16px] bg-card border border-line gap-2">
             {[
               {
-                ok: password.length >= 6,
-                text: "Minimal 6 karakter",
+                ok: password.length >= 8,
+                text: "Minimal 8 karakter",
               },
               {
                 ok: password.length > 0 && password === confirmPassword,

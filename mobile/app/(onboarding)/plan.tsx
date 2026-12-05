@@ -10,7 +10,6 @@ import {
   FlowTitle,
   Surface,
   CardHead,
-  StatusPill,
   ColorBlock,
   MixBar,
   ListRow,
@@ -61,12 +60,12 @@ export default function PersonalizedPlanScreen() {
   const getGoalExplanation = () => {
     switch (personalization.goal) {
       case "Lose weight":
-        return "Dikalibrasi dengan defisit kalori aman ~18% untuk membakar lemak tubuh sambil menjaga massa otot.";
+        return "Defisit terukur ~18% untuk menurunkan berat badan.";
       case "Gain muscle":
-        return "Dikalibrasi dengan surplus kalori ~15% untuk mendukung latihan beban dan sintesis protein otot.";
+        return "Surplus terukur ~15% untuk mendukung pembentukan otot.";
       case "Eat balanced":
       default:
-        return "Dikalibrasi untuk keseimbangan metabolisme dan energi harian yang stabil.";
+        return "Target seimbang untuk energi harian yang stabil.";
     }
   };
 
@@ -83,7 +82,7 @@ export default function PersonalizedPlanScreen() {
       step={{ current: 8, total: 8 }}
       footer={
         <Button
-          title={isCompleting ? "Menyiapkan Beranda..." : "Mulai Perjalanan Better Life"}
+          title={isCompleting ? "Menyiapkan Beranda..." : "Mulai Better Life"}
           size="lg"
           loading={isCompleting}
           onPress={handleStartJourney}
@@ -133,10 +132,10 @@ export default function PersonalizedPlanScreen() {
               </AppText>
             </View>
 
-            <View className="flex-row justify-between pt-3 mt-2.5 border-t border-white/20">
-              <View className="flex-1">
+            <View className="flex-row flex-wrap gap-x-4 gap-y-3 pt-3 mt-2.5 border-t border-white/20">
+              <View className="min-w-[84px] flex-1">
                 <AppText weight="regular" className="text-[11px] text-white/75">
-                  Metabolisme Basal (BMR)
+                  BMR
                 </AppText>
                 <AppText
                   weight="semibold"
@@ -146,9 +145,9 @@ export default function PersonalizedPlanScreen() {
                   {bmr.toLocaleString("id-ID")} kcal
                 </AppText>
               </View>
-              <View className="flex-1">
+              <View className="min-w-[84px] flex-1">
                 <AppText weight="regular" className="text-[11px] text-white/75">
-                  Kebutuhan Total (TDEE)
+                  TDEE
                 </AppText>
                 <AppText
                   weight="semibold"
@@ -158,9 +157,9 @@ export default function PersonalizedPlanScreen() {
                   {tdee.toLocaleString("id-ID")} kcal
                 </AppText>
               </View>
-              <View className="items-end">
+              <View className="min-w-[100px]">
                 <AppText weight="regular" className="text-[11px] text-white/75">
-                  BB → Target BB
+                  Target BB
                 </AppText>
                 <AppText
                   weight="semibold"
@@ -252,8 +251,7 @@ export default function PersonalizedPlanScreen() {
         <FadeInView index={3}>
           <Surface>
             <CardHead
-              title="Profil preferensi Anda"
-              subtitle="Digunakan untuk memfilter katalog resep & rencana makan"
+              title="Profil preferensi"
             />
             <ListRow
               first
@@ -263,7 +261,11 @@ export default function PersonalizedPlanScreen() {
                 </RowIcon>
               }
               title="Pola makan"
-              right={<StatusPill tone="ok" label={personalization.dietType || "Omnivore"} />}
+              right={
+                <AppText weight="semibold" className="text-[13px] text-primary-text">
+                  {personalization.dietType || "Omnivore"}
+                </AppText>
+              }
             />
             <ListRow
               left={

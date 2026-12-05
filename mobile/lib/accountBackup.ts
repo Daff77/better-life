@@ -1,6 +1,11 @@
 import { fetchApi } from "@/lib/api/transport";
 import { z } from "zod";
-import { formatLocalDateKey } from "@better-life/shared";
+import {
+  formatLocalDateKey,
+  isValidDateKey,
+  isSafeImageUrl,
+  isLocalUploadedUri,
+} from "@better-life/shared";
 import { PersonalizationSchema, DailyJournal, JournalEntry } from "@/lib/schemas";
 import { sessionStorage } from "@/lib/sessionStorage";
 import { journalStorage } from "@/lib/journalStorage";
@@ -41,33 +46,92 @@ const BackupFavoriteSchema = z.object({
   itemId: z.string().min(1).max(200),
   title: z.string().min(1).max(160),
   category: z.enum(["Breakfast", "Lunch", "Dinner", "Snack", "Drink"]),
-  calories: z.number().nonnegative(),
-  proteinGrams: z.number().nonnegative().default(0),
-  carbsGrams: z.number().nonnegative().default(0),
-  fatGrams: z.number().nonnegative().default(0),
-  fiberGrams: z.number().nonnegative().default(0),
-  estimatedCostIdr: z.number().nonnegative().optional().default(0),
-  imageUrl: z.string().max(2000).optional().nullable(),
+  calories: z.number().finite().min(0).max(20000),
+  proteinGrams: z.number().finite().min(0).max(5000).default(0),
+  carbsGrams: z.number().finite().min(0).max(5000).default(0),
+  fatGrams: z.number().finite().min(0).max(5000).default(0),
+  fiberGrams: z.number().finite().min(0).max(5000).default(0),
+  estimatedCostIdr: z.number().finite().min(0).max(10_000_000).optional().default(0),
+  imageUrl: z
+    .string()
+    .max(2000)
+    .refine((val) => isSafeImageUrl(val), {
+      message: "URL gambar favorit tidak valid atau tidak aman.",
+    })
+    .optional()
+    .nullable(),
   savedAt: z.string().optional(),
 });
 
 const BackupMealRecordSchema = z.object({
   id: z.string().min(1).max(200),
-  mealId: z.string().optional(),
+  mealId: z.string().max(200).optional(),
   type: z.enum(["Breakfast", "Lunch", "Dinner", "Snack", "Drink"]),
   name: z.string().min(1).max(200),
-  calories: z.number().nonnegative(),
-  baseCalories: z.number().nonnegative().optional(),
-  proteinGrams: z.number().nonnegative().default(0),
-  carbsGrams: z.number().nonnegative().default(0),
-  fatGrams: z.number().nonnegative().default(0),
-  fiberGrams: z.number().nonnegative().default(0),
-  estimatedCostIdr: z.number().nonnegative().default(0),
-  quantity: z.number().positive().default(1),
-  dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  time: z.string().optional(),
-  loggedAt: z.string().optional(),
-  updatedAt: z.string().optional(),
+  calories: z.number().finite().min(0).max(20000),
+  baseCalories: z.number().finite().min(0).max(20000).optional(),
+  proteinGrams: z.number().finite().min(0).max(5000).default(0),
+  carbsGrams: z.number().finite().min(0).max(5000).default(0),
+  fatGrams: z.number().finite().min(0).max(5000).default(0),
+  fiberGrams: z.number().finite().min(0).max(5000).default(0),
+  estimatedCostIdr: z.number().finite().min(0).max(10_000_000).default(0),
+  quantity: z.number().finite().positive().max(100).default(1),
+  dateKey: z.string().refine((v) => isValidDateKey(v), {
+    message: "Tanggal makanan tidak valid (YYYY-MM-DD).",
+  }),
+  time: z.string().max(40).optional(),
+  loggedAt: z.string().max(64).optional(),
+  updatedAt: z.string().max(64).optional(),
+});
+
+export const CustomRecipeBackupSchema = z.object({
+  id: z.string().trim().min(1).max(200),
+  title: z.string().trim().min(1).max(160),
+  category: z.enum(["Breakfast", "Lunch", "Dinner", "Snack", "Drink"]).default("Lunch"),
+  calories: z.number().finite().min(0).max(20000),
+  prepTimeMinutes: z.number().finite().min(0).max(1440).default(15),
+  difficulty: z.enum(["Easy", "Medium", "Hard"]).default("Easy"),
+  description: z.string().max(1000).default(""),
+  svgIcon: z.enum(["Breakfast", "Lunch", "Dinner", "Snacks", "Drinks"]).optional().default("Lunch"),
+  imageUrl: z
+    .string()
+    .max(250_000)
+    .refine((val) => isSafeImageUrl(val) || isLocalUploadedUri(val), {
+      message: "URL atau URI gambar resep tidak valid atau tidak aman.",
+    })
+    .optional()
+    .nullable(),
+  estimatedCostIdr: z.number().finite().min(0).max(10_000_000).optional(),
+  isPremium: z.boolean().optional(),
+  nutrition: z
+    .object({
+      proteinGrams: z.number().finite().min(0).max(5000).default(0),
+      carbsGrams: z.number().finite().min(0).max(5000).default(0),
+      fatGrams: z.number().finite().min(0).max(5000).default(0),
+      fiberGrams: z.number().finite().min(0).max(5000).default(0),
+    })
+    .default({ proteinGrams: 10, carbsGrams: 25, fatGrams: 8, fiberGrams: 3 }),
+  ingredients: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        amount: z.string().max(100).default(""),
+      })
+    )
+    .max(100)
+    .default([]),
+  instructions: z
+    .array(
+      z.object({
+        step: z.number().int().positive().max(200),
+        text: z.string().trim().min(1).max(1000),
+        timerMinutes: z.number().finite().min(0).max(1440).optional(),
+      })
+    )
+    .max(100)
+    .default([]),
+  dietaryTags: z.array(z.string().max(80)).max(30).optional(),
+  allergens: z.array(z.string().max(80)).max(30).optional(),
 });
 
 export const AccountBackupSchema = z.object({
@@ -79,13 +143,15 @@ export const AccountBackupSchema = z.object({
   }),
   personalization: PersonalizationSchema.partial().optional().nullable(),
   reminders: BackupReminderSchema.optional().nullable(),
-  favorites: z.array(BackupFavoriteSchema).optional().default([]),
-  meals: z.array(BackupMealRecordSchema).optional().default([]),
-  customRecipes: z.array(z.any()).optional().default([]),
+  favorites: z.array(BackupFavoriteSchema).max(500).optional().default([]),
+  meals: z.array(BackupMealRecordSchema).max(2000).optional().default([]),
+  customRecipes: z.array(CustomRecipeBackupSchema).max(200).optional().default([]),
   activities: z
     .array(
       z.object({
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        date: z.string().refine((v) => isValidDateKey(v), {
+          message: "Tanggal aktivitas tidak valid (YYYY-MM-DD).",
+        }),
         steps: z.number().int().min(0).max(200000).default(0),
         sensorSteps: z.number().int().min(0).max(200000).optional(),
         manualSteps: z.number().int().min(0).max(200000).optional(),
@@ -94,6 +160,7 @@ export const AccountBackupSchema = z.object({
         waterGoal: z.number().int().min(1).max(32).default(8),
       })
     )
+    .max(400)
     .optional()
     .default([]),
 });
@@ -320,7 +387,7 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
           description: r.description || "",
           svgIcon: r.svgIcon || "Lunch",
           estimatedCostIdr: r.estimatedCostIdr,
-          imageUrl: r.imageUrl,
+          imageUrl: r.imageUrl ?? undefined,
           nutrition: r.nutrition || {
             proteinGrams: 10,
             carbsGrams: 25,
@@ -329,6 +396,8 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
           },
           ingredients: Array.isArray(r.ingredients) ? r.ingredients : [],
           instructions: Array.isArray(r.instructions) ? r.instructions : [],
+          ...(r.dietaryTags ? { dietaryTags: r.dietaryTags } : {}),
+          ...(r.allergens ? { allergens: r.allergens } : {}),
         });
         addedCustomRecipes++;
       }

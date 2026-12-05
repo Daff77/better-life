@@ -52,7 +52,7 @@ export const OptionCard: React.FC<OptionCardProps> = ({
           pointerEvents: "none",
         }}
       >
-        <View className="flex-row items-center flex-1 mr-2">
+        <View className="flex-row items-center flex-1 min-w-0 mr-2">
           {/* Selection Indicator */}
           <View
             className={`w-6 h-6 rounded-full border-2 mr-3.5 items-center justify-center ${
@@ -76,7 +76,7 @@ export const OptionCard: React.FC<OptionCardProps> = ({
           {Boolean(leftElement) && <View className="mr-3">{leftElement}</View>}
 
           {/* Text Content */}
-          <View className="flex-1">
+          <View className="flex-1 min-w-0">
             <AppText
               weight="extrabold"
               className={`text-[17px] ${

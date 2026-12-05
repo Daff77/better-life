@@ -328,7 +328,6 @@ export default function RemindersScreen() {
       <Header
         onBack={() => router.back()}
         title="Pengingat"
-        subtitle="Jadwal minum air & jam makan harian per akun"
         rightComponent={
           <StatusPill
             tone={activeCount > 0 ? "good" : "plain"}
@@ -354,7 +353,7 @@ export default function RemindersScreen() {
                   </AppText>
                   <AppText weight="medium" numberOfLines={1} className="text-[12.5px] text-muted mt-0.5">
                     {masterEnabled
-                      ? "Tersimpan ke akun · ketuk jam untuk mengubah waktu"
+                      ? "Ketuk jam untuk mengubah waktu"
                       : "Semua notifikasi dibatalkan sementara"}
                   </AppText>
                 </View>
@@ -368,14 +367,16 @@ export default function RemindersScreen() {
               {/* OS Permission & Platform Support Status */}
               <View className="mt-3.5 pt-3.5 border-t border-line gap-2.5">
                 <View className="flex-row items-center justify-between gap-2 flex-wrap">
-                  <AppText weight="semibold" className="text-[13px] text-ink">
+                  <AppText weight="semibold" className="text-[13px] text-ink flex-1 min-w-0">
                     {platformSupport.headline}
                   </AppText>
                   <StatusPill tone={permissionTone} label={permissionLabel} dot={false} />
                 </View>
-                <AppText weight="regular" className="text-[12px] text-muted leading-relaxed">
-                  {platformSupport.detail}
-                </AppText>
+                {permissionStatus !== "granted" && (
+                  <AppText weight="regular" className="text-[12px] text-muted leading-relaxed">
+                    {platformSupport.detail}
+                  </AppText>
+                )}
 
                 {permissionStatus !== "granted" && permissionStatus !== "unsupported" && (
                   <View className="self-start mt-1">
@@ -521,7 +522,6 @@ export default function RemindersScreen() {
                   first={index === 0}
                   time={slot.time}
                   label={slot.label}
-                  subtitle={slot.subtitle}
                   enabled={slot.enabled}
                   disabled={!masterEnabled}
                   onToggle={() => toggleMealSlot(slot.id)}
@@ -541,7 +541,6 @@ export default function RemindersScreen() {
                 first
                 time={eveningJournalTime}
                 label="Evaluasi jurnal malam"
-                subtitle="Lengkapi catatan makan hari ini"
                 enabled={eveningJournalEnabled}
                 disabled={!masterEnabled}
                 onToggle={setEveningJournalEnabled}
@@ -557,7 +556,7 @@ export default function RemindersScreen() {
               <AlarmRow
                 time={weeklyWeightTime}
                 label="Timbang berat badan"
-                subtitle="Setiap Senin · pantau target BB"
+                subtitle="Setiap Senin"
                 enabled={weeklyWeightEnabled}
                 disabled={!masterEnabled}
                 onToggle={setWeeklyWeightEnabled}

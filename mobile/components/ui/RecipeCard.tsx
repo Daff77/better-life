@@ -9,7 +9,7 @@ import {
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
-import { SURFACE_SHADOW, StatusPill } from "./Surface";
+import { SURFACE_SHADOW, StatusPill, RingButton } from "./Surface";
 import { AppIconName, getMealIllustration } from "@/constants/Assets";
 import { mealLabel, DIFFICULTY_LABELS } from "@/constants/MealLabels";
 
@@ -28,6 +28,8 @@ export interface RecipeCardProps extends Omit<TouchableOpacityProps, "children">
   imageSource?: ImageSourcePropType;
   isPremium?: boolean;
   isLocked?: boolean;
+  isCustom?: boolean;
+  onDelete?: () => void;
   onPress?: () => void;
   className?: string;
 }
@@ -50,6 +52,8 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   imageSource,
   isPremium,
   isLocked,
+  isCustom,
+  onDelete,
   onPress,
   className,
 }) => {
@@ -73,11 +77,27 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
       <View className="h-[154px] w-full bg-card-2 items-center justify-center">
         <Image source={effectiveImageSource} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
 
-        {isPremium && (
-          <View className="absolute top-3 left-3">
-            <StatusPill
-              label={isLocked ? "Premium" : "Premium terbuka"}
-              tone={isLocked ? "warn" : "good"}
+        {(isCustom || isPremium) && (
+          <View className="absolute top-3 left-3 flex-row items-center gap-1.5">
+            {isCustom ? (
+              <StatusPill label="Resep Saya" tone="accent" />
+            ) : isPremium ? (
+              <StatusPill
+                label={isLocked ? "Premium" : "Premium terbuka"}
+                tone={isLocked ? "warn" : "good"}
+              />
+            ) : null}
+          </View>
+        )}
+
+        {isCustom && onDelete && (
+          <View className="absolute top-2.5 right-2.5">
+            <RingButton
+              icon="trash"
+              size="sm"
+              variant="solid"
+              accessibilityLabel={`Hapus ${title}`}
+              onPress={onDelete}
             />
           </View>
         )}
@@ -104,7 +124,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           </AppText>
         )}
         <View className="flex-row items-center justify-between mt-2.5 pt-2 border-t border-line">
-          <View className="flex-row items-center gap-2 flex-1 mr-2">
+          <View className="flex-row items-center gap-2 flex-1 min-w-0 mr-2">
             <AppText
               weight="bold"
               className="text-[14px] text-primary-text"

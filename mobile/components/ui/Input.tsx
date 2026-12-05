@@ -69,7 +69,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(
       ? Colors.primary.DEFAULT
       : Colors.neutral.muted;
 
-    const handleLabelPress = () => {
+    const handleContainerPress = () => {
       if (editable) {
         innerInputRef.current?.focus();
       }
@@ -80,7 +80,11 @@ export const Input = React.forwardRef<TextInput, InputProps>(
         className={["w-full mb-3", containerClassName].filter(Boolean).join(" ")}
         style={containerStyle}
       >
-        <View
+        <Pressable
+          onPress={handleContainerPress}
+          disabled={!editable}
+          accessible={false}
+          {...(Platform.OS === "web" ? ({ tabIndex: -1 } as any) : {})}
           className="w-full min-h-[68px] bg-white rounded-xl border px-3.5 py-2.5 justify-center overflow-hidden"
           style={[
             { borderColor },
@@ -88,19 +92,13 @@ export const Input = React.forwardRef<TextInput, InputProps>(
           ]}
         >
           {Boolean(label) && (
-            <Pressable
-              onPress={handleLabelPress}
-              disabled={!editable}
-              hitSlop={4}
+            <AppText
+              weight="extrabold"
+              className="text-xs uppercase tracking-wider mb-0.5"
+              style={{ color: labelColor }}
             >
-              <AppText
-                weight="extrabold"
-                className="text-xs uppercase tracking-wider mb-0.5"
-                style={{ color: labelColor }}
-              >
-                {label}
-              </AppText>
-            </Pressable>
+              {label}
+            </AppText>
           )}
 
           <View className="flex-row items-center flex-1 min-w-0 w-full overflow-hidden">
@@ -108,12 +106,12 @@ export const Input = React.forwardRef<TextInput, InputProps>(
 
             <TextInput
               ref={innerInputRef}
-              className="flex-1 text-neutral-dark text-[17px] p-0 min-w-0 w-full"
+              className="flex-1 min-h-[44px] text-neutral-dark text-[17px] p-0 min-w-0 w-full"
               style={[
                 {
                   fontFamily: "Urbanist-SemiBold",
                   includeFontPadding: false,
-                  minHeight: 36,
+                  minHeight: 44,
                   width: "100%",
                   minWidth: 0,
                   ...(Platform.OS === "web"
@@ -163,7 +161,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(
               Boolean(rightAccessory) && <View className="ml-2 flex-shrink-0">{rightAccessory}</View>
             )}
           </View>
-        </View>
+        </Pressable>
 
         {hasError ? (
           <AppText weight="medium" className="text-xs text-bad mt-1 ml-1">

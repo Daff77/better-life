@@ -23,6 +23,8 @@ const RawEnvSchema = z.object({
   DATABASE_URL: z.string().default("pglite://./data/postgres"),
   JWT_SECRET: z.string().default("super_secret_better_life_jwt_key_development_only"),
   CORS_ORIGIN: z.string().default("http://localhost:8085,http://localhost:8081"),
+  TRUST_PROXY_HOPS: z.string().optional().default("0"),
+  ENABLE_DEV_DEMO_USERS: z.string().optional().default("false"),
   ENABLE_PAYMENT_SANDBOX: z.string().optional().default("false"),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
@@ -94,6 +96,51 @@ export function isOriginAllowed(
         normalizedOrigin
       )
     ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function isAllowedCheckoutRedirectUrl(
+  rawUrl: string,
+  envConfig: Pick<AppEnv, "NODE_ENV" | "CORS_ORIGIN"> = env
+): boolean {
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2000 || /[\x00-\x1f\x7f\s]/.test(trimmed)) {
+    return false;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  if (parsed.username || parsed.password) {
+    return false;
+  }
+
+  if (parsed.protocol === "betterlife:") {
+    return Boolean(parsed.hostname || parsed.pathname);
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return false;
+  }
+
+  const normalizedOrigin = parsed.origin.replace(/\/+$/, "");
+  const allowedOrigins = resolveAllowedCorsOrigins(envConfig).map((o) => o.replace(/\/+$/, ""));
+  if (allowedOrigins.includes(normalizedOrigin)) {
+    return true;
+  }
+
+  if (envConfig.NODE_ENV !== "production") {
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host === "127.0.0.1") {
       return true;
     }
   }

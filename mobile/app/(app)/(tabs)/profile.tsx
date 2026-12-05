@@ -498,7 +498,7 @@ export default function ProfileScreen() {
                 accessibilityLabel={isPremium ? "Kelola langganan Premium" : "Lihat paket Premium"}
                 leading={<RowIcon icon="crown" tone="amber" />}
                 title={isPremium ? "Better Life Premium" : "Upgrade ke Premium"}
-                subtitle={isPremium ? "Semua fitur & resep terbuka" : "Rencana makan 7 hari & analitik penuh"}
+                subtitle={isPremium ? "Semua fitur terbuka" : "Rencana makan & analitik penuh"}
                 trailing={
                   <View className="flex-row items-center gap-2">
                     <StatusPill
@@ -567,7 +567,7 @@ export default function ProfileScreen() {
                 accessibilityLabel="Ekspor dan pulihkan data akun"
                 leading={<RowIcon icon="download" tone="accent" />}
                 title="Ekspor & pulihkan data akun"
-                subtitle="Cadangan JSON untuk akun ini"
+                subtitle="Cadangan JSON"
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
@@ -576,7 +576,7 @@ export default function ProfileScreen() {
                 accessibilityLabel="Kosongkan jurnal"
                 leading={<RowIcon icon="trash" tone="plain" />}
                 title={isResettingJournal ? "Mengosongkan jurnal..." : "Kosongkan jurnal"}
-                subtitle="Hapus seluruh catatan makanan yang tersimpan di akun ini"
+                subtitle="Hapus seluruh catatan makanan"
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
@@ -643,7 +643,7 @@ export default function ProfileScreen() {
                     <AppText weight="semibold" className="text-[13px] text-muted mb-2">
                       Tujuan utama
                     </AppText>
-                    <View className="flex-row gap-2">
+                    <View className="flex-row flex-wrap gap-2">
                       {GOALS.map((g) => {
                         const isSelected = editGoal === g;
                         return (
@@ -652,7 +652,7 @@ export default function ProfileScreen() {
                             onPress={() => setEditGoal(g)}
                             disabled={isSaving}
                             pressedScale={0.96}
-                            className={`flex-1 min-h-[42px] py-2 px-2 rounded-full items-center justify-center border ${
+                            className={`flex-1 min-w-[90px] min-h-[44px] py-2 px-2.5 rounded-full items-center justify-center border ${
                               isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line-2"
                             }`}
                             accessibilityRole="button"
@@ -683,7 +683,7 @@ export default function ProfileScreen() {
                             onPress={() => setEditGender(g)}
                             disabled={isSaving}
                             pressedScale={0.96}
-                            className={`flex-1 min-h-[42px] py-2 rounded-full items-center justify-center border ${
+                            className={`flex-1 min-h-[44px] py-2 rounded-full items-center justify-center border ${
                               isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line-2"
                             }`}
                             accessibilityRole="button"
@@ -834,62 +834,38 @@ export default function ProfileScreen() {
 
               <ScrollView showsVerticalScrollIndicator={false}>
                 {infoModalType === "help" ? (
-                  <View className="gap-3.5 pb-2">
-                    <View className="bg-card-2 border border-line rounded-2xl p-3.5">
-                      <AppText weight="bold" className="text-[14px] text-ink mb-1">
-                        1. Beranda & Pencatatan Harian
-                      </AppText>
-                      <AppText weight="medium" className="text-[12.5px] text-muted leading-5">
-                        Pantau ringkasan kalori, makronutrisi (Protein, Karbohidrat, Lemak), hidrasi air minum (target 8 gelas / 2L), serta aktivitas langkah kaki harian Anda langsung dari Beranda.
-                      </AppText>
-                    </View>
-                    <View className="bg-card-2 border border-line rounded-2xl p-3.5">
-                      <AppText weight="bold" className="text-[14px] text-ink mb-1">
-                        2. Resep, Bahan Makanan & Timer Memasak
-                      </AppText>
-                      <AppText weight="medium" className="text-[12.5px] text-muted leading-5">
-                        Cari resep sehat dan ekonomis yang disesuaikan dengan tingkat keahlian memasak, preferensi diet, dan alergi Anda. Gunakan fitur Timer Memasak interaktif pada setiap tahapan resep.
-                      </AppText>
-                    </View>
-                    <View className="bg-card-2 border border-line rounded-2xl p-3.5">
-                      <AppText weight="bold" className="text-[14px] text-ink mb-1">
-                        3. Monitoring & Komunitas
-                      </AppText>
-                      <AppText weight="medium" className="text-[12.5px] text-muted leading-5">
-                        Evaluasi progres berat badan menuju Target BB dan histori menu di halaman Monitoring, serta baca panduan gizi seimbang di halaman Artikel & Tips.
-                      </AppText>
-                    </View>
+                  <View className="pb-2">
+                    <ListRow
+                      first
+                      title="1. Beranda & Catatan Harian"
+                      caption="Pantau kalori, makro, air minum, dan langkah harian."
+                    />
+                    <ListRow
+                      title="2. Resep & Timer Memasak"
+                      caption="Filter resep sesuai diet dan alergi, lengkap dengan timer."
+                    />
+                    <ListRow
+                      last
+                      title="3. Analitik & Panduan"
+                      caption="Evaluasi tren berat badan dan baca panduan gizi."
+                    />
                   </View>
                 ) : (
-                  <View className="gap-3.5 pb-2">
-                    <View className="bg-card-2 border border-line rounded-2xl p-3.5">
-                      <AppText weight="bold" className="text-[14px] text-ink mb-1">
-                        Tentang Better Life
-                      </AppText>
-                      <AppText weight="medium" className="text-[12.5px] text-muted leading-5">
-                        Better Life adalah aplikasi perencanaan dan pemantauan gaya hidup sehat yang dirancang khusus untuk mahasiswa, anak kost, dan masyarakat produktif agar dapat mengatur pola makan bergizi secara praktis dan terjangkau.
-                      </AppText>
-                    </View>
-                    <View className="bg-card-2 border border-line rounded-2xl p-3.5">
-                      <AppText weight="bold" className="text-[14px] text-ink mb-1">
-                        Tim Pengembang (Kelompok 4)
-                      </AppText>
-                      <AppText weight="medium" className="text-[12.5px] text-muted leading-5">
-                        • Daffa Pratama{"\n"}
-                        • Muhammad Nabil{"\n"}
-                        • Muhammad Rifky{"\n"}
-                        Program Studi S1 Sistem Informasi · Universitas Negeri Surabaya
-                      </AppText>
-                    </View>
-                    <View className="bg-card-2 border border-line rounded-2xl p-3.5">
-                      <AppText weight="bold" className="text-[14px] text-ink mb-1">
-                        Hubungi Kami (Contact Us)
-                      </AppText>
-                      <AppText weight="medium" className="text-[12.5px] text-muted leading-5">
-                        Email: support@betterlife.id{"\n"}
-                        Layanan Konsultasi & Bantuan Pengguna: Senin–Jumat (08.00–17.00 WIB)
-                      </AppText>
-                    </View>
+                  <View className="pb-2">
+                    <ListRow
+                      first
+                      title="Better Life"
+                      caption="Aplikasi pelacakan nutrisi, resep hemat, dan kebiasaan sehat."
+                    />
+                    <ListRow
+                      title="Tim Pengembang (Kelompok 4)"
+                      caption="Daffa Pratama · Muhammad Nabil · Muhammad Rifky (S1 SI UNESA)"
+                    />
+                    <ListRow
+                      last
+                      title="Kontak & Bantuan"
+                      caption="support@betterlife.id · Senin–Jumat (08.00–17.00 WIB)"
+                    />
                   </View>
                 )}
 
@@ -920,7 +896,7 @@ export default function ProfileScreen() {
           <View className="w-full p-5 sm:p-6 pt-2">
             <CardHead
               title="Ekspor & pulihkan data"
-              caption={`Khusus akun ${user?.email || "aktif"} · menolak file akun lain`}
+              caption="Simpan atau pulihkan data akun dalam format JSON."
               right={
                 <RingButton
                   icon="close"
@@ -972,7 +948,7 @@ export default function ProfileScreen() {
 
                   <View>
                     <AppText weight="semibold" className="text-xs text-muted mb-1.5">
-                      Isi dokumen JSON cadangan (tempel untuk memulihkan atau salin hasil ekspor)
+                      Dokumen JSON cadangan
                     </AppText>
                     <TextInput
                       value={backupJsonText}

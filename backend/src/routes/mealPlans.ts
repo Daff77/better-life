@@ -197,15 +197,15 @@ mealPlansRouter.post(
     const body = parseResult.data;
 
     const record: MealPlanRecord = {
-      id: req.body.id || `plan-${Date.now()}`,
+      id: body.id || `plan-${Date.now()}`,
       userId,
       title: body.title,
       status: "active",
       preferences: body.preferences as MealPlanPreferences,
-      days: body.days,
-      summary: body.summary,
-      shoppingList: body.shoppingList,
-      createdAt: req.body.createdAt || new Date().toISOString(),
+      days: body.days as MealPlanRecord["days"],
+      summary: body.summary as MealPlanRecord["summary"],
+      shoppingList: body.shoppingList as MealPlanRecord["shoppingList"],
+      createdAt: body.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 

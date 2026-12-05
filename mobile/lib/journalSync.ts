@@ -322,11 +322,16 @@ function scheduleDeferredRetry(delayMs: number, expectedRevision: number): void 
 
 function bindOnlineRecoveryOnce(): void {
   if (onlineListenerBound) return;
-  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-    onlineListenerBound = true;
-    window.addEventListener("online", () => {
-      void retryJournalSync({ includePermanent: false });
-    });
+  onlineListenerBound = true;
+  try {
+    const { initBackgroundSyncListeners } = require("./backgroundSync");
+    initBackgroundSyncListeners();
+  } catch {
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("online", () => {
+        void retryJournalSync({ includePermanent: false });
+      });
+    }
   }
 }
 
@@ -768,4 +773,12 @@ export async function clearJournalSyncQueueForCurrentAccount(): Promise<void> {
   await writeQueueForKey(queueKey, []);
   await setStorageItem(legacyKey, "[]");
   useJournalSyncStore.setState({ ...INITIAL_SYNC_STATE });
+}
+
+export async function flushJournalSyncQueue(): Promise<void> {
+  try {
+    await retryJournalSync({ includePermanent: false });
+  } catch {
+    // Silent background flush never throws
+  }
 }

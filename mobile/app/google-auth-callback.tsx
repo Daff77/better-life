@@ -1,22 +1,40 @@
 import React, { useEffect, useState } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
-import { AppText, Button, TextField } from "@/components/ui";
+import { AppText, Button, FlowScreen, FlowTitle, TextField } from "@/components/ui";
 import { CloseIconSvg } from "@/constants/Assets";
 import { useAuthStore } from "@/stores/useAuthStore";
+
+function decodeJwtPayload(token: string): Record<string, any> | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
 
 export default function GoogleAuthCallback() {
   const router = useRouter();
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
-  const [statusMessage, setStatusMessage] = useState("Verifying Google credentials...");
+  const [statusMessage, setStatusMessage] = useState("Memverifikasi kredensial Google...");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingLink, setPendingLink] = useState<{ email: string; idToken: string } | null>(null);
   const [password, setPassword] = useState("");
   const [linking, setLinking] = useState(false);
 
   function openAccount(isNewUser?: boolean) {
-    router.replace(isNewUser || !useAuthStore.getState().onboardingCompleted
-      ? "/(onboarding)" : "/(app)/(tabs)");
+    router.replace(
+      isNewUser || !useAuthStore.getState().onboardingCompleted
+        ? "/(onboarding)"
+        : "/(app)/(tabs)"
+    );
   }
 
   useEffect(() => {
@@ -24,7 +42,6 @@ export default function GoogleAuthCallback() {
 
     const processAuth = async () => {
       try {
-        // Extract token from URL hash (implicit flow: #access_token=...)
         const hash = window.location.hash.startsWith("#")
           ? window.location.hash.substring(1)
           : window.location.hash;
@@ -33,90 +50,97 @@ export default function GoogleAuthCallback() {
           : window.location.search;
 
         const params = new URLSearchParams(hash || search);
-        const accessToken = params.get("access_token");
         const idToken = params.get("id_token");
         const state = params.get("state");
-        const expectedState = window.sessionStorage.getItem("betterlife_google_state");
-        if (!state || state !== expectedState) throw new Error("Google authentication state is invalid. Start sign-in again.");
-        window.sessionStorage.removeItem("betterlife_google_state");
-        window.history.replaceState(null, "", window.location.pathname);
         const error = params.get("error");
+
+        // Immediately scrub sensitive fragments from browser URL history
+        window.history.replaceState(null, "", window.location.pathname);
+
+        const expectedState = window.sessionStorage.getItem("betterlife_google_state");
+        const expectedNonce = window.sessionStorage.getItem("betterlife_google_nonce");
+        window.sessionStorage.removeItem("betterlife_google_state");
+        window.sessionStorage.removeItem("betterlife_google_nonce");
+
+        if (!state || !expectedState || state !== expectedState) {
+          throw new Error("Sesi autentikasi Google tidak valid. Silakan ulangi.");
+        }
 
         if (error) {
           const desc = params.get("error_description") || error;
           setErrorMessage(desc);
           if (window.opener) {
-            window.opener.postMessage({ type: "GOOGLE_AUTH_ERROR", error: desc, state }, window.location.origin);
+            window.opener.postMessage(
+              { type: "GOOGLE_AUTH_ERROR", error: desc, state },
+              window.location.origin
+            );
             setTimeout(() => window.close(), 1000);
           }
           return;
         }
 
-        if (!accessToken || !idToken) {
-          setErrorMessage("No access token found in callback response.");
+        if (!idToken) {
+          setErrorMessage("Token identitas Google tidak ditemukan.");
           return;
         }
 
-        setStatusMessage("Fetching your Google profile...");
-
-        // Fetch user profile from Google UserInfo endpoint
-        const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        });
-
-        if (!res.ok) {
-          throw new Error("Failed to fetch Google profile info.");
+        const claims = decodeJwtPayload(idToken);
+        if (!claims || typeof claims.email !== "string" || !claims.email) {
+          throw new Error("Token Google tidak valid.");
         }
 
-        const profile = await res.json();
+        if (!expectedNonce || claims.nonce !== expectedNonce) {
+          throw new Error("Verifikasi keamanan Google gagal. Silakan ulangi.");
+        }
+
         const googleUser = {
-          name: profile.name || profile.given_name || "Google User",
-          email: profile.email,
-          photoUrl: profile.picture,
-          googleId: profile.sub,
+          name: String(claims.name || claims.given_name || "Pengguna Google"),
+          email: claims.email,
+          photoUrl: typeof claims.picture === "string" ? claims.picture : undefined,
+          googleId: typeof claims.sub === "string" ? claims.sub : undefined,
           idToken,
         };
 
         if (!window.opener && typeof BroadcastChannel !== "undefined") {
           const channel = new BroadcastChannel(`betterlife_google_${state}`);
           channel.postMessage({ type: "GOOGLE_AUTH_SUCCESS", user: googleUser, idToken, state });
-          setStatusMessage("Authentication complete. Returning to Better Life...");
-          setTimeout(() => { channel.close(); window.close(); }, 400);
+          setStatusMessage("Berhasil masuk. Kembali ke Better Life...");
+          setTimeout(() => {
+            channel.close();
+            window.close();
+          }, 400);
           return;
         }
 
-        // Notify parent window if opened as popup
         if (window.opener) {
           window.opener.postMessage(
             {
               type: "GOOGLE_AUTH_SUCCESS",
               user: googleUser,
-              accessToken,
               idToken,
               state,
             },
             window.location.origin
           );
-          setStatusMessage("Authentication successful! Closing window...");
+          setStatusMessage("Berhasil masuk. Menutup jendela...");
           setTimeout(() => {
             window.close();
           }, 400);
           return;
         }
 
-        // Direct same-window redirect fallback
-        setStatusMessage("Signing in to Better Life...");
+        setStatusMessage("Masuk ke Better Life...");
         const result = await loginWithGoogle(googleUser);
         if (result.needsLinkPassword) {
           setPendingLink({ email: googleUser.email, idToken });
           return;
         }
-        if (!result.success) throw new Error(result.error || "Google login failed");
+        if (!result.success) {
+          throw new Error(result.error || "Login Google gagal.");
+        }
         openAccount(result.isNewUser);
       } catch (err: any) {
-        setErrorMessage(err.message || "An error occurred during Google authentication.");
+        setErrorMessage(err.message || "Terjadi kendala saat autentikasi Google.");
       }
     };
 
@@ -140,43 +164,62 @@ export default function GoogleAuthCallback() {
 
   if (pendingLink) {
     return (
-      <View className="flex-1 bg-canvas items-center justify-center p-6">
-        <View className="w-full max-w-xs gap-4">
-          <AppText weight="bold" className="text-lg text-ink">Hubungkan akun Google</AppText>
-          <TextField label="Kata sandi Better Life" value={password} onChangeText={setPassword}
-            password error={errorMessage ?? undefined} />
-          <Button title="Hubungkan akun" onPress={confirmLink} disabled={linking || password.length < 6} />
-          <Button title="Batal" onPress={() => router.replace("/(auth)/login")} />
+      <FlowScreen centered onBack={() => router.replace("/(auth)/login")}>
+        <FlowTitle
+          title="Hubungkan akun Google"
+          caption={`Masukkan kata sandi akun ${pendingLink.email}.`}
+        />
+        <View className="gap-4">
+          <TextField
+            label="Kata sandi"
+            value={password}
+            onChangeText={setPassword}
+            password
+            error={errorMessage ?? undefined}
+          />
+          <Button
+            title="Hubungkan akun"
+            onPress={confirmLink}
+            loading={linking}
+            disabled={linking || password.length < 6}
+          />
+          <Button
+            title="Batal"
+            variant="ghost"
+            onPress={() => router.replace("/(auth)/login")}
+          />
         </View>
-      </View>
+      </FlowScreen>
     );
   }
 
   return (
-    <View className="flex-1 bg-canvas items-center justify-center p-6">
-      <View className="w-16 h-16 rounded-full bg-primary-light items-center justify-center mb-4">
+    <FlowScreen centered>
+      <View className="items-center justify-center py-6">
+        <View className="w-16 h-16 rounded-full bg-primary-light items-center justify-center mb-4">
+          {errorMessage ? (
+            <CloseIconSvg size={28} color="#b3301b" strokeWidth={2.6} />
+          ) : (
+            <ActivityIndicator size="large" color="#0e7a52" />
+          )}
+        </View>
+
+        <AppText weight="bold" className="text-lg text-ink text-center mb-2">
+          {errorMessage ? "Login Google Gagal" : "Memverifikasi Akun"}
+        </AppText>
+
+        <AppText weight="medium" className="text-sm text-muted text-center max-w-xs mb-6">
+          {errorMessage || statusMessage}
+        </AppText>
+
         {errorMessage ? (
-          <CloseIconSvg size={28} color="#b3301b" strokeWidth={2.6} />
-        ) : (
-          <ActivityIndicator size="large" color="#0e7a52" />
-        )}
+          <Button
+            title="Kembali ke Masuk"
+            variant="primary"
+            onPress={() => router.replace("/(auth)/login")}
+          />
+        ) : null}
       </View>
-
-      <AppText weight="bold" className="text-lg text-ink text-center mb-2">
-        {errorMessage ? "Autentikasi Google Gagal" : "Memverifikasi Akun Google"}
-      </AppText>
-
-      <AppText weight="medium" className="text-sm text-muted text-center max-w-xs mb-6">
-        {errorMessage || statusMessage}
-      </AppText>
-
-      {errorMessage ? (
-        <Button
-          title="Kembali ke Halaman Masuk"
-          variant="primary"
-          onPress={() => router.replace("/(auth)/login")}
-        />
-      ) : null}
-    </View>
+    </FlowScreen>
   );
 }
