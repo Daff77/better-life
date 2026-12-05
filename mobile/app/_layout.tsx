@@ -68,7 +68,7 @@ export default function RootLayout() {
           screenOptions={{
             headerShown: false,
             // Native fade transitions on Android provide 60 FPS performance without sliding heavy cards
-            animation: Platform.OS === "android" ? "fade" : "slide_from_right",
+            animation: Platform.OS === "android" ? "none" : "slide_from_right",
           }}
         >
           <Stack.Screen name="index" />

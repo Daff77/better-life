@@ -1,7 +1,8 @@
 import React, { useContext } from "react";
+import { View } from "react-native";
+import Animated from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, SafeAreaViewProps } from "react-native-safe-area-context";
-import { AnimatedView } from "@/lib/nativewindInterop";
 import { TabSwipeSceneContext } from "@/lib/tabSwipeGuard";
 
 interface ScreenWrapperProps extends SafeAreaViewProps {
@@ -43,6 +44,16 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
     className?.includes("bg-neutral-dark") ||
     className?.includes("bg-black");
 
+  const innerContent = (
+    <View
+      className={`flex-1 w-full overflow-hidden ${getMaxWidthClass()} self-center ${
+        noPadding ? "px-0" : "px-4 sm:px-6 lg:px-8"
+      }`}
+    >
+      {children}
+    </View>
+  );
+
   return (
     <SafeAreaView
       className={`flex-1 overflow-hidden ${className || "bg-neutral-bg"}`}
@@ -51,14 +62,16 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
       {...props}
     >
       <StatusBar style={statusBarStyle || (isDarkBg ? "light" : "dark")} />
-      <AnimatedView
-        className={`flex-1 w-full overflow-hidden ${getMaxWidthClass()} self-center ${
-          noPadding ? "px-0" : "px-4 sm:px-6 lg:px-8"
-        }`}
-        animatedStyle={tabSwipeStyle || undefined}
-      >
-        {children}
-      </AnimatedView>
+      {tabSwipeStyle ? (
+        <Animated.View
+          renderToHardwareTextureAndroid
+          style={[{ flex: 1, width: "100%" }, tabSwipeStyle]}
+        >
+          {innerContent}
+        </Animated.View>
+      ) : (
+        innerContent
+      )}
     </SafeAreaView>
   );
 };

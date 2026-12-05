@@ -36,7 +36,7 @@ export interface MealCardProps {
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
 
-export const MealCard: React.FC<MealCardProps> = ({
+export const MealCard: React.FC<MealCardProps> = React.memo(({
   title,
   mealType,
   calories,
@@ -204,4 +204,6 @@ export const MealCard: React.FC<MealCardProps> = ({
       </View>
     </View>
   );
-};
+});
+
+MealCard.displayName = "MealCard";

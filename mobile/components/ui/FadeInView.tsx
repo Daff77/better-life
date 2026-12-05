@@ -1,127 +1,43 @@
-import React, { useEffect } from "react";
-import { ViewProps } from "react-native";
-import {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
-import { AnimatedView } from "@/lib/nativewindInterop";
-import {
-  AnimationEasings,
-  MotionCurves,
-  MotionDurations,
-} from "@/constants/AnimationTokens";
+import React from "react";
+import { View, ViewProps } from "react-native";
 
 export interface FadeInViewProps extends ViewProps {
   children: React.ReactNode;
-  /** Position in a stagger group (0, 1, 2...). Multiplied by 35ms, capped at 180ms. */
+  /** Kept for API compatibility; renders immediately with zero stagger delay. */
   index?: number;
-  /** Explicit delay in ms (overrides index). */
+  /** Kept for API compatibility; renders immediately with zero artificial delay. */
   delay?: number;
-  /** Initial downward offset in px; defaults to 8. */
+  /** Kept for API compatibility. */
   distance?: number;
-  /** Alias for distance (initial downward translateY offset in px). */
+  /** Kept for API compatibility. */
   translateY?: number;
-  /** Initial horizontal offset in px (e.g. for directional step slides); defaults to 0. */
+  /** Kept for API compatibility. */
   translateX?: number;
-  /** Entrance duration in ms; defaults to MotionDurations.enter (260ms). */
+  /** Kept for API compatibility. */
   duration?: number;
   className?: string;
 }
 
-const easeOut = Easing.bezier(...MotionCurves.out);
-
 /**
- * Staggered entrance animation (fade + physical spring slide) running on the
- * Reanimated UI thread on both Expo Go (Android/iOS) and Web, while preserving
- * all NativeWind v4 `className` layout rules via `AnimatedView`.
+ * Instant-render layout container with zero Reanimated worklet or stagger delay
+ * overhead so screen transitions and scrolling stay immediate on Android.
  */
 export const FadeInView: React.FC<FadeInViewProps> = ({
   children,
-  index = 0,
-  delay,
-  distance = 8,
-  translateY,
-  translateX = 0,
-  duration = MotionDurations.enter,
   className,
   style,
+  // Destructure motion props so they are not forwarded to native View
+  index: _index,
+  delay: _delay,
+  distance: _distance,
+  translateY: _translateY,
+  translateX: _translateX,
+  duration: _duration,
   ...props
 }) => {
-  const reduceMotion = useReducedMotion();
-  const opacity = useSharedValue(0);
-  const offset = useSharedValue(reduceMotion ? 0 : 1);
-  const resolvedDistance = translateY !== undefined ? translateY : distance;
-
-  useEffect(() => {
-    if (reduceMotion) {
-      cancelAnimation(offset);
-      offset.value = 0;
-      opacity.value = withTiming(1, {
-        duration: Math.min(duration, MotionDurations.micro),
-        easing: easeOut,
-      });
-      return () => {
-        cancelAnimation(opacity);
-        cancelAnimation(offset);
-      };
-    }
-
-    const startDelay =
-      delay !== undefined
-        ? delay
-        : Math.min(180, Math.max(0, index) * MotionDurations.stagger);
-
-    const fadeConfig = {
-      duration,
-      easing: easeOut,
-    };
-
-    opacity.value = 0;
-    offset.value = 1;
-
-    if (startDelay > 0) {
-      opacity.value = withDelay(startDelay, withTiming(1, fadeConfig));
-      offset.value = withDelay(
-        startDelay,
-        withSpring(0, AnimationEasings.entranceSpringConfig)
-      );
-    } else {
-      opacity.value = withTiming(1, fadeConfig);
-      offset.value = withSpring(0, AnimationEasings.entranceSpringConfig);
-    }
-
-    return () => {
-      cancelAnimation(opacity);
-      cancelAnimation(offset);
-    };
-  }, [index, delay, duration, reduceMotion, opacity, offset]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [
-      {
-        translateX: reduceMotion ? 0 : offset.value * translateX,
-      },
-      {
-        translateY: reduceMotion ? 0 : offset.value * resolvedDistance,
-      },
-    ],
-  }));
-
   return (
-    <AnimatedView
-      className={className}
-      style={style}
-      animatedStyle={animatedStyle}
-      {...props}
-    >
+    <View className={className} style={style} {...props}>
       {children}
-    </AnimatedView>
+    </View>
   );
 };

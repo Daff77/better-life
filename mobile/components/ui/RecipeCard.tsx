@@ -37,7 +37,7 @@ export interface RecipeCardProps extends Omit<TouchableOpacityProps, "children">
 /**
  * Recipe tile. Uses the shared surface elevation and a clean status pill for Premium recipes.
  */
-export const RecipeCard: React.FC<RecipeCardProps> = ({
+export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   title,
   category,
   calories,
@@ -150,4 +150,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
       </View>
     </PressableScale>
   );
-};
+});
+
+RecipeCard.displayName = "RecipeCard";

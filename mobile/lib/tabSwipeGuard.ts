@@ -1,5 +1,4 @@
 import React from "react";
-import { ViewStyle } from "react-native";
 
 /**
  * Lightweight coordination flag so horizontal ScrollViews (recipe carousels,
@@ -9,15 +8,29 @@ import { ViewStyle } from "react-native";
 
 let lastHorizontalTouchTimestamp = 0;
 let isHorizontalDragging = false;
+const listeners = new Set<(active: boolean) => void>();
+
+const notifyListeners = (active: boolean) => {
+  listeners.forEach((cb) => cb(active));
+};
+
+export const subscribeHorizontalScroll = (cb: (active: boolean) => void) => {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+};
 
 export const markHorizontalScrollTouchStart = () => {
   lastHorizontalTouchTimestamp = Date.now();
   isHorizontalDragging = true;
+  notifyListeners(true);
 };
 
 export const markHorizontalScrollTouchEnd = () => {
   isHorizontalDragging = false;
   lastHorizontalTouchTimestamp = Date.now();
+  notifyListeners(false);
 };
 
 export const isHorizontalScrollActive = (): boolean => {
@@ -35,7 +48,7 @@ export const horizontalScrollTouchProps = {
 };
 
 /**
- * Context carrying the Reanimated horizontal swipe style for tab scenes
- * so the page content slides while the floating bottom tab bar remains fixed.
+ * Context carrying the GPU-accelerated horizontal swipe transform for tab scenes
+ * so page content glides smoothly while the floating bottom tab bar stays fixed.
  */
 export const TabSwipeSceneContext = React.createContext<any>(null);

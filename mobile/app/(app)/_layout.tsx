@@ -1,7 +1,6 @@
 import React from "react";
 import { View, Platform, ActivityIndicator } from "react-native";
 import { Redirect, Stack } from "expo-router";
-import { WelcomeSplash } from "@/components/ui/WelcomeSplash";
 import { useStepTracking } from "@/hooks/useStepTracking";
 import { useAuthStore } from "@/stores/useAuthStore";
 
@@ -32,7 +31,7 @@ export default function AppLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          animation: Platform.OS === "android" ? "fade_from_bottom" : "slide_from_right",
+          animation: Platform.OS === "android" ? "none" : "slide_from_right",
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -45,7 +44,6 @@ export default function AppLayout() {
         <Stack.Screen name="steps" options={{ headerShown: false }} />
         <Stack.Screen name="upgrade" options={{ headerShown: false, presentation: "modal" }} />
       </Stack>
-      <WelcomeSplash />
     </View>
   );
 }

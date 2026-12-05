@@ -1,13 +1,14 @@
-import React, { useEffect, useRef, useMemo } from "react";
-import { View, PanResponder, useWindowDimensions } from "react-native";
+import React, { useMemo, useRef, useCallback, useEffect, useLayoutEffect } from "react";
+import { View, useWindowDimensions } from "react-native";
 import { Tabs, useRouter } from "expo-router";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import {
   Easing,
   cancelAnimation,
+  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import {
@@ -16,19 +17,16 @@ import {
   NAV_TOPBAR_HEIGHT,
   NAV_DOCK_GUTTER,
 } from "@/components/layout/ResponsiveTabBar";
-import { isHorizontalScrollActive, TabSwipeSceneContext } from "@/lib/tabSwipeGuard";
-import { MotionCurves, MotionDurations } from "@/constants/AnimationTokens";
+import {
+  TabSwipeSceneContext,
+  isHorizontalScrollActive,
+  subscribeHorizontalScroll,
+} from "@/lib/tabSwipeGuard";
 
 const TAB_ROUTES = ["index", "meals", "recipes", "profile"] as const;
 
-const SETTLE_SPRING = {
-  damping: 28,
-  stiffness: 270,
-  mass: 0.6,
-  overshootClamping: true,
-};
-
-const outEase = Easing.bezier(...MotionCurves.out);
+// Snappy exponential ease-out: fast initial acceleration, silky zero-bounce settle
+const FAST_GLIDE_EASE = Easing.bezier(0.2, 0.9, 0.2, 1);
 
 const TabBarBridge: React.FC<{
   tabBarProps: any;
@@ -37,25 +35,18 @@ const TabBarBridge: React.FC<{
 }> = ({ tabBarProps, onSyncNav, onIndexChange }) => {
   const prevIdxRef = useRef<number>(tabBarProps.state.index);
   const currentIdx = tabBarProps.state.index;
-  const onSyncNavRef = useRef(onSyncNav);
-  const onIndexChangeRef = useRef(onIndexChange);
-  const tabBarPropsRef = useRef(tabBarProps);
-
-  onSyncNavRef.current = onSyncNav;
-  onIndexChangeRef.current = onIndexChange;
-  tabBarPropsRef.current = tabBarProps;
 
   useEffect(() => {
-    onSyncNavRef.current(tabBarPropsRef.current);
+    onSyncNav(tabBarProps);
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prevIdx = prevIdxRef.current;
     prevIdxRef.current = currentIdx;
     if (prevIdx !== currentIdx) {
-      onIndexChangeRef.current(prevIdx, currentIdx);
+      onIndexChange(prevIdx, currentIdx);
     }
-  }, [currentIdx]);
+  }, [currentIdx, onIndexChange]);
 
   return <ResponsiveTabBar {...tabBarProps} />;
 };
@@ -76,206 +67,216 @@ export default function TabsLayout() {
     routes: TAB_ROUTES.map((name) => ({ key: name, name })),
   });
 
-  // Prevents double-triggering the entrance animation when a swipe already started it
-  const swipeHandledIndexRef = useRef<number | null>(null);
-  const dragStartDxRef = useRef<number>(0);
+  const pendingSwipeDirectionRef = useRef<"next" | "prev" | null>(null);
 
   const translateX = useSharedValue(0);
   const sceneOpacity = useSharedValue(1);
-  const sceneScale = useSharedValue(1);
+  const activeIndex = useSharedValue(0);
+  const tabCount = useSharedValue(TAB_ROUTES.length);
+  const horizontalScrollLocked = useSharedValue(false);
 
   useEffect(() => {
+    const unsub = subscribeHorizontalScroll((active) => {
+      horizontalScrollLocked.value = active;
+    });
     return () => {
+      unsub();
       cancelAnimation(translateX);
       cancelAnimation(sceneOpacity);
-      cancelAnimation(sceneScale);
     };
-  }, [translateX, sceneOpacity, sceneScale]);
+  }, [horizontalScrollLocked, translateX, sceneOpacity]);
 
-  const animateSceneArrival = (direction: "next" | "prev", distance: number, velocity = 0) => {
-    cancelAnimation(translateX);
-    cancelAnimation(sceneOpacity);
-    cancelAnimation(sceneScale);
+  const navigateToIndex = useCallback(
+    (targetIdx: number, direction: "next" | "prev") => {
+      if (isHorizontalScrollActive()) {
+        translateX.value = withTiming(0, { duration: 100, easing: FAST_GLIDE_EASE });
+        sceneOpacity.value = withTiming(1, { duration: 90 });
+        return;
+      }
+      const { routes, navigation, navigateToTab } = navStateRef.current;
+      const targetRoute = routes[targetIdx];
+      if (!targetRoute) return;
 
-    if (reduceMotion) {
-      translateX.value = 0;
-      sceneScale.value = 1;
-      sceneOpacity.value = 0.86;
-      sceneOpacity.value = withTiming(1, {
-        duration: MotionDurations.micro,
-        easing: outEase,
-      });
-      return;
-    }
+      pendingSwipeDirectionRef.current = direction;
+      activeIndex.value = targetIdx;
 
-    translateX.value = direction === "next" ? distance : -distance;
-    sceneOpacity.value = 0.86;
-    sceneScale.value = 0.992;
+      if (navigateToTab) {
+        navigateToTab(targetRoute.key);
+      } else if (navigation?.navigate) {
+        navigation.navigate(targetRoute.name);
+      } else {
+        router.push(
+          targetRoute.name === "index"
+            ? "/(app)/(tabs)"
+            : (`/(app)/(tabs)/${targetRoute.name}` as any)
+        );
+      }
+    },
+    [router, activeIndex, translateX, sceneOpacity]
+  );
 
-    translateX.value = withSpring(0, {
-      ...SETTLE_SPRING,
-      velocity,
-    });
-    sceneOpacity.value = withTiming(1, {
-      duration: 210,
-      easing: outEase,
-    });
-    sceneScale.value = withSpring(1, SETTLE_SPRING);
-  };
+  const handleSyncNav = useCallback(
+    (props: any) => {
+      navStateRef.current = {
+        index: props.state.index,
+        routes: props.state.routes,
+        navigation: props.navigation,
+        navigateToTab: props.navigateToTab,
+      };
+      activeIndex.value = props.state.index;
+      tabCount.value = props.state.routes.length;
+    },
+    [activeIndex, tabCount]
+  );
 
-  const navigateByIndex = (targetIdx: number, direction: "next" | "prev", velocityPx = 0) => {
-    const { routes, navigation, navigateToTab } = navStateRef.current;
-    const targetRoute = routes[targetIdx];
-    if (!targetRoute) return;
+  const handleTabBarIndexChange = useCallback(
+    (prevIdx: number, nextIdx: number) => {
+      const swipeDir = pendingSwipeDirectionRef.current;
+      pendingSwipeDirectionRef.current = null;
 
-    swipeHandledIndexRef.current = targetIdx;
+      cancelAnimation(translateX);
+      cancelAnimation(sceneOpacity);
 
-    if (navigateToTab) {
-      navigateToTab(targetRoute.key);
-    } else if (navigation?.navigate) {
-      navigation.navigate(targetRoute.name);
-    } else {
-      router.push(
-        targetRoute.name === "index"
-          ? "/(app)/(tabs)"
-          : (`/(app)/(tabs)/${targetRoute.name}` as any)
-      );
-    }
+      if (reduceMotion) {
+        translateX.value = 0;
+        sceneOpacity.value = 1;
+        return;
+      }
 
-    animateSceneArrival(direction, Math.min(44, Math.round(width * 0.1)), velocityPx);
-  };
+      const direction = swipeDir ?? (nextIdx > prevIdx ? "next" : "prev");
+      const startOffset = swipeDir ? 26 : 16;
 
-  const resetPosition = () => {
-    cancelAnimation(translateX);
-    cancelAnimation(sceneOpacity);
-    cancelAnimation(sceneScale);
+      translateX.value = direction === "next" ? startOffset : -startOffset;
+      sceneOpacity.value = 0.94;
 
-    translateX.value = withSpring(0, SETTLE_SPRING);
-    sceneOpacity.value = withTiming(1, {
-      duration: MotionDurations.exit,
-      easing: outEase,
-    });
-    sceneScale.value = withSpring(1, SETTLE_SPRING);
-  };
+      translateX.value = withTiming(0, { duration: 120, easing: FAST_GLIDE_EASE });
+      sceneOpacity.value = withTiming(1, { duration: 100, easing: FAST_GLIDE_EASE });
+    },
+    [reduceMotion, translateX, sceneOpacity]
+  );
 
-  const panResponder = useMemo(
+  const swipeGesture = useMemo(
     () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_evt, gestureState) => {
-          if (isDesktop || reduceMotion || isHorizontalScrollActive()) return false;
-          const absDx = Math.abs(gestureState.dx);
-          const absDy = Math.abs(gestureState.dy);
-          // Smooth early capture for horizontal gestures while preserving vertical scroll
-          return absDx > 14 && absDx > absDy * 1.45;
-        },
-        onPanResponderGrant: (_evt, gestureState) => {
-          dragStartDxRef.current = gestureState.dx;
-          cancelAnimation(translateX);
-          cancelAnimation(sceneOpacity);
-          cancelAnimation(sceneScale);
-        },
-        onPanResponderMove: (_evt, gestureState) => {
-          if (reduceMotion) return;
-          const { index, routes } = navStateRef.current;
-          // Subtract initial capture offset so the screen starts moving from 0px without jumping
-          const effectiveDx = gestureState.dx - dragStartDxRef.current;
-          const isEdgeSwipe =
-            (index === 0 && effectiveDx > 0) ||
-            (index === routes.length - 1 && effectiveDx < 0);
-
-          if (isEdgeSwipe) {
-            // Soft hyperbolic rubber-band resistance at the first and last tab edges
-            translateX.value = 22 * Math.tanh(effectiveDx / 180);
+      Gesture.Pan()
+        .enabled(!isDesktop)
+        .activeOffsetX([-12, 12])
+        .failOffsetY([-12, 12])
+        .onUpdate((e) => {
+          "worklet";
+          if (reduceMotion || horizontalScrollLocked.value) {
+            translateX.value = 0;
             sceneOpacity.value = 1;
-            sceneScale.value = 1;
-          } else {
-            // Smooth continuous damping that follows the finger without hitting a hard wall
-            const maxDrag = Math.min(110, width * 0.26);
-            translateX.value = maxDrag * Math.tanh(effectiveDx / (width * 0.52));
-            sceneOpacity.value = Math.max(0.88, 1 - Math.abs(effectiveDx) / 1400);
-            sceneScale.value = Math.max(0.988, 1 - Math.abs(effectiveDx) / 4200);
+            return;
           }
-        },
-        onPanResponderRelease: (_evt, gestureState) => {
-          const { index, routes } = navStateRef.current;
-          const effectiveDx = gestureState.dx - dragStartDxRef.current;
-          const { vx } = gestureState;
+          const idx = activeIndex.value;
+          const maxIdx = tabCount.value - 1;
+          const isEdge =
+            (idx === 0 && e.translationX > 0) ||
+            (idx === maxIdx && e.translationX < 0);
 
-          const swipeLeftNext = effectiveDx < -42 || (effectiveDx < -16 && vx < -0.26);
-          const swipeRightPrev = effectiveDx > 42 || (effectiveDx > 16 && vx > 0.26);
-
-          if (swipeLeftNext && index < routes.length - 1) {
-            navigateByIndex(index + 1, "next", vx * 90);
-          } else if (swipeRightPrev && index > 0) {
-            navigateByIndex(index - 1, "prev", vx * 90);
+          if (isEdge) {
+            translateX.value = Math.max(-20, Math.min(20, e.translationX * 0.18));
+            sceneOpacity.value = 1;
           } else {
-            resetPosition();
+            const clamped = Math.max(-84, Math.min(84, e.translationX * 0.45));
+            translateX.value = clamped;
+            sceneOpacity.value = Math.max(0.93, 1 - Math.abs(clamped) / 1000);
           }
-        },
-        onPanResponderTerminate: () => {
-          resetPosition();
-        },
-      }),
-    [isDesktop, reduceMotion, width]
+        })
+        .onEnd((e) => {
+          "worklet";
+          if (horizontalScrollLocked.value) {
+            translateX.value = withTiming(0, { duration: 100, easing: FAST_GLIDE_EASE });
+            sceneOpacity.value = withTiming(1, { duration: 90 });
+            return;
+          }
+
+          const idx = activeIndex.value;
+          const maxIdx = tabCount.value - 1;
+          const swipeLeftNext =
+            e.translationX < -32 || (e.translationX < -12 && e.velocityX < -240);
+          const swipeRightPrev =
+            e.translationX > 32 || (e.translationX > 12 && e.velocityX > 240);
+
+          if (swipeLeftNext && idx < maxIdx) {
+            if (!reduceMotion) {
+              translateX.value = withTiming(translateX.value - 18, {
+                duration: 45,
+                easing: FAST_GLIDE_EASE,
+              });
+              sceneOpacity.value = withTiming(0.92, { duration: 45 });
+            }
+            runOnJS(navigateToIndex)(idx + 1, "next");
+          } else if (swipeRightPrev && idx > 0) {
+            if (!reduceMotion) {
+              translateX.value = withTiming(translateX.value + 18, {
+                duration: 45,
+                easing: FAST_GLIDE_EASE,
+              });
+              sceneOpacity.value = withTiming(0.92, { duration: 45 });
+            }
+            runOnJS(navigateToIndex)(idx - 1, "prev");
+          } else {
+            translateX.value = withTiming(0, { duration: 110, easing: FAST_GLIDE_EASE });
+            sceneOpacity.value = withTiming(1, { duration: 95 });
+          }
+        })
+        .onFinalize((_e, success) => {
+          "worklet";
+          if (!success) {
+            translateX.value = withTiming(0, { duration: 100, easing: FAST_GLIDE_EASE });
+            sceneOpacity.value = withTiming(1, { duration: 90 });
+          }
+        }),
+    [
+      isDesktop,
+      reduceMotion,
+      horizontalScrollLocked,
+      activeIndex,
+      tabCount,
+      translateX,
+      sceneOpacity,
+      navigateToIndex,
+    ]
   );
 
   const animatedSceneStyle = useAnimatedStyle(() => ({
     opacity: sceneOpacity.value,
-    transform: reduceMotion
-      ? []
-      : [
-          { translateX: translateX.value },
-          { scale: sceneScale.value },
-        ],
+    transform: [{ translateX: translateX.value }],
   }));
 
-  const handleSyncNavState = (props: any) => {
-    const anyProps = props as any;
-    navStateRef.current = {
-      index: props.state.index,
-      routes: props.state.routes,
-      navigation: anyProps.navigation,
-      navigateToTab: anyProps.navigateToTab,
-    };
-  };
-
-  const handleTabBarIndexChange = (prevIdx: number, nextIdx: number) => {
-    if (prevIdx !== nextIdx) {
-      if (swipeHandledIndexRef.current === nextIdx) {
-        swipeHandledIndexRef.current = null;
-      } else {
-        swipeHandledIndexRef.current = null;
-        animateSceneArrival(nextIdx > prevIdx ? "next" : "prev", 20);
-      }
-    }
-  };
-
   return (
-    <TabSwipeSceneContext.Provider value={animatedSceneStyle}>
-      <View style={{ flex: 1 }} {...panResponder.panHandlers}>
-        <Tabs
-          tabBar={(props) => (
-            <TabBarBridge
-              tabBarProps={props}
-              onSyncNav={handleSyncNavState}
-              onIndexChange={handleTabBarIndexChange}
-            />
-          )}
-          screenOptions={{
-            headerShown: false,
-            sceneStyle: {
-              paddingTop: isDesktop ? NAV_TOPBAR_HEIGHT : 0,
-              paddingLeft: isDesktop ? NAV_DOCK_GUTTER : 0,
-              backgroundColor: "#edf1ee",
-            },
-          }}
-        >
-          <Tabs.Screen name="index" options={{ title: "Beranda" }} />
-          <Tabs.Screen name="meals" options={{ title: "Makan" }} />
-          <Tabs.Screen name="recipes" options={{ title: "Resep" }} />
-          <Tabs.Screen name="profile" options={{ title: "Profil" }} />
-        </Tabs>
-      </View>
+    <TabSwipeSceneContext.Provider value={isDesktop ? null : animatedSceneStyle}>
+      <GestureDetector gesture={swipeGesture}>
+        <View style={{ flex: 1, backgroundColor: "#edf1ee" }}>
+          <Tabs
+            detachInactiveScreens={false}
+            tabBar={(props) => (
+              <TabBarBridge
+                tabBarProps={props}
+                onSyncNav={handleSyncNav}
+                onIndexChange={handleTabBarIndexChange}
+              />
+            )}
+            screenOptions={{
+              headerShown: false,
+              lazy: false,
+              freezeOnBlur: false,
+              animation: "none",
+              sceneStyle: {
+                paddingTop: isDesktop ? NAV_TOPBAR_HEIGHT : 0,
+                paddingLeft: isDesktop ? NAV_DOCK_GUTTER : 0,
+                backgroundColor: "#edf1ee",
+              },
+            }}
+          >
+            <Tabs.Screen name="index" options={{ title: "Beranda" }} />
+            <Tabs.Screen name="meals" options={{ title: "Makan" }} />
+            <Tabs.Screen name="recipes" options={{ title: "Resep" }} />
+            <Tabs.Screen name="profile" options={{ title: "Profil" }} />
+          </Tabs>
+        </View>
+      </GestureDetector>
     </TabSwipeSceneContext.Provider>
   );
 }

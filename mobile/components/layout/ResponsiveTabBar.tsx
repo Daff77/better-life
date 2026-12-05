@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, useWindowDimensions, Platform, ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
 import Animated, {
-  LinearTransition,
   cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
@@ -399,7 +398,7 @@ const PhoneTabItem: React.FC<{
   icon: LineIconName;
   label: string;
   onPress: () => void;
-}> = ({ isFocused, icon, label, onPress }) => {
+}> = React.memo(({ isFocused, icon, label, onPress }) => {
   const reduceMotion = Boolean(useReducedMotion());
   const focusProgress = useSharedValue(isFocused ? 1 : 0);
 
@@ -410,63 +409,54 @@ const PhoneTabItem: React.FC<{
       return;
     }
 
-    focusProgress.value = withSpring(isFocused ? 1 : 0, AnimationEasings.tabSpringConfig);
+    focusProgress.value = withTiming(isFocused ? 1 : 0, { duration: 110 });
     return () => {
       cancelAnimation(focusProgress);
     };
   }, [isFocused, reduceMotion, focusProgress]);
 
   const iconAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: reduceMotion ? 1 : 0.94 + focusProgress.value * 0.08 }],
+    transform: [{ scale: reduceMotion ? 1 : 0.95 + focusProgress.value * 0.06 }],
   }));
 
   const labelAnimatedStyle = useAnimatedStyle(() => ({
     opacity: focusProgress.value,
     transform: reduceMotion
       ? []
-      : [
-          { translateX: (1 - focusProgress.value) * -6 },
-          { scale: 0.95 + focusProgress.value * 0.05 },
-        ],
+      : [{ translateX: (1 - focusProgress.value) * -4 }],
   }));
 
   return (
-    <Animated.View
-      layout={
-        reduceMotion
-          ? undefined
-          : LinearTransition.springify().damping(26).stiffness(280).mass(0.6)
-      }
+    <PressableScale
+      onPress={onPress}
+      pressedScale={0.94}
+      className={`h-12 rounded-full flex-row items-center justify-center ${
+        isFocused ? "bg-white pl-3.5 pr-4 gap-2" : "w-12"
+      }`}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: isFocused }}
+      accessibilityLabel={label}
     >
-      <PressableScale
-        onPress={onPress}
-        pressedScale={0.94}
-        className={`h-12 rounded-full flex-row items-center justify-center ${
-          isFocused ? "bg-white pl-3.5 pr-4 gap-2" : "w-12"
-        }`}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: isFocused }}
-        accessibilityLabel={label}
-      >
-        <Animated.View style={iconAnimatedStyle}>
-          <LineIcon
-            name={icon}
-            size={20}
-            color={isFocused ? "#0e7a52" : "rgba(255,255,255,0.86)"}
-            strokeWidth={isFocused ? 2 : 1.7}
-          />
+      <Animated.View style={iconAnimatedStyle}>
+        <LineIcon
+          name={icon}
+          size={20}
+          color={isFocused ? "#0e7a52" : "rgba(255,255,255,0.86)"}
+          strokeWidth={isFocused ? 2 : 1.7}
+        />
+      </Animated.View>
+      {isFocused ? (
+        <Animated.View style={labelAnimatedStyle}>
+          <AppText weight="semibold" className="text-[14px] text-ink">
+            {label}
+          </AppText>
         </Animated.View>
-        {isFocused ? (
-          <Animated.View style={labelAnimatedStyle}>
-            <AppText weight="semibold" className="text-[14px] text-ink">
-              {label}
-            </AppText>
-          </Animated.View>
-        ) : null}
-      </PressableScale>
-    </Animated.View>
+      ) : null}
+    </PressableScale>
   );
-};
+});
+
+PhoneTabItem.displayName = "PhoneTabItem";
 
 const DockTip: React.FC<{ label: string; instant?: boolean }> = ({ label, instant }) => {
   const tipStyle = {
