@@ -385,6 +385,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (error.code === "GOOGLE_LINK_REAUTH_REQUIRED") {
           return { success: false, needsLinkPassword: true, error: error.message };
         }
+        if (response.status >= 500) {
+          return {
+            success: false,
+            error: "Server backend belum aktif atau sedang gangguan. Pastikan backend berjalan lalu coba lagi.",
+          };
+        }
         return {
           success: false,
           error: "Identitas Google ditolak server. Silakan login ulang.",

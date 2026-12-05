@@ -194,7 +194,10 @@ authRouter.post(
     let identity;
     try {
       identity = await googleIdentity.verify(parseResult.data.idToken);
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV !== "test") {
+        console.warn("[auth/google] Token verification failed:", err instanceof Error ? err.message : err);
+      }
       return res
         .status(401)
         .json({ error: "Unauthorized", message: "Google identity could not be verified." });
