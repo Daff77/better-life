@@ -93,3 +93,8 @@ export function explainRecipeSelection(
   recipe: RecipeLike,
   context?: RecipeSelectionContext
 ): string[];
+
+export const MAX_ANALYTICS_DAYS: number;
+export function isSupportedAnalyticsWindow(start: unknown, end: unknown): boolean;
+export function birthDateKey(birthDate?: { day: number; month: string | number; year: number } | null): string | null;
+export function ageOn(birthDate?: { day: number; month: string | number; year: number } | null, date?: Date): number | null;

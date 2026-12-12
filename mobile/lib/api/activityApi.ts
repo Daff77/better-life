@@ -1,4 +1,5 @@
-import { fetchApi } from "@/lib/api/transport";
+import { accountRevision } from "@/lib/accountScope";
+import { fetchApiWithTimeout } from "@/lib/api/transport";
 import { ActivityStatsSchema } from "@/lib/schemas";
 import { getStorageItem, setStorageItem } from "@/lib/journalStorage";
 import {
@@ -46,6 +47,24 @@ async function write(key: string, value: string): Promise<void> {
   }
 }
 
+async function activitySession(account?: string) {
+  const revision = accountRevision();
+  const { sessionStorage } = require("@/lib/sessionStorage") as typeof import("@/lib/sessionStorage");
+  const session = await sessionStorage.getSession();
+  const id = session?.user?.id || session?.user?.email;
+  if (!session?.token || !id || (account !== undefined && account !== id) ||
+      revision !== accountRevision()) return null;
+  return { account: id, legacyEmail: session.user.email.trim().toLowerCase(), token: session.token, revision };
+}
+
+async function readWithLegacyAccount(account: string, date: string, legacyEmail?: string) {
+  const value = await read(storageKey(account, date));
+  if (value !== null || !legacyEmail || account === legacyEmail) return value;
+  const legacy = await read(storageKey(legacyEmail, date));
+  if (legacy !== null) await write(storageKey(account, date), legacy);
+  return legacy;
+}
+
 async function readPendingSyncDates(account: string): Promise<string[]> {
   try {
     const raw = await read(pendingSyncStorageKey(account));
@@ -86,23 +105,18 @@ async function clearDatePendingSync(account: string, date: string): Promise<void
 }
 
 async function load(account: string, date: string): Promise<DailyActivity> {
-  const raw = await read(storageKey(account, date));
+  const session = await activitySession(account);
+  const raw = await readWithLegacyAccount(account, date, session?.legacyEmail);
   if (!raw) {
     try {
-      const { sessionStorage } = require("@/lib/sessionStorage");
       const { API_BASE_URL } = require("@/lib/api/config");
       const { notifyUnauthorizedSession } = require("@/lib/authToken");
-      const session = await sessionStorage.getSession();
-      if (
-        session?.token &&
-        session.user?.email?.trim().toLowerCase() === account.trim().toLowerCase() &&
-        typeof fetch === "function"
-      ) {
-        const res = await fetchApi(`${API_BASE_URL}/activity?date=${encodeURIComponent(date)}`, {
+      if (session && session.revision === accountRevision() && typeof fetch === "function") {
+        const res = await fetchApiWithTimeout(`${API_BASE_URL}/activity?date=${encodeURIComponent(date)}`, {
           headers: { Authorization: `Bearer ${session.token}` },
-        });
-        if (res.status === 401) {
-          await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+        }, 12_000);
+        if (res.status === 401 && session.revision === accountRevision()) {
+          await notifyUnauthorizedSession(session.revision);
         } else if (res.ok) {
           const remote = await res.json();
           if (remote && (remote.steps > 0 || remote.waterGlasses > 0)) {
@@ -110,6 +124,8 @@ async function load(account: string, date: string): Promise<DailyActivity> {
               stats: ActivityStatsSchema.parse({
                 steps: remote.steps ?? 0,
                 stepGoal: remote.stepGoal ?? 6000,
+                exerciseCalories: remote.exerciseCalories ?? Math.round((remote.steps ?? 0) * 0.04),
+                exerciseDurationMinutes: remote.exerciseDurationMinutes ?? Math.round((remote.steps ?? 0) / 100),
                 waterGlasses: remote.waterGlasses ?? 0,
                 waterGoal: remote.waterGoal ?? 8,
               }),
@@ -152,20 +168,15 @@ async function syncActivityToServer(
   day: DailyActivity,
   expectedSeq: number
 ): Promise<void> {
-  let hasSession = false;
   try {
-    const { sessionStorage } = require("@/lib/sessionStorage");
     const { API_BASE_URL } = require("@/lib/api/config");
     const { notifyUnauthorizedSession } = require("@/lib/authToken");
-    const { accountRevision } = require("@/lib/accountScope");
-    const expectedRev = accountRevision();
-    const session = await sessionStorage.getSession();
-    if (!session?.token || expectedRev !== accountRevision()) return;
-    if (session.user?.email?.trim().toLowerCase() !== account.trim().toLowerCase()) return;
-    if (typeof fetch !== "function") return;
-    hasSession = true;
+    const session = await activitySession(account);
+    if (!session || session.revision !== accountRevision() || typeof fetch !== "function" ||
+        expectedSeq !== currentActivityWriteSeq(account, date)) return;
+    const expectedRev = session.revision;
 
-    const res = await fetchApi(`${API_BASE_URL}/activity`, {
+    const res = await fetchApiWithTimeout(`${API_BASE_URL}/activity`, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${session.token}`,
@@ -180,27 +191,20 @@ async function syncActivityToServer(
         waterGlasses: day.stats.waterGlasses,
         waterGoal: day.stats.waterGoal,
       }),
-    });
+    }, 12_000);
     if (res.status === 401 && expectedRev === accountRevision()) {
-      await markDatePendingSync(account, date);
       await notifyUnauthorizedSession(expectedRev);
       return;
     }
     if (res.ok) {
-      if (expectedSeq === currentActivityWriteSeq(account, date)) {
-        await clearDatePendingSync(account, date);
-      }
-    } else if (res.status >= 500 || res.status === 429) {
-      await markDatePendingSync(account, date);
-    } else if (expectedSeq === currentActivityWriteSeq(account, date)) {
-      // Permanent 4xx payload rejection shouldn't stay stuck
-      await clearDatePendingSync(account, date);
+      await serialized(async () => {
+        if (expectedSeq === currentActivityWriteSeq(account, date)) {
+          await clearDatePendingSync(account, date);
+        }
+      });
     }
   } catch {
-    // Offline safe: preserve dirty date so background sync retries silently
-    if (hasSession) {
-      await markDatePendingSync(account, date);
-    }
+    // The pending marker remains in storage until the server acknowledges it.
   }
 }
 
@@ -209,6 +213,14 @@ let queue: Promise<unknown> = Promise.resolve();
 function serialized<T>(operation: () => Promise<T>): Promise<T> {
   const result = queue.then(operation);
   queue = result.catch(() => undefined);
+  return result;
+}
+
+let uploadQueue: Promise<unknown> = Promise.resolve();
+
+function serializeUploads<T>(operation: () => Promise<T>): Promise<T> {
+  const result = uploadQueue.then(operation);
+  uploadQueue = result.catch(() => undefined);
   return result;
 }
 
@@ -222,7 +234,7 @@ function update(
     await write(storageKey(account, date), JSON.stringify(day));
     const seq = nextActivityWriteSeq(account, date);
     await markDatePendingSync(account, date);
-    void syncActivityToServer(account, date, day, seq);
+    void serializeUploads(() => syncActivityToServer(account, date, day, seq));
     return day.stats;
   });
 }
@@ -247,29 +259,47 @@ export const activityApi = {
       },
     })),
   getTrackingEnabled: (account: string) =>
-    read(storageKey(account, "tracking")).then((value) => value === "true"),
+    serialized(async () => {
+      const session = await activitySession(account);
+      return (await readWithLegacyAccount(account, "tracking", session?.legacyEmail)) === "true";
+    }),
   setTrackingEnabled: (account: string, enabled: boolean) =>
     write(storageKey(account, "tracking"), String(enabled)),
   flushPendingSync: (accountOverride?: string) =>
-    serialized(async () => {
+    serializeUploads(async () => {
       try {
-        const { sessionStorage } = require("@/lib/sessionStorage");
-        const session = await sessionStorage.getSession();
-        const account = (accountOverride ?? session?.user?.email ?? "").trim().toLowerCase();
-        if (!account || !session?.token) return;
-        const pendingDates = await readPendingSyncDates(account);
-        for (const date of pendingDates) {
-          const raw = await read(storageKey(account, date));
-          if (!raw) {
-            await clearDatePendingSync(account, date);
-            continue;
+        const session = await activitySession(accountOverride);
+        if (!session) return;
+        const { account, legacyEmail } = session;
+        const pendingDates = await serialized(async () => {
+          const dates = await readPendingSyncDates(account);
+          if (legacyEmail && legacyEmail !== account) {
+            for (const date of await readPendingSyncDates(legacyEmail)) {
+              if (!dates.includes(date) && await readWithLegacyAccount(account, date, legacyEmail)) {
+                dates.push(date);
+              }
+            }
+            await write(pendingSyncStorageKey(account), JSON.stringify(dates));
+            await write(pendingSyncStorageKey(legacyEmail), "[]");
           }
-          const day = JSON.parse(raw) as DailyActivity;
-          day.stats = ActivityStatsSchema.parse(day.stats);
-          await syncActivityToServer(account, date, day, currentActivityWriteSeq(account, date));
+          return dates;
+        });
+        for (const date of pendingDates) {
+          if (session.revision !== accountRevision()) return;
+          const snapshot = await serialized(async () => {
+            const raw = await read(storageKey(account, date));
+            if (!raw) {
+              await clearDatePendingSync(account, date);
+              return null;
+            }
+            const day = JSON.parse(raw) as DailyActivity;
+            day.stats = ActivityStatsSchema.parse(day.stats);
+            return { day, seq: currentActivityWriteSeq(account, date) };
+          });
+          if (snapshot) await syncActivityToServer(account, date, snapshot.day, snapshot.seq);
         }
       } catch {
-        // Silent background flush
+        // Pending activity remains scoped to the originating account.
       }
     }),
 };

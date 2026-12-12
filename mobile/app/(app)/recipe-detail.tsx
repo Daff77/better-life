@@ -115,6 +115,7 @@ export default function RecipeDetailScreen() {
   const recipe = queriedRecipe || MOCK_RECIPES.find((r) => r.id === id) || (id ? null : MOCK_RECIPES[0]);
   const isCustomRecipe = Boolean(recipe?.id.startsWith("custom-recipe-"));
   const isLocked = Boolean((recipe as any)?.isPremium && !hasEntitlement(Entitlement.PREMIUM_RECIPES));
+  const requiresConnection = Boolean(recipe?.isLocked && !isLocked);
 
   // Interactive Cooking Timer state (deadline-based to prevent drift in background tabs/lock screen)
   const defaultMainSeconds = Math.max(1, recipe?.prepTimeMinutes || 15) * 60;
@@ -466,6 +467,9 @@ export default function RecipeDetailScreen() {
 
           {/* Right Column: Cooking Tabs, Steps, Ingredients */}
           <FadeInView index={1} className="w-full lg:w-7/12 gap-4">
+            {requiresConnection && (
+              <AppText accessibilityRole="alert">Resep lengkap tersedia saat terhubung ke server.</AppText>
+            )}
             {isLocked && (
               <ColorBlock tone="amber">
                 <View className="flex-row items-start justify-between gap-3">

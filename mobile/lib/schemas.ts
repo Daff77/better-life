@@ -152,6 +152,7 @@ export const FoodItemSchema = z.object({
     .optional(),
   estimatedCostIdr: z.number().optional(),
   isPremium: z.boolean().optional(),
+  isLocked: z.boolean().optional(),
   nutrition: z.object({
     proteinGrams: z.number().nonnegative(),
     carbsGrams: z.number().nonnegative(),

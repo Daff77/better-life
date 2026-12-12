@@ -41,6 +41,18 @@ const stripeCheckout = z.object({
   subscription: stripeSubscription.nullable(),
 });
 
+function checkoutReturnUrls() {
+  const value = process.env.STRIPE_CHECKOUT_RETURN_URL?.trim();
+  if (!value || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+      !isAllowedCheckoutRedirectUrl(url.href)) return null;
+  return {
+    success: `${url.href}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancel: `${url.href}?checkout=cancelled`,
+  };
+}
+
 export interface PaymentReadinessReport {
   configuredProviders: BillingProvider[];
   stripeConfigured: boolean;
@@ -199,7 +211,8 @@ export class SubscriptionService {
     const stripeConfigured = hasStripeSecret && hasStripeWebhook && hasStripePrices;
 
     const configuredProviders: BillingProvider[] = [];
-    if (stripeConfigured) configuredProviders.push("stripe");
+    const stripeCanCheckout = stripeConfigured && (!isProd || Boolean(checkoutReturnUrls()));
+    if (stripeCanCheckout) configuredProviders.push("stripe");
     if (sandboxEnabled) configuredProviders.push("mock_sandbox");
 
     const missingRequirements: string[] = [];
@@ -212,6 +225,7 @@ export class SubscriptionService {
       }
     }
 
+    if (isProd && !checkoutReturnUrls()) missingRequirements.push("stripe_return_url_not_configured");
     return {
       configuredProviders,
       stripeConfigured,
@@ -346,6 +360,10 @@ export class SubscriptionService {
         );
       }
 
+      const returnUrls = checkoutReturnUrls();
+      if (process.env.NODE_ENV === "production" && !returnUrls) {
+        throw new Error("Stripe Checkout return URL is not configured.");
+      }
       const secretKey = process.env.STRIPE_SECRET_KEY!.trim();
       const priceId =
         planId === "monthly"
@@ -375,9 +393,9 @@ export class SubscriptionService {
       form.set("metadata[planId]", planId);
       form.set(
         "success_url",
-        urls?.successUrl || "http://localhost:8081/upgrade?checkout=success&session_id={CHECKOUT_SESSION_ID}"
+        returnUrls?.success || urls?.successUrl || "http://localhost:8081/upgrade?checkout=success&session_id={CHECKOUT_SESSION_ID}"
       );
-      form.set("cancel_url", urls?.cancelUrl || "http://localhost:8081/upgrade?checkout=cancelled");
+      form.set("cancel_url", returnUrls?.cancel || urls?.cancelUrl || "http://localhost:8081/upgrade?checkout=cancelled");
 
       const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
         method: "POST",
@@ -386,6 +404,7 @@ export class SubscriptionService {
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: form.toString(),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!stripeRes.ok) {

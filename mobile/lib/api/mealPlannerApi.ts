@@ -1,4 +1,4 @@
-import { fetchApi } from "@/lib/api/transport";
+import { fetchApi, fetchApiWithTimeout } from "@/lib/api/transport";
 import {
   isRecipeEligible,
   explainRecipeSelection,
@@ -71,7 +71,7 @@ function generateLocalPlan(preferences: MealPlanPreferences): MealPlanRecord {
   }
 
   const dailyTarget = preferences.dailyCalorieTarget || 2000;
-  const dailyBudget = preferences.dailyBudgetIdr || 50000;
+  const dailyBudget = preferences.dailyBudgetIdr ?? 50000;
 
   const days = DAYS_OF_WEEK.map((dayName, dayIdx) => {
     const dayMeals = slots.map((slot, sIdx) => {
@@ -263,82 +263,38 @@ export const mealPlannerApi = {
     preferences: MealPlanPreferences,
     token?: string | null
   ): Promise<MealPlanRecord> {
-    const revision = accountRevision();
-    if (token) {
-      try {
-        const res = await fetchApi(`${API_BASE_URL}/meal-plans/generate`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(preferences),
-        });
-
-        if (res.status === 401) {
-          await notifyUnauthorizedSession(revision);
-          throw new Error("Sesi Anda telah berakhir. Silakan masuk kembali.");
-        }
-
-        if (res.status === 422 || res.status === 400) {
-          const errData: any = await res.json().catch(() => ({}));
-          throw new Error(
-            errData?.message ||
-              "No recipes match your allergy and dietary restrictions."
-          );
-        }
-
-        if (res.ok) {
-          const plan = await res.json();
-          cachedLocalPlan = plan;
-          return plan;
-        }
-      } catch (err: any) {
-        if (
-          /No recipes|No safe recipes|Sesi Anda/i.test(String(err?.message || ""))
-        ) {
-          throw err;
-        }
-        // Network offline -> fall through to local planner using identical shared safety rules
-      }
-    }
-
-    return generateLocalPlan(preferences);
+    if (!token) return generateLocalPlan(preferences);
+    return this.writePlan("generate", preferences, token);
   },
 
-  async savePlan(
-    plan: MealPlanRecord,
-    token?: string | null
+  async savePlan(plan: MealPlanRecord, token?: string | null): Promise<MealPlanRecord> {
+    return this.writePlan("save", plan, token);
+  },
+
+  async writePlan(
+    action: "generate" | "save" | "replace-meal",
+    input: MealPlanRecord | MealPlanPreferences | {
+      dayIndex: number; slot: MealSlot; newRecipeId: string; currentPlan: MealPlanRecord;
+    },
+    token?: string | null,
   ): Promise<MealPlanRecord> {
+    if (!token) throw new Error("Silakan masuk untuk menyimpan rencana makan.");
     const revision = accountRevision();
-    cachedLocalPlan = plan;
-
-    if (token) {
-      try {
-        const res = await fetchApi(`${API_BASE_URL}/meal-plans/save`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(plan),
-        });
-
-        if (res.status === 401) {
-          await notifyUnauthorizedSession(revision);
-          return plan;
-        }
-
-        if (res.ok) {
-          const data = await res.json();
-          return data.plan || plan;
-        }
-      } catch {
-        // Fallback silently
-      }
+    const res = await fetchApiWithTimeout(`${API_BASE_URL}/meal-plans/${action}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    }, 15_000);
+    if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+    if (res.status === 401) await notifyUnauthorizedSession(revision);
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.message || "Rencana belum tersimpan. Silakan coba lagi.");
     }
-
-    return plan;
+    const data = await res.json();
+    if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+    cachedLocalPlan = data.plan ?? data;
+    return data.plan ?? data;
   },
 
   async getSubstitutions(
@@ -403,148 +359,6 @@ export const mealPlannerApi = {
     currentPlan: MealPlanRecord,
     token?: string | null
   ): Promise<MealPlanRecord> {
-    const revision = accountRevision();
-    if (token) {
-      try {
-        const res = await fetchApi(`${API_BASE_URL}/meal-plans/replace-meal`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            dayIndex,
-            slot,
-            newRecipeId,
-            currentPlan,
-          }),
-        });
-
-        if (res.status === 401) {
-          await notifyUnauthorizedSession(revision);
-          throw new Error("Sesi Anda telah berakhir.");
-        }
-
-        if (res.status === 400) {
-          const errData: any = await res.json().catch(() => ({}));
-          throw new Error(
-            errData?.message || "Recipe conflicts with dietary restrictions."
-          );
-        }
-
-        if (res.ok) {
-          const plan = await res.json();
-          cachedLocalPlan = plan;
-          return plan;
-        }
-      } catch (err: any) {
-        if (/conflicts|Sesi Anda/i.test(String(err?.message || ""))) {
-          throw err;
-        }
-      }
-    }
-
-    const newRecipe = MOCK_RECIPES.find((r) => r.id === newRecipeId);
-    if (!newRecipe) return currentPlan;
-    if (
-      !isRecipeEligible(newRecipe, {
-        allergies: currentPlan.preferences.allergies,
-        dietaryRestrictions: currentPlan.preferences.dietaryRestrictions,
-      })
-    ) {
-      throw new Error("Recipe conflicts with dietary restrictions.");
-    }
-
-    const slots = currentPlan.preferences.preferredMealSlots || [
-      "Breakfast",
-      "Lunch",
-      "Dinner",
-      "Snack",
-    ];
-    const slotTarget = getSlotCalorieTarget(
-      currentPlan.preferences.dailyCalorieTarget || 2000,
-      slot,
-      slots
-    );
-
-    const updatedDays = currentPlan.days.map((day, idx) => {
-      if (idx !== dayIndex) return day;
-
-      const updatedMeals = day.meals.map((m) =>
-        m.slot === slot
-          ? {
-              slot,
-              recipe: newRecipe,
-              selectionReasons: explainRecipeSelection(newRecipe, {
-                slotCalorieTarget: slotTarget,
-                dailyBudgetIdr: currentPlan.preferences.dailyBudgetIdr,
-                allergies: currentPlan.preferences.allergies,
-                dietaryRestrictions: currentPlan.preferences.dietaryRestrictions,
-              }),
-              ingredientsToVerify: inspectIngredientsToVerify(
-                newRecipe,
-                currentPlan.preferences.allergies
-              ),
-            }
-          : m
-      );
-
-      const dayCals = updatedMeals.reduce((sum, m) => sum + (m.recipe.calories || 0), 0);
-      const dayP = updatedMeals.reduce(
-        (sum, m) => sum + (m.recipe.nutrition?.proteinGrams || 0),
-        0
-      );
-      const dayC = updatedMeals.reduce(
-        (sum, m) => sum + (m.recipe.nutrition?.carbsGrams || 0),
-        0
-      );
-      const dayF = updatedMeals.reduce(
-        (sum, m) => sum + (m.recipe.nutrition?.fatGrams || 0),
-        0
-      );
-      const dayFib = updatedMeals.reduce(
-        (sum, m) => sum + (m.recipe.nutrition?.fiberGrams || 0),
-        0
-      );
-      const dayCost = updatedMeals.reduce(
-        (sum, m) => sum + (m.recipe.estimatedCostIdr || 0),
-        0
-      );
-
-      return {
-        ...day,
-        meals: updatedMeals,
-        totals: {
-          calories: dayCals,
-          proteinGrams: dayP,
-          carbsGrams: dayC,
-          fatGrams: dayF,
-          fiberGrams: dayFib,
-          estimatedCostIdr: dayCost,
-        },
-      };
-    });
-
-    const totalWeeklyCals = updatedDays.reduce((sum, d) => sum + d.totals.calories, 0);
-    const totalWeeklyCost = updatedDays.reduce(
-      (sum, d) => sum + d.totals.estimatedCostIdr,
-      0
-    );
-
-    const updatedPlan: MealPlanRecord = {
-      ...currentPlan,
-      days: updatedDays,
-      summary: {
-        ...currentPlan.summary,
-        weeklyCalories: totalWeeklyCals,
-        averageDailyCalories: Math.round(totalWeeklyCals / 7),
-        weeklyEstimatedCostIdr: totalWeeklyCost,
-        averageDailyEstimatedCostIdr: Math.round(totalWeeklyCost / 7),
-      },
-      updatedAt: new Date().toISOString(),
-    };
-
-    cachedLocalPlan = updatedPlan;
-    return updatedPlan;
+    return this.writePlan("replace-meal", { dayIndex, slot, newRecipeId, currentPlan }, token);
   },
 };

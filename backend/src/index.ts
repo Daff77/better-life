@@ -3,7 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { env, isOriginAllowed } from "./config/env.js";
-import { ensureDbReady, getDatabaseMetadata } from "./db/index.js";
+import { checkDatabaseReadiness, ensureDbReady, getDatabaseMetadata } from "./db/index.js";
 import { authRouter } from "./routes/auth.js";
 import { profileRouter } from "./routes/profile.js";
 import { mealsRouter } from "./routes/meals.js";
@@ -70,7 +70,7 @@ app.use("/api", (_req, res, next) => {
 });
 
 // Ensure Database Migrations & Connection Are Ready Before All API Routes (including /api/assistant)
-app.use(async (_req, _res, next) => {
+app.use("/api", async (_req, _res, next) => {
   try {
     await ensureDbReady();
     next();
@@ -108,10 +108,17 @@ const authLimiter = rateLimit({
 });
 
 // 6. Health Check Endpoint
-app.get("/health", (_req: Request, res: Response) => {
+app.get("/live", (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ status: "ok" });
+});
+
+app.get("/health", async (_req: Request, res: Response) => {
+  const ready = await checkDatabaseReadiness();
   const dbMeta = getDatabaseMetadata();
-  res.json({
-    status: "ok",
+  res.setHeader("Cache-Control", "no-store");
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "ok" : "unavailable",
     service: "better-life-backend",
     timestamp: new Date().toISOString(),
     environment: env.NODE_ENV,

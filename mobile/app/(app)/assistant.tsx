@@ -114,7 +114,7 @@ export default function AssistantScreen() {
           <AppButton style={{ flex: 1 }} title="Tanya nutrisi" variant="outline" onPress={() => { setMode("chat"); setError(""); }} />
           <AppButton style={{ flex: 1 }} title="Foto · Premium" variant={mode === "photo" ? "primary" : "outline"} onPress={() => { setMode("photo"); setError(""); }} />
         </View>
-        <AppText style={{ color: "#56605a", fontSize: 13 }}>Foto diproses AI. Hindari info sensitif.</AppText>
+        <AppText style={{ color: "#56605a", fontSize: 13 }}>Foto dan keterangan dikirim ke OpenAI untuk estimasi. Better Life tidak menyimpan foto di riwayat chat. Hindari informasi pribadi.</AppText>
         {!isPremium ? <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}><AppText weight="bold" style={{ fontSize: 20 }}>Estimasi foto untuk Premium</AppText><AppText>Kenali makanan dari foto lalu simpan ke jurnal.</AppText><AppButton title="Lihat paket Premium" onPress={() => router.push("/(app)/upgrade")} /></View> : <>
           <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
             <AppText weight="bold">Ambil atau pilih foto makanan</AppText>

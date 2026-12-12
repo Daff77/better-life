@@ -56,4 +56,18 @@ describe("Backend Activity API Integration", () => {
     assert.equal(res.body.exerciseCalories, Math.round(res.body.steps * 0.04));
     assert.equal(res.body.exerciseDurationMinutes, Math.round(res.body.steps / 100));
   });
+
+  it("keeps simultaneous water deltas and an independent step edit", async () => {
+    const date = "2026-11-18";
+    const headers = { Authorization: `Bearer ${authToken}` };
+    const updates = await Promise.all([
+      ...Array.from({ length: 4 }, () =>
+        request(app).post("/api/activity/water").set(headers).send({ date, glasses: 1 })),
+      request(app).post("/api/activity/steps").set(headers).send({ date, steps: 1234 }),
+    ]);
+    assert.ok(updates.every((response) => response.status === 200));
+    const result = await request(app).get("/api/activity").set(headers).query({ date });
+    assert.equal(result.body.steps, 1234);
+    assert.equal(result.body.waterGlasses, 4);
+  });
 });

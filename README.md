@@ -1,15 +1,14 @@
 # 🌱 Better Life — Nutrition & Healthy Living Ecosystem
 
 [![CI / Production Readiness Checks](https://github.com/Daff77/better-life/actions/workflows/ci.yml/badge.svg)](https://github.com/Daff77/better-life/actions/workflows/ci.yml)
-[![Node.js](https://img.shields.io/badge/Node.js-v20%2B-green.svg)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-v22-green.svg)](https://nodejs.org/)
 [![React Native](https://img.shields.io/badge/React%20Native-0.88-blue.svg)](https://reactnative.dev/)
 [![Expo](https://img.shields.io/badge/Expo%20SDK-58-black.svg)](https://expo.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x%20%2F%20Strict-blue.svg)](https://www.typescriptlang.org/)
 [![CI](https://github.com/Daff77/better-life/actions/workflows/ci.yml/badge.svg)](https://github.com/Daff77/better-life/actions/workflows/ci.yml)
 [![Design System](https://img.shields.io/badge/Design%20System-Impeccable%20Craft-emerald.svg)](DESIGN.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Better Life** is a full-stack, clinically grounded health, nutrition, and daily calorie management ecosystem built with **React Native (Expo SDK 54 / RN 0.81)**, **Express**, **TypeScript (Strict)**, and **PostgreSQL with Drizzle ORM**. It features validated Mifflin-St Jeor metabolic calculations, budget-aware local meal planning, tactile spring animations, security-hardened authentication, and a calm Vialo-inspired design system architecture.
+> **Better Life** is a nutrition and daily calorie management app built with **React Native (Expo SDK 58 / RN 0.88)**, **Express**, **TypeScript (Strict)**, and **PostgreSQL with Drizzle ORM**. It features calorie estimates based on Mifflin-St Jeor, budget-aware local meal planning, tactile spring animations, security-hardened authentication, and a calm Vialo-inspired design system architecture.
 
 ---
 
@@ -35,7 +34,7 @@
 
 ## 📖 Project Overview
 
-**Better Life** bridges the gap between clinical nutrition precision, user budget realities, and modern mobile app craftsmanship. Unlike typical calorie trackers that force static estimates or western grocery budgets, Better Life:
+**Better Life** helps users log meals, estimate nutrition targets, and plan meals around a budget. Unlike typical calorie trackers that force static estimates or western grocery budgets, Better Life:
 1. **Personalizes Metablism:** Automatically derives Basal Metabolic Rate (BMR) and Total Daily Energy Expenditure (TDEE) using the Mifflin-St Jeor formula with goals for fat loss, maintenance, or muscle hypertrophy.
 2. **Respects Local Economics:** Offers tailored meal planning categorized by realistic local budget tiers (e.g. Under Rp 20,000 / Under Rp 35,000 per meal).
 3. **Enforces Design Craft:** Adheres to a strict design system ([`DESIGN.md`](DESIGN.md)) with Apple-grade tactile spring feedback, tabular numeral formatting, and zero AI-slop visual standards.
@@ -98,15 +97,15 @@ graph TD
 
 | Feature | Description | Implementation Status | Verification |
 | :--- | :--- | :---: | :--- |
-| **Mifflin-St Jeor Engine** | Calculates BMR, TDEE, goal-adjusted calorie targets, and macro splits. | **Verified** | 17 Automated Unit Tests passing |
-| **Macronutrient Tracking** | Tracks Protein, Carbs, Fat, and Fiber proportionately with serving scale. | **Verified** | Verified in store and UI |
-| **Budget-Aware Meal Planning** | Filter recipes by slot and local price tiers (Under Rp 20k, Under Rp 35k). | **Verified** | Tested with local market estimates |
-| **JWT Authentication** | Bcrypt password hashing (10 rounds) + signed JWT Bearer verification. | **Verified** | 7 Integration Tests passing |
-| **IDOR Protected Meals API** | Meal deletion strictly verifies ownership against the authenticated JWT userId. | **Verified** | 8 Integration Tests passing |
-| **Step & Activity Tracking** | Logs daily steps with estimated kcal burn (~0.04 kcal/step) and duration. | **Verified** | 4 Integration Tests passing |
-| **Advanced Nutrition Analytics** | Multi-range (7d, 30d, custom) calorie trends, spending metrics, and report generation. | **Verified** | 12 Integration Tests passing |
-| **Premium Membership System** | Plan tier entitlements, active/canceled lifecycle states, and gating security. | **Verified** | 18 Integration Tests passing |
-| **CI / CD Automated Pipeline** | GitHub Actions workflow running linting, typechecks, tests, and build checks. | **Verified** | `.github/workflows/ci.yml` |
+| **Mifflin-St Jeor Engine** | Calculates BMR, TDEE, goal-adjusted calorie targets, and macro splits. | **Implemented** | Nutrition domain tests |
+| **Macronutrient Tracking** | Tracks Protein, Carbs, Fat, and Fiber proportionately with serving scale. | **Implemented** | Verified in store and UI |
+| **Budget-Aware Meal Planning** | Filter recipes by slot and local price tiers (Under Rp 20k, Under Rp 35k). | **Implemented** | Recipe catalog price estimates |
+| **JWT Authentication** | Bcrypt password hashing (10 rounds), signed sessions, and server-side revocation. | **Implemented** | Authentication integration tests |
+| **IDOR Protected Meals API** | Meal deletion strictly verifies ownership against the authenticated JWT userId. | **Implemented** | Meal isolation integration tests |
+| **Step & Activity Tracking** | Logs daily steps with estimated kcal burn (~0.04 kcal/step) and duration. | **Implemented** | Activity integration tests |
+| **Advanced Nutrition Analytics** | Multi-range (7d, 30d, custom up to 731 days) calorie trends, spending metrics, and report generation. | **Implemented** | Analytics integration tests |
+| **Premium Membership System** | Plan tier entitlements, active/canceled lifecycle states, and gating security. | **Implemented** | Subscription integration tests |
+| **CI Verification** | GitHub Actions workflow for build, typecheck, tests and mobile lint. | **Implemented** | `.github/workflows/ci.yml` |
 
 ---
 
@@ -137,7 +136,7 @@ Better Life follows a Scandinavian organic health aesthetic documented in [`DESI
 - **Storage:** Expo SecureStore for encrypted credentials and auth tokens
 
 ### Backend Service (`/backend`)
-- **Runtime:** [Node.js](https://nodejs.org/) v20+ / TypeScript 5.x
+- **Runtime:** [Node.js](https://nodejs.org/) 22.13+ / TypeScript 5.x
 - **Server Framework:** [Express.js](https://expressjs.com/)
 - **Security:** Helmet, Express Rate Limit, Bcrypt.js, JsonWebToken
 - **Database & ORM:** PostgreSQL 14+ with [Drizzle ORM](https://orm.drizzle.team/)
@@ -158,7 +157,7 @@ better-life/
 ├── assets/                   # Project branded icons and splash assets
 ├── backend/                  # REST API Express TypeScript service
 │   ├── src/
-│   │   ├── __tests__/        # Backend integration tests (65 tests)
+│   │   ├── __tests__/        # Backend integration tests
 │   │   ├── config/           # Environment variable schema validation
 │   │   ├── db/               # Drizzle schemas and database client
 │   │   ├── middleware/       # Auth (JWT verification) & Centralized error handler
@@ -198,7 +197,7 @@ better-life/
 
 ## ⚙️ Prerequisites & System Requirements
 
-- **Node.js:** v20.x or v22.x LTS ([Download Node.js](https://nodejs.org/))
+- **Node.js:** 22.13+ on the CI Node 22 line ([Download Node.js](https://nodejs.org/))
 - **npm:** v10.x+
 - **PostgreSQL:** v14+ (Local service or cloud-hosted via Neon/Supabase)
 - **Expo Go:** Installed on your physical device (iOS / Android) or Android Studio / iOS Simulator.
@@ -356,7 +355,7 @@ All backend endpoints are prefixed with `/api`. Protected routes require an `Aut
 
 ### Activity & Steps
 - `GET /api/activity` — *(Protected)* Fetch daily steps, hydration glasses, and calorie expenditure.
-- `POST /api/activity/sync`, `POST /api/activity/steps`, `POST /api/activity/water` — *(Protected)* Sync daily steps and water intake.
+- `PUT /api/activity`, `POST /api/activity/steps`, `POST /api/activity/water` — *(Protected)* Sync daily steps and water intake.
 
 ---
 
@@ -387,7 +386,7 @@ npx eas-cli build -p ios --profile production
 
 A previous production audit is available in the [project report](docs/reports/REPORT.md), covering:
 - Zero TypeScript compiler diagnostics (`tsc --noEmit`).
-- 99 passing automated tests.
+- Run the current suites to verify the checked-out revision. Historical counts are recorded in docs/audit/.
 - Sanitized input validation through Zod schemas.
 - Complete adherence to Antislop rules and Impeccable UI standards.
 
@@ -395,7 +394,7 @@ A previous production audit is available in the [project report](docs/reports/RE
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE).
+The root package manifest lists ISC. The mobile directory retains the [Expo template license](mobile/LICENSE).
 
 ## Asisten AI
 
@@ -403,11 +402,11 @@ Buka Asisten AI dari bagian perencanaan dashboard. Chat nutrisi dan foto kamera/
 
 Atur `OPENAI_API_KEY` dan opsional `OPENAI_MODEL=gpt-4.1-mini` di `backend/.env`, lalu restart backend. Jangan menaruh key di variabel EXPO_PUBLIC_. Tanpa key, UI menampilkan pesan konfigurasi, tanpa hasil palsu.
 
-Endpoint terautentikasi: POST /api/assistant/chat dan POST /api/assistant/photo, dibatasi 10 permintaan/menit per akun. Foto JPEG/PNG/WebP maksimal sekitar 4 MB. Pesan/foto dikirim ke OpenAI saat pengguna menjalankan aksi, tanpa otomatis mengirim profil kesehatan. Chat dan foto tidak disimpan ke database aplikasi. Chat memberi informasi umum; estimasi foto tidak memastikan keamanan alergi.
+Endpoint terautentikasi: POST /api/assistant/chat dan POST /api/assistant/photo, dibatasi 10 permintaan/menit per akun. Foto JPEG/PNG/WebP maksimal sekitar 4 MB. Pesan/foto dikirim ke OpenAI saat pengguna menjalankan aksi, tanpa otomatis mengirim profil kesehatan. Riwayat chat disimpan di akun dan dapat dihapus melalui menu riwayat. Apple atau Android dapat menyimpan cache perangkat. Foto dan keterangan permintaan foto tidak ditambahkan ke riwayat chat. Chat memberi informasi umum; estimasi foto tidak memastikan keamanan alergi.
 
 Referensi integrasi: https://developers.openai.com/api/reference/resources/chat
 
-Provider kompatibel OpenAI juga didukung melalui `AI_BASE_URL`, `AI_API_KEY`, dan `AI_MODEL` di backend/.env. `AI_VISION_MODEL` dapat diisi dengan model penerima gambar yang berbeda. Dukungan gambar bergantung provider/model.
+Di lingkungan pengembangan, provider pengganti yang kompatibel dapat digunakan melalui `AI_BASE_URL`, `AI_API_KEY`, dan `AI_MODEL` di backend/.env. `AI_VISION_MODEL` dapat diisi dengan model penerima gambar yang berbeda. Produksi menggunakan endpoint OpenAI. Sebelum peluncuran, konfirmasi kebijakan retensi chat, dan foto sesuai kontrak dan pengaturan API yang digunakan.
 
 Chat Asisten AI menggunakan gelembung pesan dan composer di bawah. Riwayat percakapan disimpan per akun pada perangkat melalui penyimpanan existing, dengan chat baru, buka ulang, hapus, serta kirim ulang pesan yang belum mendapat jawaban. Riwayat belum disinkronkan antarperangkat; data lokal hilang jika penyimpanan aplikasi dihapus. Pesan pengguna disimpan sebelum request AI.
 

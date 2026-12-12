@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend-checks:
-    name: Backend Lint, Typecheck & Integration Tests
+    name: Backend Typecheck, Build & Integration Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -63,7 +63,7 @@ jobs:
         working-directory: mobile
         run: npm run lint
 
-      - name: Run Nutrition Domain Unit Tests
+      - name: Run Mobile Tests
         working-directory: mobile
         run: npm test
 

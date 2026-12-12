@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { isValidDateKey } from "@better-life/shared";
+import { isSupportedAnalyticsWindow, isValidDateKey, MAX_ANALYTICS_DAYS } from "@better-life/shared";
 import { authMiddleware } from "../middleware/auth.js";
 import { requireEntitlement } from "../middleware/entitlement.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
@@ -49,10 +49,12 @@ analyticsRouter.get(
     const todayParam = typeof req.query.today === "string" ? req.query.today : undefined;
     const refDate = resolveReferenceDate(todayParam);
 
+    const dates = AnalyticsEngine.generateDateKeys("7d", undefined, undefined, refDate);
+    const window = { start: dates[0], end: refDate };
     const [meals, profile, activities] = await Promise.all([
-      mealRepository.listByUser(userId),
+      mealRepository.listByUser(userId, window),
       profileRepository.findByUserId(userId),
-      activityRepository.listByUser(userId),
+      activityRepository.listByUser(userId, window),
     ]);
 
     const targetCalories = profile?.targetCalories || 2000;
@@ -113,20 +115,21 @@ analyticsRouter.get(
           message: "Valid startDate and endDate (YYYY-MM-DD) are required when range is custom.",
         });
       }
-      if (startDate > endDate) {
+      if (!isSupportedAnalyticsWindow(startDate, endDate)) {
         return res.status(400).json({
           error: "INVALID_QUERY_PARAMS",
-          message: "startDate must not be after endDate.",
+          message: `startDate must not be after endDate and the range cannot exceed ${MAX_ANALYTICS_DAYS} days.`,
         });
       }
     }
 
+    const refDate = resolveReferenceDate(today);
+    const dates = AnalyticsEngine.generateDateKeys(range, startDate, endDate, refDate);
     const [meals, profile] = await Promise.all([
-      mealRepository.listByUser(userId),
+      mealRepository.listByUser(userId, { start: dates[0], end: dates[dates.length - 1] }),
       profileRepository.findByUserId(userId),
     ]);
     const targetCalories = profile?.targetCalories || 2000;
-    const refDate = resolveReferenceDate(today);
 
     const analytics = AnalyticsEngine.computeAnalytics(
       userId,
@@ -158,8 +161,10 @@ analyticsRouter.get(
     }
     const userId = req.user!.userId;
     const todayParam = typeof req.query.today === "string" ? req.query.today : undefined;
+    const refDate = resolveReferenceDate(todayParam);
+    const dates = AnalyticsEngine.generateDateKeys("7d", undefined, undefined, refDate);
     const [meals, profile] = await Promise.all([
-      mealRepository.listByUser(userId),
+      mealRepository.listByUser(userId, { start: dates[0], end: refDate }),
       profileRepository.findByUserId(userId),
     ]);
     const targetCalories = profile?.targetCalories || 2000;
@@ -171,7 +176,7 @@ analyticsRouter.get(
       "7d",
       undefined,
       undefined,
-      resolveReferenceDate(todayParam)
+      refDate
     );
 
     const dailyBreakdown = analytics.dailyTrends.map((point) => ({
@@ -185,9 +190,6 @@ analyticsRouter.get(
       goalMet: point.adherenceStatus === "on_target",
     }));
 
-    const dailyDelta = analytics.summary.targetComparison.deltaKcal;
-    const estimatedWeightDeltaKg = Math.round(((dailyDelta * 30) / 7700) * 100) / 100;
-
     return res.json({
       period: "weekly",
       loggedEntriesCount: analytics.consistency.totalMealsLogged,
@@ -198,7 +200,6 @@ analyticsRouter.get(
       dailyBreakdown,
       spending: analytics.spending,
       monthlyProjection: {
-        estimatedWeightDeltaKg,
         targetConsistencyDays: Math.round((analytics.consistency.dataCoveragePercentage / 100) * 30),
       },
       narrative: analytics.narrative,

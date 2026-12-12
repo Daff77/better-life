@@ -2,14 +2,13 @@ import { fetchApi } from "@/lib/api/transport";
 import { FoodItem, FoodItemSchema } from "@/lib/schemas";
 import { MOCK_RECIPES } from "@/data/mockRecipes";
 import { sessionStorage } from "@/lib/sessionStorage";
-import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { API_BASE_URL } from "./config";
 
 function applyOfflineEntitlementGate(recipe: FoodItem): FoodItem {
-  const isPremiumMember = useSubscriptionStore.getState().isPremium;
-  if (recipe.isPremium && !isPremiumMember) {
+  if (recipe.isPremium) {
     return {
       ...recipe,
+      isLocked: true,
       instructions: [
         {
           step: 1,

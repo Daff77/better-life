@@ -111,7 +111,7 @@ export class MealPlannerEngine {
 
     const slotWeights = this.getSlotWeights(slots);
     const targetDailyCalories = preferences.dailyCalorieTarget || 2000;
-    const targetDailyBudget = preferences.dailyBudgetIdr || 50000;
+    const targetDailyBudget = preferences.dailyBudgetIdr ?? 50000;
 
     const recentRecipeHistory: Map<string, number> = new Map();
     const days: MealPlanDay[] = [];
@@ -157,9 +157,20 @@ export class MealPlannerEngine {
 
           const calDiff = Math.abs(recipe.calories - slotCalorieTarget);
           score += calDiff * 1.5;
+          const macros = preferences.macroTargets;
+          if (macros) {
+            const weight = slotWeights[slot];
+            score += Math.abs(recipe.nutrition.proteinGrams - macros.proteinGrams * weight) * 4;
+            score += Math.abs(recipe.nutrition.carbsGrams - macros.carbsGrams * weight) * 4;
+            score += Math.abs(recipe.nutrition.fatGrams - macros.fatGrams * weight) * 9;
+          }
+          const tags = (recipe.dietaryTags ?? []).map((tag) => tag.toLowerCase().replaceAll("-", " "));
+          if (preferences.foodPreferences.some((tag) => tags.includes(tag.toLowerCase().replaceAll("-", " ")))) {
+            score -= 50;
+          }
 
           const cost = recipe.estimatedCostIdr || 0;
-          if (cost > slotBudgetLimit && slotBudgetLimit > 0) {
+          if (cost > slotBudgetLimit) {
             score += ((cost - slotBudgetLimit) / 1000) * 15;
           } else if (cost > 0) {
             score -= 50;
@@ -274,7 +285,7 @@ export class MealPlannerEngine {
       },
       tradeOffNotes,
       disclaimer:
-        "Nutritional values and grocery prices are calibrated from verified whole-food ingredient databases and regional retail averages. This personalized plan supports mindful wellness and does not substitute for clinical medical therapy.",
+        "Nutrients and meal costs are estimates from the recipe catalog. Ingredient prices are unavailable in the shopping list.",
     };
 
     const shoppingList = this.generateShoppingList(days);
@@ -316,12 +327,12 @@ export class MealPlannerEngine {
             const existing = bucket.get(normName)!;
             bucket.set(normName, {
               amount: `${existing.amount} + ${ing.amount}`,
-              estimatedCostIdr: (existing.estimatedCostIdr || 0) + 5000,
+
             });
           } else {
             bucket.set(normName, {
               amount: ing.amount,
-              estimatedCostIdr: 10000,
+
             });
           }
         }

@@ -35,7 +35,6 @@ interface AuthState {
     verificationCode?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   requestEmailVerification: (email: string) => Promise<{ success: boolean; error?: string }>;
-  checkEmailAvailability: (email: string) => Promise<{ available: boolean; error?: string }>;
   logout: (options?: { reason?: string }) => Promise<void>;
   clearSessionNotice: () => void;
   setOnboardingCompleted: (completed: boolean) => Promise<void>;
@@ -240,30 +239,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         onboardingCompleted: false,
         isLoading: false,
       });
-    }
-  },
-
-  checkEmailAvailability: async (email: string) => {
-    const trimmed = email.trim().toLowerCase();
-    try {
-      const res = await fetchWithTimeout(`${API_BASE_URL}/auth/check-email`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmed }),
-      });
-      if (!res.ok) {
-        return {
-          available: false,
-          error: "Gagal memeriksa ketersediaan email. Pastikan format email benar.",
-        };
-      }
-      const data: any = await res.json();
-      return { available: Boolean(data.available) };
-    } catch {
-      return {
-        available: false,
-        error: "Server pendaftaran tidak dapat dihubungi. Periksa koneksi internet Anda.",
-      };
     }
   },
 

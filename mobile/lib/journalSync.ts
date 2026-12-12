@@ -298,12 +298,9 @@ function updateStoreFromQueue(
 
 function waitAbortable(ms: number, expectedRevision: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const t = setTimeout(() => {
+    setTimeout(() => {
       resolve(expectedRevision === accountRevision());
     }, ms);
-    if (typeof (t as any)?.unref === "function") {
-      (t as any).unref();
-    }
   });
 }
 
@@ -347,9 +344,6 @@ async function sendSingleOperation(
   const controller = new AbortController();
   activeAbortController = controller;
   const timeoutId = setTimeout(() => controller.abort(), syncConfig.requestTimeoutMs);
-  if (typeof (timeoutId as any)?.unref === "function") {
-    (timeoutId as any).unref();
-  }
 
   try {
     const response = await fetchApi(`${API_BASE_URL}${item.path}`, {
@@ -555,9 +549,6 @@ export async function pullServerMealsIntoJournal(expectedRevision = accountRevis
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), syncConfig.requestTimeoutMs);
-  if (typeof (timeoutId as any)?.unref === "function") {
-    (timeoutId as any).unref();
-  }
 
   try {
     const res = await fetchApi(`${API_BASE_URL}/meals`, {

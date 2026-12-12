@@ -37,8 +37,15 @@ test("Stage 5, Stage 6 & Stage 7: per-account reminders, OS notification schedul
 
   // Offline fetch mock unless testing subscription readiness
   let plansReadinessPayload: any = null;
-  const fetchMock = mock.method(globalThis, "fetch", async (urlInput: any) => {
+  let restoreResponses: number[] = [];
+  const acknowledgedBatches: { meals?: unknown[]; activities?: unknown[] }[] = [];
+  const fetchMock = mock.method(globalThis, "fetch", async (urlInput: any, init?: RequestInit) => {
     const url = String(urlInput);
+    if (url.endsWith("/profile/restore") && restoreResponses.length > 0) {
+      const status = restoreResponses.shift()!;
+      if (status === 200) acknowledgedBatches.push(JSON.parse(String(init?.body)));
+      return new Response(null, { status });
+    }
     if (url.endsWith("/subscription/plans") && plansReadinessPayload) {
       return {
         ok: true,
@@ -64,6 +71,7 @@ test("Stage 5, Stage 6 & Stage 7: per-account reminders, OS notification schedul
     const {
       exportAccountBackupJson,
       restoreAccountBackupJson,
+      flushPendingAccountRestore,
     } = require("../accountBackup");
     const { useSubscriptionStore } = require("../../stores/useSubscriptionStore");
 
@@ -340,6 +348,28 @@ test("Stage 5, Stage 6 & Stage 7: per-account reminders, OS notification schedul
       1,
       "Repeated restore of the same backup must never duplicate journal entries"
     );
+
+    const largeBackup = JSON.parse(exported.json);
+    largeBackup.meals = Array.from({ length: 2001 }, (_, index) => ({
+      ...largeBackup.meals[0],
+      id: `backup-meal-${index}`,
+      name: `Recipe ${index}`,
+      estimatedCostIdr: 12345,
+    }));
+    largeBackup.activities = Array.from({ length: 401 }, (_, index) => ({
+      date: new Date(Date.UTC(2024, 0, 1 + index)).toISOString().slice(0, 10),
+      steps: 1234,
+    }));
+    restoreResponses = [200, 200, 503];
+    const partial = await restoreAccountBackupJson(JSON.stringify(largeBackup));
+    assert.equal(partial.serverStatus, "pending");
+    assert.equal(useJournalStore.getState().getJournal("2026-11-18").entries.find(
+      (entry: { id: string }) => entry.id === "backup-meal-0"
+    )?.estimatedCostIdr, 12345);
+    restoreResponses = [200, 200, 200, 200];
+    assert.equal(await flushPendingAccountRestore(), "synced");
+    assert.equal(acknowledgedBatches.reduce((sum, batch) => sum + (batch.meals?.length ?? 0), 0), 2001);
+    assert.equal(acknowledgedBatches.reduce((sum, batch) => sum + (batch.activities?.length ?? 0), 0), 401);
 
     // 5. Stage 7: Payment readiness defaults to unconfigured (canCheckout=false) and never fakes Premium
     plansReadinessPayload = {

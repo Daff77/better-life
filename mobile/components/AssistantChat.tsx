@@ -447,7 +447,7 @@ export function AssistantChat({ request }: Props) {
           </Pressable>
         </View>
         <AppText style={{ color: Colors.neutral.muted, fontSize: 12, textAlign: "center" }}>
-          AI hanya referensi nutrisi, bukan diagnosis medis.
+          Pesan dan konteks chat dikirim ke OpenAI. Riwayat tersimpan di akun dan dapat dihapus dari menu riwayat. Hindari informasi pribadi.
         </AppText>
       </View>
 

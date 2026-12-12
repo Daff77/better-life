@@ -11,3 +11,17 @@ export function fetchApi(url: string, init?: RequestInit): Promise<Response> {
   if (headers.get("Authorization") === `Bearer ${COOKIE_SESSION_MARKER}`) headers.delete("Authorization");
   return fetch(url, { ...init, headers, credentials: "include" });
 }
+
+export async function fetchApiWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (init.signal?.aborted) controller.abort();
+  else init.signal?.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(onAbort, timeoutMs);
+  try {
+    return await fetchApi(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    init.signal?.removeEventListener("abort", onAbort);
+  }
+}

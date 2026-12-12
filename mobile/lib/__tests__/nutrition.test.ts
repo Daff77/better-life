@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { ageOn, birthDateKey } from "@better-life/shared";
 import {
   calculatePersonalizedPlan,
   calculateNutrientsForServing,
@@ -9,6 +10,13 @@ import {
 
 describe("Nutrition Domain Calculations & Unit Tests", () => {
   describe("Mifflin-St Jeor Engine & Macro Partitioning", () => {
+    it("uses completed years and accepts historical month formats", () => {
+      const date = { year: 2000, month: "Desember", day: 12 };
+      assert.equal(ageOn(date, new Date(2026, 11, 11, 12)), 25);
+      assert.equal(ageOn(date, new Date(2026, 11, 12, 12)), 26);
+      assert.equal(birthDateKey({ year: 2000, month: "02", day: 29 }), "2000-02-29");
+      assert.equal(birthDateKey({ year: 2001, month: "February", day: 29 }), null);
+    });
     it("should accurately calculate BMR, TDEE, and maintenance targets for male", () => {
       // 70kg, 175cm, 25 yo male:
       // BMR = 10*70 + 6.25*175 - 5*25 + 5 = 700 + 1093.75 - 125 + 5 = 1673.75 -> 1674

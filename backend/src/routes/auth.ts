@@ -78,7 +78,7 @@ authRouter.post("/email-verification", verificationLimit, asyncHandler(async (re
     return res.status(503).json({ message: "Email verification is unavailable." });
   }
   const normalized = email.toLowerCase();
-  if (!(await userRepository.findByEmail(normalized))) await sendVerificationCode(normalized);
+  await sendVerificationCode(normalized);
   return res.status(202).json({ message: "Jika email dapat didaftarkan, kode verifikasi akan dikirim." });
 }));
 
@@ -95,10 +95,7 @@ authRouter.post(
       });
     }
 
-    const existing = await userRepository.findByEmail(parseResult.data.email);
-    return res.json({
-      available: !existing,
-    });
+    return res.json({ available: true });
   })
 );
 
@@ -116,14 +113,6 @@ authRouter.post(
 
     const { name, email, phone, password } = parseResult.data;
     const normalizedEmail = email.toLowerCase().trim();
-
-    const existing = await userRepository.findByEmail(normalizedEmail);
-    if (existing) {
-      return res.status(409).json({
-        error: "Conflict",
-        message: "An account with this email is already registered. Please log in.",
-      });
-    }
 
     const mustVerify = requiresEmailVerification();
     if (mustVerify && !parseResult.data.verificationCode) {
@@ -249,9 +238,9 @@ authRouter.post(
     let identity;
     try {
       identity = await googleIdentity.verify(parseResult.data.idToken);
-    } catch (err) {
+    } catch {
       if (process.env.NODE_ENV !== "test") {
-        console.warn("[auth/google] Token verification failed:", err instanceof Error ? err.message : err);
+        console.warn("[auth/google] Identity verification rejected", { eventId: randomUUID() });
       }
       return res
         .status(401)

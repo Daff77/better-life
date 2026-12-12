@@ -6,6 +6,7 @@ import { activityApi } from "../api/activityApi";
 test("daily activity storage isolates accounts, survives repeated reads, serializes writes and reports failures", async () => {
   const data = new Map<string, string>();
   let blocked = false;
+  let signIn = false;
   const secureStore = {
     getItemAsync: async (key: string) => data.get(key) ?? null,
     setItemAsync: async (key: string, value: string) => {
@@ -24,6 +25,12 @@ test("daily activity storage isolates accounts, survives repeated reads, seriali
     function (this: unknown, name: string, ...args: unknown[]) {
       if (name === "react-native") return { Platform: { OS: "ios" } };
       if (name === "expo-secure-store") return secureStore;
+      if (name === "@/lib/sessionStorage") {
+        return { sessionStorage: { getSession: async () => signIn
+          ? { token: "audit-session", user: { id: "account-id", email: "alice@example.invalid" } }
+          : null } };
+      }
+      if (name === "@/lib/api/config") return { API_BASE_URL: "http://localhost:4000/api" };
       return original.apply(this, [name, ...args]);
     }
   );
@@ -58,6 +65,23 @@ test("daily activity storage isolates accounts, survives repeated reads, seriali
       (await activityApi.getActivityStats("alice", "2026-11-16")).steps,
       12000
     );
+    signIn = true;
+    const fetchMock = mock.method(globalThis, "fetch", async () => Response.json({
+      steps: 4321,
+      sensorSteps: 0,
+      manualSteps: 4321,
+      waterGlasses: 2,
+    }));
+    try {
+      const remote = await activityApi.getActivityStats("account-id", "2026-11-18");
+      assert.equal(remote.steps, 4321);
+      assert.equal(remote.exerciseCalories, 173);
+      assert.equal(remote.waterGlasses, 2);
+      assert.equal((await activityApi.getActivityStats("another-id", "2026-11-18")).steps, 0);
+      assert.equal(fetchMock.mock.callCount(), 1);
+    } finally {
+      fetchMock.mock.restore();
+    }
   } finally {
     replacement.mock.restore();
   }

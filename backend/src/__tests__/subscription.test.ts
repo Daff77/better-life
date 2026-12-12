@@ -313,6 +313,42 @@ describe("Backend Premium Membership & Entitlements Security Suite", () => {
       assert.equal((await subscriptionService.getStatusResponse(freeUserId)).tier, "free");
     });
 
+    it("requires a production checkout return and sends it to Stripe", async (t) => {
+      const overrides = {
+        NODE_ENV: "production",
+        STRIPE_SECRET_KEY: "stripe_fixture_key",
+        STRIPE_WEBHOOK_SECRET: "stripe_fixture_webhook",
+        STRIPE_PRICE_MONTHLY: "price_monthly_fixture",
+        STRIPE_PRICE_ANNUAL: "price_annual_fixture",
+        STRIPE_CHECKOUT_RETURN_URL: "",
+      };
+      const previous = new Map(Object.keys(overrides).map((key) => [key, process.env[key]]));
+      const originalOrigin = env.CORS_ORIGIN;
+      t.after(() => {
+        for (const [key, value] of previous) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+        env.CORS_ORIGIN = originalOrigin;
+      });
+      Object.assign(process.env, overrides);
+      env.CORS_ORIGIN = "https://app.example.invalid";
+      assert.equal(subscriptionService.getPaymentReadiness().canCheckout, false);
+      await assert.rejects(subscriptionService.checkout(freeUserId, "monthly"), /return URL/);
+      process.env.STRIPE_CHECKOUT_RETURN_URL = "https://app.example.invalid/checkout-return";
+      const stripe = t.mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => {
+        const body = new URLSearchParams(String(init?.body));
+        assert.equal(body.get("success_url"),
+          "https://app.example.invalid/checkout-return?checkout=success&session_id={CHECKOUT_SESSION_ID}");
+        assert.equal(body.get("cancel_url"), "https://app.example.invalid/checkout-return?checkout=cancelled");
+        return Response.json({ id: "cs_test_return", url: "https://checkout.stripe.com/fixture" });
+      });
+      assert.equal(subscriptionService.getPaymentReadiness().canCheckout, true);
+      const checkout = await subscriptionService.checkout(freeUserId, "monthly");
+      assert.equal(stripe.mock.callCount(), 1);
+      assert.equal(checkout.isPremium, false);
+    });
+
     it("validates Stripe checkout readiness and fulfills a confirmed payment once", async (t) => {
       const secret = "whsec_test_verified_secret_key_123456";
       process.env.STRIPE_WEBHOOK_SECRET = secret;

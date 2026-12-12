@@ -6,7 +6,7 @@ Kartu Langkah di Beranda membuka `/steps`. Pengguna dapat mengaktifkan sensor, m
 - iOS: Core Motion menyediakan total sejak tengah malam, dibaca kembali saat aplikasi aktif.
 - Android: Health Connect dibaca dengan izin `READ_STEPS`, menggunakan agregasi total untuk menghindari penjumlahan record tumpang tindih dari beberapa sumber. Riwayat memerlukan penyedia data langkah yang menulis ke Health Connect; ketersediaan Health Connect saja tidak menjamin ada data.
 - Tidak ada layanan penghitung langkah milik Better Life yang berjalan terus setelah aplikasi ditutup. Langkah yang terlewat dilengkapi dari riwayat yang tersedia ketika aplikasi dibuka kembali. Tanpa riwayat, aplikasi hanya menjamin penghitungan selama sensor aktif.
-- Data tersimpan lokal per akun dan tanggal kalender perangkat: SecureStore di Android/iOS dan localStorage di web. Belum ada sinkronisasi ke backend atau antarperangkat.
+- Data tersimpan lokal per akun dan tanggal kalender perangkat: SecureStore di Android/iOS dan localStorage di web. Perangkat menyimpan aktivitas per ID akun. Aplikasi mengirim aktivitas ke backend dan mencoba lagi ketika koneksi tersedia. Perangkat baru memuat total yang tersimpan di server.
 - Tidak ada batas 8.000 langkah. Target tetap 6.000, sedangkan progres visual maksimal 100%.
 - Total manual dan sensor memakai angka terbesar, tidak dijumlahkan. Total manual dapat dikoreksi turun, tetapi tidak menghapus langkah dari sensor.
 - Preferensi aktif/nonaktif disimpan per akun. Pergantian hari membuat catatan baru dan mengganti langganan sensor; pergantian akun menghentikan listener akun sebelumnya. Menonaktifkan pelacakan menghentikan pembacaan aplikasi, tanpa mencabut izin sistem atau menghapus data.
@@ -25,7 +25,7 @@ Build iOS memerlukan macOS/Xcode atau layanan build iOS. Setelah terpasang, buka
 
 Sebelum distribusi publik, verifikasi halaman penjelasan izin/kebijakan privasi dari dialog Health Connect dan deklarasi akses data kesehatan sesuai kebutuhan distribusi aplikasi.
 
-## Validasi perangkat lunak
+## Hasil validasi historis sebelum audit 12 Desember 2026
 
 - PASS: `npm run typecheck`.
 - PASS: 41 tes mobile, termasuk sumber sensor tiruan, izin ditolak/permanen, Expo Go Android, riwayat iOS/Android, pelepasan listener, isolasi akun/tanggal, penulisan bersamaan, dan kegagalan storage.

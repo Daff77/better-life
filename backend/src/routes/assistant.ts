@@ -67,6 +67,11 @@ function resolveValidatedAiBaseUrl(): string {
   if (parsed.protocol !== "https:" && process.env.NODE_ENV === "production") {
     throw Object.assign(new Error("Penyedia AI belum dikonfigurasi dengan aman."), { status: 503 });
   }
+  if (process.env.NODE_ENV === "production" &&
+      (parsed.origin !== "https://api.openai.com" || parsed.pathname.replace(/\/+$/, "") !== "/v1" ||
+        parsed.search || parsed.hash)) {
+    throw Object.assign(new Error("Penyedia AI belum dikonfigurasi dengan aman."), { status: 503 });
+  }
   if (process.env.NODE_ENV !== "test" && isDisallowedAiHost(parsed.hostname)) {
     throw Object.assign(new Error("Penyedia AI belum dikonfigurasi dengan aman."), { status: 503 });
   }

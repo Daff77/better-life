@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
 import { formatLocalDateKey } from "@better-life/shared";
 import { env } from "../config/env.js";
 import { ensureDbReady } from "../db/index.js";
@@ -424,12 +424,27 @@ export const recipeRepository = {
 // ============================================================================
 // 4. MEAL JOURNAL REPOSITORY
 // ============================================================================
+type DateWindow = { start: string; end: string };
+
+function localMidnight(date: string, offset = 0): Date {
+  const [year, month, day] = date.split("-").map(Number);
+  const result = new Date(0);
+  result.setFullYear(year, month - 1, day + offset);
+  result.setHours(0, 0, 0, 0);
+  return result;
+}
+
 export const mealRepository = {
-  async listByUser(userId: string, dateKey?: string): Promise<LoggedMealEntity[]> {
-    const db = (await ensureDbReady()) as any;
-    const condition = dateKey
-      ? and(eq(schema.loggedMeals.userId, userId), eq(schema.loggedMeals.dateKey, dateKey))
-      : eq(schema.loggedMeals.userId, userId);
+  async listByUser(userId: string, date?: string | DateWindow): Promise<LoggedMealEntity[]> {
+    const db = await ensureDbReady();
+    const table = schema.loggedMeals;
+    const dateFilter = typeof date === "string" ? eq(table.dateKey, date)
+      : date && or(
+        and(gte(table.dateKey, date.start), lte(table.dateKey, date.end)),
+        and(sql`coalesce(${table.dateKey}, '') = ''`,
+          gte(table.loggedAt, localMidnight(date.start)), lt(table.loggedAt, localMidnight(date.end, 1))),
+      );
+    const condition = and(eq(table.userId, userId), dateFilter);
     const rows = await db
       .select()
       .from(schema.loggedMeals)
@@ -438,8 +453,8 @@ export const mealRepository = {
     return rows.map(mapMealRow);
   },
 
-  async findById(userId: string, mealId: string): Promise<LoggedMealEntity | null> {
-    const db = (await ensureDbReady()) as any;
+  async findById(userId: string, mealId: string, db: any = undefined): Promise<LoggedMealEntity | null> {
+    db ??= (await ensureDbReady()) as any;
     const scopedId = toScopedMealPk(userId, mealId);
     const rows = await db
       .select()
@@ -477,7 +492,13 @@ export const mealRepository = {
     db ??= (await ensureDbReady()) as any;
     const now = new Date();
     const rawId = input.id || `meal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const pk = toScopedMealPk(userId, rawId);
+    const scopedId = toScopedMealPk(userId, rawId);
+    // Older databases may still contain a row with an unscoped primary key.
+    const [legacy] = input.id && scopedId !== rawId
+      ? await db.select({ id: schema.loggedMeals.id }).from(schema.loggedMeals)
+        .where(and(eq(schema.loggedMeals.userId, userId), eq(schema.loggedMeals.id, rawId))).limit(1)
+      : [];
+    const pk = legacy?.id ?? scopedId;
     const loggedAt = input.loggedAt ?? now;
     const updatedAt = input.updatedAt ?? now;
     const dateKey = input.dateKey || formatLocalDateKey(loggedAt);
@@ -509,6 +530,7 @@ export const mealRepository = {
       })
       .onConflictDoUpdate({
         target: schema.loggedMeals.id,
+        setWhere: and(eq(schema.loggedMeals.userId, userId), sql`${schema.loggedMeals.updatedAt} < excluded.updated_at`),
         set: {
           type: input.type,
           name: input.name,
@@ -526,7 +548,33 @@ export const mealRepository = {
       })
       .returning();
 
-    return mapMealRow(saved);
+    if (saved) return mapMealRow(saved);
+    const existing = await this.findById(userId, rawId, db);
+    if (!existing) throw new Error("Meal changed during write.");
+    return existing;
+  },
+
+  async update(
+    userId: string,
+    mealId: string,
+    patch: Partial<Pick<LoggedMealEntity, "type" | "name" | "calories" | "proteinGrams" |
+      "carbsGrams" | "fatGrams" | "fiberGrams" | "estimatedCostIdr" | "quantity" | "dateKey">>,
+    updatedAt: Date
+  ): Promise<{ meal: LoggedMealEntity; keptExisting: boolean } | null> {
+    const db = await ensureDbReady();
+    const [row] = await db.update(schema.loggedMeals).set({
+      ...patch,
+      calories: patch.calories === undefined ? undefined : Math.round(patch.calories),
+      estimatedCostIdr: patch.estimatedCostIdr === undefined ? undefined : Math.round(patch.estimatedCostIdr),
+      updatedAt,
+    }).where(and(
+      eq(schema.loggedMeals.userId, userId),
+      inArray(schema.loggedMeals.id, [toScopedMealPk(userId, mealId), mealId]),
+      lt(schema.loggedMeals.updatedAt, updatedAt),
+    )).returning();
+    if (row) return { meal: mapMealRow(row), keptExisting: false };
+    const existing = await this.findById(userId, mealId);
+    return existing ? { meal: existing, keptExisting: true } : null;
   },
 
   async deleteById(userId: string, mealId: string): Promise<LoggedMealEntity | null> {
@@ -563,13 +611,14 @@ export const mealRepository = {
 // 5. ACTIVITY REPOSITORY (STEPS + WATER HYDRATION)
 // ============================================================================
 export const activityRepository = {
-  async getByUserAndDate(userId: string, dateKey: string, db: any = undefined): Promise<ActivityEntity> {
+  async getByUserAndDate(userId: string, dateKey: string, db: any = undefined, lock = false): Promise<ActivityEntity> {
     db ??= (await ensureDbReady()) as any;
-    const rows = await db
+    const query = db
       .select()
       .from(schema.activityStats)
       .where(and(eq(schema.activityStats.userId, userId), eq(schema.activityStats.date, dateKey)))
       .limit(1);
+    const rows = await (lock ? query.for("update") : query);
 
     if (rows[0]) {
       return {
@@ -607,7 +656,7 @@ export const activityRepository = {
   async upsert(
     userId: string,
     dateKey: string,
-    patch: Partial<{
+    apply: Partial<{
       steps: number;
       sensorSteps: number;
       manualSteps: number;
@@ -616,11 +665,18 @@ export const activityRepository = {
       waterGoal: number;
       exerciseCalories: number;
       exerciseDurationMinutes: number;
-    }>,
+    }> | ((current: ActivityEntity) => Partial<ActivityEntity>),
     db: any = undefined
   ): Promise<ActivityEntity> {
-    db ??= (await ensureDbReady()) as any;
-    const current = await this.getByUserAndDate(userId, dateKey, db);
+    if (!db) {
+      const database = await ensureDbReady();
+      return database.transaction((tx) => this.upsert(userId, dateKey, apply, tx));
+    }
+    await db.insert(schema.activityStats)
+      .values({ id: `${userId}::${dateKey}`, userId, date: dateKey })
+      .onConflictDoNothing();
+    const current = await this.getByUserAndDate(userId, dateKey, db, true);
+    const patch = typeof apply === "function" ? apply(current) : apply;
     const nextSteps =
       patch.steps !== undefined ? Math.max(0, Math.min(200000, Math.round(patch.steps))) : current.steps;
     const nextSensorSteps =
@@ -649,48 +705,29 @@ export const activityRepository = {
         : Math.round(nextSteps / 100);
 
     const now = new Date();
-    const rowId = `${userId}::${dateKey}`;
-
-    await db
-      .insert(schema.activityStats)
-      .values({
-        id: rowId,
-        userId,
-        date: dateKey,
-        steps: nextSteps,
-        sensorSteps: nextSensorSteps,
-        manualSteps: nextManualSteps,
-        stepGoal: nextStepGoal,
-        waterGlasses: nextWaterGlasses,
-        waterGoal: nextWaterGoal,
-        exerciseCalories: nextExerciseCalories,
-        exerciseDurationMinutes: nextExerciseDuration,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [schema.activityStats.userId, schema.activityStats.date],
-        set: {
-          steps: nextSteps,
-          sensorSteps: nextSensorSteps,
-          manualSteps: nextManualSteps,
-          stepGoal: nextStepGoal,
-          waterGlasses: nextWaterGlasses,
-          waterGoal: nextWaterGoal,
-          exerciseCalories: nextExerciseCalories,
-          exerciseDurationMinutes: nextExerciseDuration,
-          updatedAt: now,
-        },
-      });
+    await db.update(schema.activityStats).set({
+      steps: nextSteps,
+      sensorSteps: nextSensorSteps,
+      manualSteps: nextManualSteps,
+      stepGoal: nextStepGoal,
+      waterGlasses: nextWaterGlasses,
+      waterGoal: nextWaterGoal,
+      exerciseCalories: nextExerciseCalories,
+      exerciseDurationMinutes: nextExerciseDuration,
+      updatedAt: now,
+    }).where(and(eq(schema.activityStats.userId, userId), eq(schema.activityStats.date, dateKey)));
 
     return this.getByUserAndDate(userId, dateKey, db);
   },
 
-  async listByUser(userId: string): Promise<ActivityEntity[]> {
+  async listByUser(userId: string, window?: DateWindow): Promise<ActivityEntity[]> {
     const db = (await ensureDbReady()) as any;
     const rows = await db
       .select()
       .from(schema.activityStats)
-      .where(eq(schema.activityStats.userId, userId))
+      .where(and(eq(schema.activityStats.userId, userId),
+        window && gte(schema.activityStats.date, window.start),
+        window && lte(schema.activityStats.date, window.end)))
       .orderBy(desc(schema.activityStats.date));
     return rows.map((r: any) => ({
       id: r.id,
@@ -841,6 +878,21 @@ export const subscriptionRepository = {
 // ============================================================================
 // 7. MEAL PLAN REPOSITORY
 // ============================================================================
+function mapMealPlan(r: typeof schema.mealPlans.$inferSelect): MealPlanRecord {
+  return {
+      id: r.id,
+      userId: r.userId,
+      title: r.title,
+      status: r.status as "active" | "archived",
+      preferences: r.preferences as MealPlanRecord["preferences"],
+      days: r.days as MealPlanRecord["days"],
+      summary: r.summary as MealPlanRecord["summary"],
+      shoppingList: r.shoppingList as MealPlanRecord["shoppingList"],
+      createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
+      updatedAt: r.updatedAt instanceof Date ? r.updatedAt.toISOString() : String(r.updatedAt),
+    };
+}
+
 export const mealPlanRepository = {
   async getActiveByUserId(userId: string): Promise<MealPlanRecord | null> {
     const db = (await ensureDbReady()) as any;
@@ -853,63 +905,34 @@ export const mealPlanRepository = {
 
     const r = rows[0];
     if (!r) return null;
-    return {
-      id: r.id,
-      userId: r.userId,
-      title: r.title,
-      status: r.status as "active" | "archived",
-      preferences: r.preferences as MealPlanRecord["preferences"],
-      days: r.days as MealPlanRecord["days"],
-      summary: r.summary as MealPlanRecord["summary"],
-      shoppingList: r.shoppingList as MealPlanRecord["shoppingList"],
-      createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
-      updatedAt: r.updatedAt instanceof Date ? r.updatedAt.toISOString() : String(r.updatedAt),
-    };
+    return mapMealPlan(r);
   },
 
   async saveActiveForUser(userId: string, plan: MealPlanRecord): Promise<MealPlanRecord> {
-    const db = (await ensureDbReady()) as any;
+    const db = await ensureDbReady();
     const now = new Date();
     const planId = `${userId}::active-plan`;
-
-    // Archive any older plans with different IDs for this user
-    await db
-      .update(schema.mealPlans)
-      .set({ status: "archived", updatedAt: now })
-      .where(and(eq(schema.mealPlans.userId, userId), eq(schema.mealPlans.status, "active")));
-
-    await db
-      .insert(schema.mealPlans)
-      .values({
+    const fields = {
+      title: plan.title,
+      status: "active",
+      preferences: plan.preferences,
+      days: plan.days,
+      summary: plan.summary,
+      shoppingList: plan.shoppingList,
+      updatedAt: now,
+    };
+    return db.transaction(async (tx) => {
+      const [saved] = await tx.insert(schema.mealPlans).values({
         id: planId,
         userId,
-        title: plan.title,
-        status: "active",
-        preferences: plan.preferences,
-        days: plan.days,
-        summary: plan.summary,
-        shoppingList: plan.shoppingList,
         createdAt: plan.createdAt ? new Date(plan.createdAt) : now,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: schema.mealPlans.id,
-        set: {
-          title: plan.title,
-          status: "active",
-          preferences: plan.preferences,
-          days: plan.days,
-          summary: plan.summary,
-          shoppingList: plan.shoppingList,
-          updatedAt: now,
-        },
-      });
-
-    const saved = await this.getActiveByUserId(userId);
-    return {
-      ...saved!,
-      id: plan.id || saved!.id,
-    };
+        ...fields,
+      }).onConflictDoUpdate({ target: schema.mealPlans.id, set: fields }).returning();
+      await tx.update(schema.mealPlans).set({ status: "archived", updatedAt: now })
+        .where(and(eq(schema.mealPlans.userId, userId), eq(schema.mealPlans.status, "active"),
+          ne(schema.mealPlans.id, planId)));
+      return mapMealPlan(saved);
+    });
   },
 };
 

@@ -21,3 +21,19 @@ Database cloud baru dimulai kosong. Akun lokal perlu dimigrasikan atau didaftark
 ## Verifikasi
 
 Daftar akun, kirim chat, lalu login di perangkat kedua dengan akun sama dan periksa history. Ulangi setelah restart layanan. Request tanpa token ke /api/assistant/history harus mendapat 401.
+
+## Kesiapan layanan
+
+`GET /live` memeriksa proses API. Render memeriksa `GET /health`, yang menguji koneksi database dengan batas waktu. Produksi memerlukan `DATABASE_URL` PostgreSQL eksplisit. Terapkan satu kali pada lingkungan staging dengan database terpisah dan periksa pemulihan status setelah PostgreSQL dinyalakan kembali.
+
+`PUT /api/activity` menerapkan nilai snapshot yang dikirim dan mempertahankan field yang tidak dikirim. Snapshot bersaing per field menurut urutan penulisan database. Endpoint langkah dan air menerapkan delta terhadap nilai terbaru dalam satu transaksi.
+
+## Pembayaran
+
+Untuk mengaktifkan Stripe, set `STRIPE_CHECKOUT_RETURN_URL` ke URL HTTPS halaman `/checkout-return` pada origin web yang ada di `CORS_ORIGIN`. Proses checkout menggunakan URL ini untuk sukses dan batal. Publikasikan halaman dengan fallback rute Expo Router. Pengguna dapat melanjutkan di web atau membuka aplikasi native yang terpasang. Status Premium tetap ditentukan oleh verifikasi server.
+
+## Pemrosesan Asisten AI dan cadangan
+
+Chat mengirim pesan dan konteks percakapan ke OpenAI. Permintaan foto mengirim foto dan keterangan opsional. Better Life menyimpan riwayat chat di akun dan menyediakan penghapusan riwayat. Sebelum mengaktifkan fitur, konfirmasi pengaturan retensi OpenAI, penghapusan pada salinan cadangan, dan pemberitahuan yang sesuai untuk pengguna.
+
+Klien mengunggah pemulihan cadangan v1 dalam bagian yang masuk dalam batas permintaan API. Bagian yang diterima langsung tersimpan. Klien melanjutkan bagian berikutnya setelah koneksi pulih. Gunakan file cadangan asal untuk mencoba kembali setelah penolakan permanen.

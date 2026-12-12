@@ -34,7 +34,38 @@ function shiftCalendarDateKey(dateKey, deltaDays) {
   const ry = utcNoon.getUTCFullYear();
   const rm = String(utcNoon.getUTCMonth() + 1).padStart(2, "0");
   const rd = String(utcNoon.getUTCDate()).padStart(2, "0");
-  return `${ry}-${rm}-${rd}`;
+  return `${String(ry).padStart(4, "0")}-${rm}-${rd}`;
+}
+
+const MAX_ANALYTICS_DAYS = 731;
+
+function isSupportedAnalyticsWindow(start, end) {
+  return isValidDateKey(start) && isValidDateKey(end) && start <= end &&
+    new Date(`${end}T12:00:00Z`).getTime() - new Date(`${start}T12:00:00Z`).getTime() <
+      MAX_ANALYTICS_DAYS * 86_400_000;
+}
+
+const monthNames = [
+  ["january", "januari", "jan"], ["february", "februari", "feb"], ["march", "maret", "mar"],
+  ["april", "apr"], ["may", "mei"], ["june", "juni", "jun"], ["july", "juli", "jul"],
+  ["august", "agustus", "aug", "agu"], ["september", "sep"], ["october", "oktober", "oct", "okt"],
+  ["november", "nov"], ["december", "desember", "dec", "des"],
+];
+
+function birthDateKey(birthDate) {
+  if (!birthDate || !Number.isInteger(birthDate.year) || !Number.isInteger(birthDate.day)) return null;
+  const value = String(birthDate.month).trim().toLowerCase();
+  const month = /^\d{1,2}$/.test(value) ? Number(value) : monthNames.findIndex((names) => names.includes(value)) + 1;
+  if (month < 1 || month > 12) return null;
+  const key = `${birthDate.year}-${String(month).padStart(2, "0")}-${String(birthDate.day).padStart(2, "0")}`;
+  return isValidDateKey(key) ? key : null;
+}
+
+function ageOn(birthDate, date = new Date()) {
+  const birthday = birthDateKey(birthDate);
+  const today = formatLocalDateKey(date);
+  if (!birthday || birthday > today) return null;
+  return date.getFullYear() - birthDate.year - Number(today.slice(5) < birthday.slice(5));
 }
 
 function buildLocalDateWindow(range, customStart, customEnd, referenceDate) {
@@ -45,13 +76,15 @@ function buildLocalDateWindow(range, customStart, customEnd, referenceDate) {
     if (customStart > customEnd) {
       throw new Error("Tanggal mulai tidak boleh melebihi tanggal selesai.");
     }
+    if (!isSupportedAnalyticsWindow(customStart, customEnd)) {
+      throw new Error(`Rentang tanggal maksimal ${MAX_ANALYTICS_DAYS} hari.`);
+    }
     const keys = [];
     let cursor = customStart;
-    let guard = 0;
-    while (cursor <= customEnd && guard < 731) {
+    while (cursor <= customEnd) {
       keys.push(cursor);
+      if (cursor === customEnd) break;
       cursor = shiftCalendarDateKey(cursor, 1);
-      guard++;
     }
     return keys;
   }
@@ -584,6 +617,10 @@ module.exports = {
   isValidDateKey,
   shiftCalendarDateKey,
   buildLocalDateWindow,
+  MAX_ANALYTICS_DAYS,
+  isSupportedAnalyticsWindow,
+  birthDateKey,
+  ageOn,
   checkRecipeAllergies,
   checkRecipeDietaryRestrictions,
   isRecipeEligible,

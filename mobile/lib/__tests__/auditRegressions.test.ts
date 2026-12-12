@@ -169,7 +169,7 @@ test("Audit Regressions: recipe Bearer auth & offline gating, meal planner profi
     const singleRecipe = await recipesApi.getRecipeById("salmon-bowl");
     assert.equal(singleRecipe?.instructions[1]?.text, "Sear skin-side down for 4 minutes.");
 
-    // Offline fallback gates premium instructions when Free, and unlocks when Premium
+    // Offline catalog never contains protected instructions.
     onlineMode = false;
     useSubscriptionStore.setState({ isPremium: false });
     const offlineFreeRecipes = await recipesApi.getRecipes();
@@ -182,9 +182,8 @@ test("Audit Regressions: recipe Bearer auth & offline gating, meal planner profi
     useSubscriptionStore.setState({ isPremium: true });
     const offlinePremiumRecipes = await recipesApi.getRecipes();
     const unlockedPremium = offlinePremiumRecipes.find((r) => r.isPremium);
-    if (unlockedPremium) {
-      assert.ok(unlockedPremium.instructions.length >= 2);
-    }
+    assert.equal(unlockedPremium?.isLocked, true);
+    assert.equal(unlockedPremium?.instructions.length, 1);
     onlineMode = true;
 
     // 3. Meal Planner hydrates calories, allergies & diet from onboarding personalization when no saved plan exists

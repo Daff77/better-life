@@ -58,6 +58,14 @@ export function parseEnvironment(source: NodeJS.ProcessEnv = process.env): AppEn
         "Refusing to start in production: CORS_ORIGIN must specify explicit allowed origins and cannot be empty or wildcard (*)."
       );
     }
+
+    const databaseUrl = source.DATABASE_URL?.trim() ?? "";
+    const database = URL.canParse(databaseUrl) ? new URL(databaseUrl) : null;
+    if (!database?.hostname || !["postgres:", "postgresql:"].includes(database.protocol) ||
+        database.pathname.length < 2) {
+      throw new Error("Refusing to start in production: DATABASE_URL must identify a PostgreSQL database.");
+    }
+    parsed.DATABASE_URL = databaseUrl;
   }
 
   return parsed;

@@ -132,12 +132,12 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
       if (revision !== accountRevision()) return;
       set({
         activePlan: newPlan,
-        hasUnsavedChanges: false,
+        hasUnsavedChanges: !token,
         isGenerating: false,
         preferenceModalOpen: false,
       });
     } catch (err: any) {
-      set({ error: err.message, isGenerating: false });
+      if (revision === accountRevision()) set({ error: err.message, isGenerating: false });
       throw err;
     }
   },
@@ -160,7 +160,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
         isSaving: false,
       });
     } catch (err: any) {
-      set({ error: err.message, isSaving: false });
+      if (revision === accountRevision()) set({ error: err.message, isSaving: false });
       throw err;
     }
   },
@@ -217,6 +217,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
   },
 
   replaceMeal: async (newRecipeId: string) => {
+    const revision = accountRevision();
     const { activePlan, substitutionModal } = get();
     if (!activePlan) return;
 
@@ -235,9 +236,10 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
         token
       );
 
+      if (revision !== accountRevision()) return;
       set({
         activePlan: updatedPlan,
-        hasUnsavedChanges: true,
+        hasUnsavedChanges: false,
         isLoading: false,
         substitutionModal: {
           ...substitutionModal,
@@ -245,7 +247,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
         },
       });
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      if (revision === accountRevision()) set({ error: err.message, isLoading: false });
       throw err;
     }
   },

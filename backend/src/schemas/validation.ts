@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { isSafeImageUrl, isValidDateKey } from "@better-life/shared";
+import { truncates } from "bcryptjs";
+import { ageOn, isSafeImageUrl, isValidDateKey } from "@better-life/shared";
 import { isAllowedCheckoutRedirectUrl } from "../config/env.js";
 
 const COMMON_WEAK_PASSWORDS = new Set([
@@ -53,7 +54,7 @@ export const RegisterInputSchema = z.object({
   password: z
     .string()
     .min(8, "Password must have at least 8 characters")
-    .max(72, "Password must not exceed 72 characters")
+    .refine((value) => !truncates(value), "Password must not exceed 72 UTF-8 bytes.")
     .refine(
       (val) => val.trim().length >= 8 && !COMMON_WEAK_PASSWORDS.has(val.trim().toLowerCase()),
       {
@@ -99,6 +100,7 @@ export const PersonalizationInputSchema = z.object({
       month: z.string().max(24),
       year: z.number().finite().int().min(1920).max(new Date().getFullYear()),
     })
+    .refine((date) => ageOn(date) !== null, "Birth date must be a valid calendar date.")
     .optional(),
   age: z.number().finite().int().min(14).max(100).optional(),
   cookingSkill: z.enum(["Low", "Middle", "High"]).default("Middle"),
@@ -324,11 +326,15 @@ export const MealPlanPreferencesInputSchema = z.object({
   preferredMealSlots: z
     .array(z.enum(["Breakfast", "Lunch", "Dinner", "Snack"]))
     .min(1)
-    .max(6)
+    .max(4)
+    .refine((slots) => new Set(slots).size === slots.length, "Meal slots must be unique.")
     .default(["Breakfast", "Lunch", "Dinner", "Snack"]),
   availableIngredients: z.array(z.string().max(100)).max(100).default([]),
-  mealsPerDay: z.number().finite().int().min(1).max(6).default(3),
-});
+  mealsPerDay: z.number().finite().int().min(1).max(4).optional(),
+}).refine((input) => input.mealsPerDay === undefined || input.mealsPerDay === input.preferredMealSlots.length, {
+  path: ["mealsPerDay"],
+  message: "Meal count must match the number of selected slots.",
+}).transform((input) => ({ ...input, mealsPerDay: input.preferredMealSlots.length }));
 
 const MealPlanRecipeSchema = z.object({
   id: z.string().min(1).max(200),

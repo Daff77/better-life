@@ -91,7 +91,7 @@ export default function MealPlannerScreen() {
     String(preferences.dailyCalorieTarget || 2000)
   );
   const [budgetInput, setBudgetInput] = useState<string>(
-    String(preferences.dailyBudgetIdr || 50000)
+    String(preferences.dailyBudgetIdr ?? 50000)
   );
   const [selectedRestrictions, setSelectedRestrictions] = useState<string[]>(
     preferences.dietaryRestrictions || []
@@ -118,7 +118,7 @@ export default function MealPlannerScreen() {
 
   useEffect(() => {
     setCalorieInput(String(preferences.dailyCalorieTarget || 2000));
-    setBudgetInput(String(preferences.dailyBudgetIdr || 50000));
+    setBudgetInput(String(preferences.dailyBudgetIdr ?? 50000));
     setSelectedRestrictions(preferences.dietaryRestrictions || []);
     setSelectedAllergies(preferences.allergies || []);
     setPantryInput((preferences.availableIngredients || []).join(", "));
@@ -131,7 +131,7 @@ export default function MealPlannerScreen() {
 
   const handleGenerateSubmit = async () => {
     const cals = Math.min(6000, Math.max(800, parseInt(calorieInput, 10) || 2000));
-    const budget = Math.max(0, parseInt(budgetInput, 10) || 50000);
+    const budget = Math.max(0, Number(budgetInput.trim() || 50000));
     const pantry = pantryInput
       .split(",")
       .map((s) => s.trim())
@@ -151,7 +151,9 @@ export default function MealPlannerScreen() {
       await generatePlan();
       showPlannerFeedback(
         "ok",
-        "Jadwal menu 7 hari telah disusun sesuai target nutrisi dan anggaran Anda."
+        useMealPlannerStore.getState().hasUnsavedChanges
+          ? "Draf jadwal 7 hari tersedia di layar ini."
+          : "Jadwal 7 hari telah disimpan ke akun."
       );
     } catch (err: any) {
       showPlannerFeedback("bad", err.message || "Gagal menyusun rencana makan.");

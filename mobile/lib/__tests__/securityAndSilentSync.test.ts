@@ -634,7 +634,7 @@ describe("Mobile Security & Silent Background Sync Acceptance Suite", () => {
       const offlineChatRes = await syncChatHistoryToCloud(chatKey);
       assert.equal(offlineChatRes.synced, false);
 
-      await activityApi.setManualSteps(email, "2026-11-18", 3200);
+      await activityApi.setManualSteps("u-sync", "2026-11-18", 3200);
       useReminderStore.getState().setMealSlotTime("breakfast", "07:15");
       await useFavoritesStore.getState().toggleFavorite({
         id: "fav-sync-1",

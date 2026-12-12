@@ -33,8 +33,8 @@ Unlike western-centric calorie trackers with expensive imported grocery recommen
 - **Typography:** `Akatab` font family with negative tracking on headings and tabular numbers on metrics.
 
 ## Evidence on Hand
-- **Test Suite:** 99 automated tests passing (65 backend integration tests, 34 mobile domain unit tests).
-- **TypeScript:** Strict typecheck with 0 errors across the monorepo.
+- **Test Suite:** Run both packages on the CI Node version for current results. The dated audit records the baseline evidence.
+- **TypeScript:** Both packages have TypeScript verification commands.
 - **Design Tokens:** Documented in `DESIGN.md`, `mobile/constants/DesignTokens.ts`, and `mobile/constants/AnimationTokens.ts`.
 
 ## Product Principles

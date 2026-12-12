@@ -1,3 +1,5 @@
+import { buildLocalDateWindow } from "@better-life/shared";
+
 export interface LoggedMealRecord {
   id: string;
   userId: string;
@@ -107,15 +109,6 @@ export interface AdvancedAnalyticsResponse {
   disclaimer: string;
 }
 
-export function shiftCalendarDateKey(dateKey: string, deltaDays: number): string {
-  const [y, m, d] = dateKey.split("-").map(Number);
-  const utcNoon = new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0));
-  const ry = utcNoon.getUTCFullYear();
-  const rm = String(utcNoon.getUTCMonth() + 1).padStart(2, "0");
-  const rd = String(utcNoon.getUTCDate()).padStart(2, "0");
-  return `${ry}-${rm}-${rd}`;
-}
-
 export class AnalyticsEngine {
   /**
    * Formats a Date into local calendar YYYY-MM-DD consistently across midnight boundaries.
@@ -136,34 +129,7 @@ export class AnalyticsEngine {
     customEnd?: string,
     referenceDate: Date | string = new Date()
   ): string[] {
-    if (range === "custom" && customStart && customEnd) {
-      if (customStart > customEnd) {
-        return [];
-      }
-      const dateKeys: string[] = [];
-      let cursor = customStart;
-      let guard = 0;
-      while (cursor <= customEnd && guard < 731) {
-        dateKeys.push(cursor);
-        cursor = shiftCalendarDateKey(cursor, 1);
-        guard++;
-      }
-      return dateKeys;
-    }
-
-    const daysCount = range === "30d" ? 30 : 7;
-    const endKey =
-      typeof referenceDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(referenceDate)
-        ? referenceDate
-        : this.formatDateKey(
-            referenceDate instanceof Date ? referenceDate : new Date(referenceDate)
-          );
-
-    const dateKeys: string[] = [];
-    for (let i = daysCount - 1; i >= 0; i--) {
-      dateKeys.push(shiftCalendarDateKey(endKey, -i));
-    }
-    return dateKeys;
+    return buildLocalDateWindow(range, customStart, customEnd, referenceDate);
   }
 
   public static computeAnalytics(
@@ -333,7 +299,7 @@ export class AnalyticsEngine {
     const averageFiber = loggedDaysCount > 0 ? Math.round(totalFiber / divisor) : 0;
     const averageDailyCost = loggedDaysCount > 0 ? Math.round(totalSpending / divisor) : 0;
     const averageCostPerMeal =
-      totalMealsInRange > 0 ? Math.round(totalSpending / totalMealsInRange) : 0;
+      pricedMealsCount > 0 ? Math.round(totalSpending / pricedMealsCount) : 0;
 
     const totalMacroCalories = totalProtein * 4 + totalCarbs * 4 + totalFat * 9;
     const proteinPercentage =

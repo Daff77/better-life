@@ -125,9 +125,9 @@ export const analyticsApi = {
 
     try {
       const { activityApi } = require("./activityApi");
-      const accountEmail = session?.user?.email || (session as any)?.email || "signed-out";
+      const activityAccount = session?.user?.id || session?.user?.email || "signed-out";
       for (const pt of local.dailyTrends) {
-        const stats = await activityApi.getActivityStats(accountEmail, pt.date);
+        const stats = await activityApi.getActivityStats(activityAccount, pt.date);
         totalSteps += stats.steps || 0;
         totalWaterGlasses += stats.waterGlasses || 0;
       }

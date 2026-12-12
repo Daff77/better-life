@@ -14,19 +14,15 @@ const { Pool } = pg;
 
 export type AppDatabase = NodePgDatabase<typeof schema> | PgliteDatabase<typeof schema>;
 
-interface DatabaseRuntime {
-  kind: "pg" | "pglite";
-  url: string;
-  db: AppDatabase;
-  pool?: pg.Pool;
-  pglite?: PGlite;
-  execMultiSql: (sqlText: string) => Promise<void>;
-  queryRows: <T = Record<string, unknown>>(
-    sqlText: string,
-    params?: unknown[]
-  ) => Promise<T[]>;
-  close: () => Promise<void>;
+interface MigrationSession {
+  exec: (sqlText: string) => Promise<void>;
+  filenames: () => Promise<string[]>;
+  record: (filename: string) => Promise<void>;
 }
+
+type DatabaseRuntime =
+  | { kind: "pg"; db: AppDatabase; pool: pg.Pool; close: () => Promise<void> }
+  | { kind: "pglite"; db: AppDatabase; pglite: PGlite; close: () => Promise<void> };
 
 let runtime: DatabaseRuntime | null = null;
 let initPromise: Promise<AppDatabase> | null = null;
@@ -41,13 +37,14 @@ function isTestProcess(): boolean {
 }
 
 export function resolveEffectiveDatabaseUrl(): string {
-  if (process.env.TEST_DATABASE_URL) {
-    return process.env.TEST_DATABASE_URL.trim();
+  if (env.NODE_ENV === "production") {
+    return env.DATABASE_URL;
   }
-  if (isTestProcess() && !process.env.FORCE_PERSISTENT_DB_IN_TEST) {
-    return "pglite://memory";
+  if (isTestProcess()) {
+    if (process.env.TEST_DATABASE_URL?.trim()) return process.env.TEST_DATABASE_URL.trim();
+    if (!process.env.FORCE_PERSISTENT_DB_IN_TEST) return "pglite://memory";
   }
-  return (process.env.DATABASE_URL || env.DATABASE_URL || "pglite://./data/postgres").trim();
+  return env.DATABASE_URL.trim();
 }
 
 function resolveMigrationsDir(): string {
@@ -82,16 +79,8 @@ async function createRuntime(connectionUrl: string): Promise<DatabaseRuntime> {
     const db = drizzlePglite(pglite, { schema });
     return {
       kind: "pglite",
-      url: connectionUrl,
       db,
       pglite,
-      execMultiSql: async (sqlText: string) => {
-        await pglite.exec(sqlText);
-      },
-      queryRows: async <T = Record<string, unknown>>(sqlText: string, params: unknown[] = []) => {
-        const res = await pglite.query<T>(sqlText, params);
-        return res.rows;
-      },
       close: async () => {
         await pglite.close();
       },
@@ -100,77 +89,74 @@ async function createRuntime(connectionUrl: string): Promise<DatabaseRuntime> {
 
   const pool = new Pool({
     connectionString: connectionUrl,
+    connectionTimeoutMillis: 2_000,
+  });
+  pool.on("error", (error) => {
+    console.error("[db] Idle PostgreSQL connection lost", { code: (error as NodeJS.ErrnoException).code });
   });
   const db = drizzlePg(pool, { schema });
 
   return {
     kind: "pg",
-    url: connectionUrl,
     db,
     pool,
-    execMultiSql: async (sqlText: string) => {
-      await pool.query(sqlText);
-    },
-    queryRows: async <T = Record<string, unknown>>(sqlText: string, params: unknown[] = []) => {
-      const res = await pool.query(sqlText, params);
-      return res.rows as T[];
-    },
     close: async () => {
       await pool.end();
     },
   };
 }
 
-export async function runSafeMigrations(rt: DatabaseRuntime): Promise<{
-  applied: string[];
-  skipped: string[];
-}> {
-  await rt.execMultiSql(`
+const migrationLedger = 'SELECT filename FROM "_schema_migrations"';
+const recordMigration = 'INSERT INTO "_schema_migrations" (filename) VALUES ($1)';
+
+async function applyMigrations(session: MigrationSession) {
+  await session.exec(`
     CREATE TABLE IF NOT EXISTS "_schema_migrations" (
       "filename" text PRIMARY KEY NOT NULL,
       "applied_at" timestamp DEFAULT now() NOT NULL
     );
   `);
-
-  const existingRows = await rt.queryRows<{ filename: string }>(
-    `SELECT "filename" FROM "_schema_migrations" ORDER BY "filename" ASC`
-  );
-  const appliedSet = new Set(existingRows.map((r) => r.filename));
-
-  const migrationsDir = resolveMigrationsDir();
-  const files = fs
-    .readdirSync(migrationsDir)
-    .filter((f) => f.endsWith(".sql"))
-    .sort((a, b) => a.localeCompare(b));
-
-  const applied: string[] = [];
-  const skipped: string[] = [];
-
+  const applied = new Set(await session.filenames());
+  const directory = resolveMigrationsDir();
+  const files = fs.readdirSync(directory).filter((file) => file.endsWith(".sql")).sort();
   for (const filename of files) {
-    if (appliedSet.has(filename)) {
-      skipped.push(filename);
-      continue;
-    }
-
-    const fullPath = path.join(migrationsDir, filename);
-    const sqlContent = fs.readFileSync(fullPath, "utf8");
-
-    await rt.execMultiSql("BEGIN;");
-    try {
-      await rt.execMultiSql(sqlContent);
-      await rt.queryRows(
-        `INSERT INTO "_schema_migrations" ("filename") VALUES ($1) ON CONFLICT ("filename") DO NOTHING`,
-        [filename]
-      );
-      await rt.execMultiSql("COMMIT;");
-      applied.push(filename);
-    } catch (err) {
-      await rt.execMultiSql("ROLLBACK;");
-      throw err;
-    }
+    if (applied.has(filename)) continue;
+    await session.exec(fs.readFileSync(path.join(directory, filename), "utf8"));
+    await session.record(filename);
   }
+}
 
-  return { applied, skipped };
+async function runSafeMigrations(rt: DatabaseRuntime) {
+  if (rt.kind === "pglite") {
+    return rt.pglite.transaction(async (tx) => {
+      await applyMigrations({
+        exec: async (sql) => { await tx.exec(sql); },
+        filenames: async () => (await tx.query<{ filename: string }>(migrationLedger)).rows.map((row) => row.filename),
+        record: async (filename) => { await tx.query(recordMigration, [filename]); },
+      });
+    });
+  }
+  const client = await rt.pool.connect();
+  let discardClient = false;
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    await client.query("SELECT pg_advisory_xact_lock(187478142, 87559110)");
+    await applyMigrations({
+      exec: async (sql) => { await client.query(sql); },
+      filenames: async () => (await client.query<{ filename: string }>(migrationLedger)).rows.map((row) => row.filename),
+      record: async (filename) => { await client.query(recordMigration, [filename]); },
+    });
+    await client.query("COMMIT");
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      discardClient = true;
+    }
+    throw error;
+  } finally {
+    client.release(discardClient);
+  }
 }
 
 async function seedReferenceData(dbInstance: AppDatabase): Promise<void> {
@@ -295,8 +281,13 @@ export async function ensureDbReady(): Promise<AppDatabase> {
     initPromise = (async () => {
       const targetUrl = resolveEffectiveDatabaseUrl();
       const rt = await createRuntime(targetUrl);
-      await runSafeMigrations(rt);
-      await seedReferenceData(rt.db);
+      try {
+        await runSafeMigrations(rt);
+        await seedReferenceData(rt.db);
+      } catch (error) {
+        await rt.close().catch(() => undefined);
+        throw error;
+      }
       runtime = rt;
       return rt.db;
     })().catch((err) => {
@@ -312,6 +303,33 @@ export function getDatabaseMetadata(): { kind: string; initialized: boolean } {
     kind: runtime?.kind ?? (resolveEffectiveDatabaseUrl().startsWith("pglite://") ? "pglite" : "pg"),
     initialized: Boolean(runtime),
   };
+}
+
+export async function checkDatabaseReadiness(): Promise<boolean> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      (async () => {
+        await ensureDbReady();
+        if (runtime?.kind === "pg") {
+          const probe: pg.QueryConfig & { query_timeout: number } = {
+            text: "SELECT 1",
+            query_timeout: 1_000,
+          };
+          await runtime.pool.query(probe);
+          return true;
+        }
+        if (runtime?.kind !== "pglite") return false;
+        await runtime.pglite.query("SELECT 1");
+        return true;
+      })().catch(() => false),
+      new Promise<boolean>((resolve) => {
+        timeout = setTimeout(() => resolve(false), 3_100);
+      }),
+    ]);
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
+  }
 }
 
 export async function closeDatabase(): Promise<void> {

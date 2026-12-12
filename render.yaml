@@ -25,9 +25,9 @@ services:
       - key: TRUST_PROXY_HOPS
         value: "1"
       - key: AI_BASE_URL
-        value: https://arxpay.my.id/v1
+        value: https://api.openai.com/v1
       - key: AI_MODEL
-        value: deepseek-v4.1-flash
+        value: gpt-4.1-mini
       - key: AI_API_KEY
         sync: false
       - key: ENABLE_PAYMENT_SANDBOX

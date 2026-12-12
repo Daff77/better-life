@@ -359,7 +359,11 @@ profileRouter.post(
       }
 
       let restoredMeals = 0;
-      for (const meal of payload.meals) {
+      for (const meal of [...payload.meals].sort((a, b) => a.id.localeCompare(b.id))) {
+        const loggedAtMs = Date.parse(meal.loggedAt ?? payload.exportedAt);
+        const updatedAtMs = Date.parse(meal.updatedAt ?? meal.loggedAt ?? payload.exportedAt);
+        const loggedAt = new Date(Number.isFinite(loggedAtMs) ? loggedAtMs : 0);
+        const updatedAt = new Date(Number.isFinite(updatedAtMs) ? updatedAtMs : loggedAt.getTime());
         await mealRepository.upsert(
           userId,
           {
@@ -375,8 +379,8 @@ profileRouter.post(
             quantity: meal.quantity,
             dateKey: meal.dateKey,
             time: meal.time,
-            loggedAt: meal.loggedAt ? new Date(meal.loggedAt) : new Date(),
-            updatedAt: meal.updatedAt ? new Date(meal.updatedAt) : new Date(),
+            loggedAt,
+            updatedAt,
           },
           tx
         );

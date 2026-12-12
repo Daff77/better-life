@@ -46,17 +46,6 @@ const logMealHandler = asyncHandler(async (req: Request, res: Response) => {
   const timeStr =
     data.time || now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-  // Multi-device conflict rule: Last-Write-Wins per entry ID based on updatedAt
-  if (data.id && data.updatedAt) {
-    const existing = await mealRepository.findById(userId, data.id);
-    if (existing && existing.updatedAt.getTime() > incomingUpdatedAt.getTime()) {
-      return res.status(200).json({
-        ...existing,
-        conflictResolution: "kept_newer_server_version",
-      });
-    }
-  }
-
   const savedMeal = await mealRepository.upsert(userId, {
     id: data.id,
     type: data.type,
@@ -74,6 +63,9 @@ const logMealHandler = asyncHandler(async (req: Request, res: Response) => {
     updatedAt: incomingUpdatedAt,
   });
 
+  if (savedMeal.updatedAt > incomingUpdatedAt) {
+    return res.json({ ...savedMeal, conflictResolution: "kept_newer_server_version" });
+  }
   return res.status(201).json(savedMeal);
 });
 
@@ -102,42 +94,17 @@ mealsRouter.put(
 
     const userId = req.user!.userId;
     const mealId = idCheck.data;
-    const existing = await mealRepository.findById(userId, mealId);
-
-    if (!existing) {
+    const { updatedAt, ...patch } = parseResult.data;
+    const result = await mealRepository.update(userId, mealId, patch, updatedAt ? new Date(updatedAt) : new Date());
+    if (!result) {
       return res.status(404).json({
         error: "Not Found",
         message: "Meal entry could not be found or does not belong to you.",
       });
     }
-
-    const patch = parseResult.data;
-    const incomingUpdatedAt = patch.updatedAt ? new Date(patch.updatedAt) : new Date();
-    if (patch.updatedAt && existing.updatedAt.getTime() > incomingUpdatedAt.getTime()) {
-      return res.json({
-        ...existing,
-        conflictResolution: "kept_newer_server_version",
-      });
-    }
-
-    const updated = await mealRepository.upsert(userId, {
-      id: existing.id,
-      type: patch.type ?? existing.type,
-      name: patch.name ?? existing.name,
-      calories: patch.calories ?? existing.calories,
-      proteinGrams: patch.proteinGrams ?? existing.proteinGrams,
-      carbsGrams: patch.carbsGrams ?? existing.carbsGrams,
-      fatGrams: patch.fatGrams ?? existing.fatGrams,
-      fiberGrams: patch.fiberGrams ?? existing.fiberGrams,
-      estimatedCostIdr: patch.estimatedCostIdr ?? existing.estimatedCostIdr,
-      quantity: patch.quantity ?? existing.quantity,
-      dateKey: patch.dateKey ?? existing.dateKey,
-      time: existing.time,
-      loggedAt: existing.loggedAt,
-      updatedAt: incomingUpdatedAt,
-    });
-
-    return res.json(updated);
+    return res.json(result.keptExisting
+      ? { ...result.meal, conflictResolution: "kept_newer_server_version" }
+      : result.meal);
   })
 );
 

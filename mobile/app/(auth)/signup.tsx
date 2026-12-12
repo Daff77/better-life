@@ -83,39 +83,20 @@ export default function SignupScreen() {
       return;
     }
 
-    setIsLoading(true);
-    try {
-      const availability = await useAuthStore.getState().checkEmailAvailability(trimmedEmail);
-      setIsLoading(false);
-
-      if (availability.error) {
-        setGeneralError(availability.error);
-        return;
+    if (!fullName.trim()) {
+      const prefix = trimmedEmail.split("@")[0].replace(/[._-]/g, " ");
+      const formatted = prefix
+        .split(" ")
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ");
+      if (formatted.length >= 2) {
+        setFullName(formatted);
       }
-
-      if (!availability.available) {
-        setEmailError("Email ini sudah terdaftar. Silakan masuk ke akun Anda.");
-        return;
-      }
-
-      if (!fullName.trim()) {
-        const prefix = trimmedEmail.split("@")[0].replace(/[._-]/g, " ");
-        const formatted = prefix
-          .split(" ")
-          .filter(Boolean)
-          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-          .join(" ");
-        if (formatted.length >= 2) {
-          setFullName(formatted);
-        }
-      }
-
-      setStepDir(1);
-      setStep(2);
-    } catch {
-      setIsLoading(false);
-      setGeneralError("Server pendaftaran tidak dapat dihubungi. Periksa koneksi Anda.");
     }
+
+    setStepDir(1);
+    setStep(2);
   };
 
   const handleStep2ProfileContinue = () => {

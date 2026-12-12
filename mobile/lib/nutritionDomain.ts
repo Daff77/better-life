@@ -6,6 +6,8 @@
  * Reference: Mifflin MD, St Jeor ST, et al. (1990)
  */
 
+import { ageOn } from "@better-life/shared";
+
 export interface NutrientProfile {
   calories: number;
   proteinGrams: number;
@@ -42,12 +44,7 @@ export function calculatePersonalizedPlan(input: PlanCalculationInput): PlanCalc
     throw new Error("Weight and height must be strictly positive numbers.");
   }
 
-  const currentYear = new Date().getFullYear();
-  let age = input.age;
-  if (age === undefined && input.birthDate) {
-    age = currentYear - input.birthDate.year;
-  }
-  age = Math.max(14, Math.min(100, age ?? 25));
+  const age = Math.max(14, Math.min(100, input.age ?? ageOn(input.birthDate) ?? 25));
 
   // Mifflin-St Jeor Equation:
   // BMR = 10 * weight(kg) + 6.25 * height(cm) - 5 * age + (Male: +5, Female: -161)

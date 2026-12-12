@@ -281,9 +281,15 @@ export default function ProfileScreen() {
     setBackupNotice(null);
     try {
       const summary = await restoreAccountBackupJson(backupJsonText);
+      const serverNotice = {
+        synced: "Cadangan dipulihkan di perangkat dan server.",
+        pending: "Data dipulihkan di perangkat. Server akan menerima sisa data saat koneksi pulih.",
+        rejected: "Data lokal dipulihkan. Server belum menerima cadangan.",
+        local_only: "Data dipulihkan di perangkat ini.",
+      }[summary.serverStatus];
       setBackupNotice({
-        tone: "ok",
-        text: `Pemulihan selesai: +${summary.addedMeals} catatan baru, ${summary.updatedMeals} diperbarui, ${summary.skippedDuplicateMeals} duplikat dilewati, +${summary.addedFavorites} favorit.`,
+        tone: summary.serverStatus === "rejected" ? "err" : "ok",
+        text: `${serverNotice} +${summary.addedMeals} catatan baru, ${summary.updatedMeals} diperbarui, ${summary.skippedDuplicateMeals} duplikat dilewati, +${summary.addedFavorites} favorit.`,
       });
     } catch (err: any) {
       setBackupNotice({

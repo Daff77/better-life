@@ -48,15 +48,11 @@ activityRouter.post(
 
     const userId = req.user!.userId;
     const dateKey = resolveLocalDateKey(parseResult.data.date);
-    const current = await activityRepository.getByUserAndDate(userId, dateKey);
-    const nextSteps = Math.min(200000, current.steps + Math.round(parseResult.data.steps));
-
-    const updated = await activityRepository.upsert(userId, dateKey, {
-      steps: nextSteps,
-      manualSteps: Math.min(200000, current.manualSteps + Math.round(parseResult.data.steps)),
-      exerciseCalories: Math.round(nextSteps * 0.04),
-      exerciseDurationMinutes: Math.round(nextSteps / 100),
-    });
+    const increment = Math.round(parseResult.data.steps);
+    const updated = await activityRepository.upsert(userId, dateKey, (current) => ({
+      steps: Math.min(200000, current.steps + increment),
+      manualSteps: Math.min(200000, current.manualSteps + increment),
+    }));
 
     return res.json(updated);
   })
@@ -76,12 +72,9 @@ activityRouter.post(
 
     const userId = req.user!.userId;
     const dateKey = resolveLocalDateKey(parseResult.data.date);
-    const current = await activityRepository.getByUserAndDate(userId, dateKey);
-    const nextWater = Math.max(0, Math.min(32, current.waterGlasses + parseResult.data.glasses));
-
-    const updated = await activityRepository.upsert(userId, dateKey, {
-      waterGlasses: nextWater,
-    });
+    const updated = await activityRepository.upsert(userId, dateKey, (current) => ({
+      waterGlasses: current.waterGlasses + parseResult.data.glasses,
+    }));
 
     return res.json(updated);
   })

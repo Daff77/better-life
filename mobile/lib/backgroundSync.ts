@@ -26,7 +26,9 @@ export function flushAllBackgroundSync(): Promise<void> {
       const { useReminderStore } = require("../stores/useReminderStore");
       const { useFavoritesStore } = require("../stores/useFavoritesStore");
 
+      const { flushPendingAccountRestore } = require("./accountBackup");
       await Promise.allSettled([
+        flushPendingAccountRestore(),
         flushJournalSyncQueue(),
         syncChatHistoryToCloud(chatHistoryKey()).catch(() => undefined),
         activityApi.flushPendingSync(),

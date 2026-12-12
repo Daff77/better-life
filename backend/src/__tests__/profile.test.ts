@@ -82,4 +82,26 @@ describe("Backend Profile API Integration", () => {
     assert.equal(getRes.status, 200);
     assert.equal(getRes.body.profile.targetCalories, 2150);
   });
+
+  it("does not restore a meal over newer or equal edits", async () => {
+    const authorization = `Bearer ${authToken}`;
+    const account = await request(app).get("/api/auth/me").set("Authorization", authorization);
+    const meal = {
+      id: "restore-version",
+      type: "Lunch",
+      name: "Lunch",
+      calories: 600,
+      dateKey: "2026-11-18",
+      updatedAt: "2026-11-18T09:00:00.000Z",
+    };
+    const saved = await request(app).post("/api/meals").set("Authorization", authorization).send(meal);
+    assert.equal(saved.status, 201);
+    for (const updatedAt of ["2026-11-18T08:00:00.000Z", meal.updatedAt]) {
+      const restored = await request(app).post("/api/profile/restore").set("Authorization", authorization)
+        .send({ schemaVersion: 1, exportedAt: updatedAt, account: account.body.user, meals: [{ ...meal, calories: 450, updatedAt }] });
+      assert.equal(restored.status, 200);
+    }
+    const observed = await request(app).get("/api/meals").set("Authorization", authorization);
+    assert.equal(observed.body.find((item: { id: string }) => item.id === meal.id).calories, 600);
+  });
 });

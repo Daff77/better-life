@@ -585,7 +585,16 @@ describe("Database Persistence Across Real Process Restart & Production Config H
       NODE_ENV: "production",
       JWT_SECRET: "prod_random_unique_secret_key_at_least_32_chars_998877",
       CORS_ORIGIN: "https://app.betterlife.id, https://admin.betterlife.id",
+      DATABASE_URL: "postgresql://database.example.invalid/betterlife",
     });
+
+    for (const DATABASE_URL of [undefined, " ", "pglite://memory", "https://db.example.invalid/name", "postgres://db.example.invalid"]) {
+      assert.throws(() => parseEnvironment({
+        ...validProd,
+        DATABASE_URL,
+        TEST_DATABASE_URL: "postgresql://database.example.invalid/test",
+      }), /DATABASE_URL/);
+    }
 
     assert.equal(isOriginAllowed("https://app.betterlife.id", validProd), true);
     assert.equal(isOriginAllowed(undefined, validProd), true); // Native mobile client without Origin

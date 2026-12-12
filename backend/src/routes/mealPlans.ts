@@ -23,7 +23,7 @@ export const mealPlansRouter = Router();
 mealPlansRouter.get(
   "/preview",
   asyncHandler(async (_req: Request, res: Response) => {
-    const allRecipes = await recipeRepository.findAll();
+    const allRecipes = (await recipeRepository.findAll()).filter((recipe) => !recipe.isPremium);
 
     const samplePreferences: MealPlanPreferences = {
       dailyCalorieTarget: 2000,
@@ -45,7 +45,7 @@ mealPlansRouter.get(
     return res.json({
       feature: "Better Life Premium Personalized Meal Planner",
       description:
-        "Clinical algorithmic meal planning tailored to your exact caloric targets, macro split, food allergies, dietary restrictions, and regional grocery budget.",
+        "Personalized meal planning using your calorie and macro goals, dietary preferences, allergies and estimated budget.",
       entitlementRequired: Entitlement.PERSONALIZED_MEAL_PLAN,
       sampleDay: samplePlan.days[0],
       sampleSummary: {
@@ -94,7 +94,7 @@ mealPlansRouter.get(
         userId,
         {
           dailyCalorieTarget: targetCalories,
-          dietaryRestrictions: profile?.dietType === "Vegetarian" ? ["Vegetarian"] : [],
+          dietaryRestrictions: profile?.dietType && profile.dietType !== "Omnivore" ? [profile.dietType] : [],
           allergies: profile?.allergies || [],
           foodPreferences: [],
           dailyBudgetIdr: 50000,

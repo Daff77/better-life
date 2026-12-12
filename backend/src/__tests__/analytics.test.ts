@@ -297,6 +297,16 @@ describe("Backend Advanced Nutrition Analytics Suite", () => {
       assert.equal(res.status, 400);
       assert.equal(res.body.error, "INVALID_QUERY_PARAMS");
     });
+
+    it("accepts 731 calendar days and rejects 732", async () => {
+      const run = (endDate: string) => request(app).get("/api/analytics/advanced")
+        .query({ range: "custom", startDate: "2023-01-01", endDate })
+        .set("Authorization", `Bearer ${premiumToken}`);
+      const accepted = await run("2024-12-31");
+      assert.equal(accepted.status, 200);
+      assert.equal(accepted.body.dailyTrends.length, 731);
+      assert.equal((await run("2025-01-01")).status, 400);
+    });
   });
 
   describe("4. Macronutrient Distribution & Spending Trends", () => {

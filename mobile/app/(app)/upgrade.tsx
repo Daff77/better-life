@@ -6,7 +6,7 @@ import {
   Platform,
   Linking,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
@@ -34,6 +34,7 @@ import {
 
 export default function UpgradeScreen() {
   const router = useRouter();
+  const { checkout, session_id } = useLocalSearchParams<{ checkout?: string; session_id?: string }>();
 
   const {
     status,
@@ -60,6 +61,9 @@ export default function UpgradeScreen() {
     fetchStatus();
   }, [fetchStatus]);
 
+  const returnedSessionId = checkout === "success" && typeof session_id === "string" &&
+    /^cs_[A-Za-z0-9_]{1,240}$/.test(session_id) ? session_id : null;
+  const sessionToVerify = returnedSessionId ?? (checkout === "cancelled" ? null : pendingSessionId);
   const statusInfo = getStatusDisplayLabel(status, cancelAtPeriodEnd);
 
   const handleUpgrade = async () => {
@@ -106,10 +110,10 @@ export default function UpgradeScreen() {
   };
 
   const handleVerifyPending = async () => {
-    if (!pendingSessionId) return;
+    if (!sessionToVerify) return;
     setErrorMessage(null);
     setSuccessMessage(null);
-    const res = await verifyCheckoutSession(pendingSessionId, selectedPlan);
+    const res = await verifyCheckoutSession(sessionToVerify, selectedPlan);
     if (res.success) {
       setSuccessMessage(res.message || "Pembayaran berhasil diverifikasi dan akses Premium aktif.");
     } else {
@@ -325,7 +329,7 @@ export default function UpgradeScreen() {
           )}
 
           {/* Pending Stripe Verification Card */}
-          {pendingSessionId && !isPremium && (
+          {sessionToVerify && !isPremium && (
             <Surface className="py-3.5 px-4">
               <View className="flex-row items-center justify-between flex-wrap gap-3">
                 <View className="flex-1 min-w-[200px]">

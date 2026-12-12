@@ -1,3 +1,4 @@
+import { ageOn } from "@better-life/shared";
 import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
 import { PersonalizationMetrics, PersonalizationSchema } from "@/lib/schemas";
@@ -37,7 +38,6 @@ async function pushPersonalizationToServer(
   updatedMetrics: PersonalizationMetrics,
   expectedRevision: number
 ): Promise<boolean> {
-  const currentYear = new Date().getFullYear();
   let hasSession = false;
   try {
     const session = await sessionStorage.getSession();
@@ -56,7 +56,7 @@ async function pushPersonalizationToServer(
         height: updatedMetrics.height,
         gender: updatedMetrics.gender,
         birthDate: updatedMetrics.birthDate,
-        age: currentYear - (updatedMetrics.birthDate?.year || 2000),
+        age: ageOn(updatedMetrics.birthDate) ?? undefined,
         targetCalories: updatedMetrics.targetCalories,
         dietType: updatedMetrics.dietType,
         cookingSkill: updatedMetrics.cookingSkill,
@@ -242,8 +242,7 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       return { success: false, error: "Please select a valid fitness/nutrition goal." };
     }
 
-    const currentYear = new Date().getFullYear();
-    const age = currentYear - (merged.birthDate?.year || 2000);
+    const age = ageOn(merged.birthDate) ?? 25;
     if (age <= 0 || isNaN(age) || age < 14 || age > 100) {
       return { success: false, error: "Age must be between 14 and 100." };
     }

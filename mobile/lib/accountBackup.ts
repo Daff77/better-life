@@ -1,4 +1,5 @@
-import { fetchApi } from "@/lib/api/transport";
+import { accountRevision, accountStorageKey } from "@/lib/accountScope";
+import { fetchApi, fetchApiWithTimeout } from "@/lib/api/transport";
 import { z } from "zod";
 import {
   formatLocalDateKey,
@@ -8,7 +9,7 @@ import {
 } from "@better-life/shared";
 import { PersonalizationSchema, DailyJournal, JournalEntry } from "@/lib/schemas";
 import { sessionStorage } from "@/lib/sessionStorage";
-import { journalStorage } from "@/lib/journalStorage";
+import { getStorageItem, journalStorage, setStorageItem, utf8ByteLength } from "@/lib/journalStorage";
 import { API_BASE_URL } from "@/lib/api/config";
 import { notifyUnauthorizedSession } from "@/lib/authToken";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -68,13 +69,13 @@ const BackupMealRecordSchema = z.object({
   mealId: z.string().max(200).optional(),
   type: z.enum(["Breakfast", "Lunch", "Dinner", "Snack", "Drink"]),
   name: z.string().min(1).max(200),
-  calories: z.number().finite().min(0).max(20000),
+  calories: z.number().finite().min(0).max(50000),
   baseCalories: z.number().finite().min(0).max(20000).optional(),
   proteinGrams: z.number().finite().min(0).max(5000).default(0),
   carbsGrams: z.number().finite().min(0).max(5000).default(0),
   fatGrams: z.number().finite().min(0).max(5000).default(0),
   fiberGrams: z.number().finite().min(0).max(5000).default(0),
-  estimatedCostIdr: z.number().finite().min(0).max(10_000_000).default(0),
+  estimatedCostIdr: z.number().finite().min(0).max(100_000_000).default(0),
   quantity: z.number().finite().positive().max(100).default(1),
   dateKey: z.string().refine((v) => isValidDateKey(v), {
     message: "Tanggal makanan tidak valid (YYYY-MM-DD).",
@@ -143,8 +144,8 @@ export const AccountBackupSchema = z.object({
   }),
   personalization: PersonalizationSchema.partial().optional().nullable(),
   reminders: BackupReminderSchema.optional().nullable(),
-  favorites: z.array(BackupFavoriteSchema).max(500).optional().default([]),
-  meals: z.array(BackupMealRecordSchema).max(2000).optional().default([]),
+  favorites: z.array(BackupFavoriteSchema).optional().default([]),
+  meals: z.array(BackupMealRecordSchema).optional().default([]),
   customRecipes: z.array(CustomRecipeBackupSchema).max(200).optional().default([]),
   activities: z
     .array(
@@ -160,7 +161,6 @@ export const AccountBackupSchema = z.object({
         waterGoal: z.number().int().min(1).max(32).default(8),
       })
     )
-    .max(400)
     .optional()
     .default([]),
 });
@@ -175,6 +175,81 @@ export interface RestoreResultSummary {
   addedCustomRecipes: number;
   updatedPersonalization: boolean;
   updatedReminders: boolean;
+  serverStatus: RestoreServerStatus;
+}
+
+type RestoreServerStatus = "synced" | "pending" | "rejected" | "local_only";
+type RestorePayload = Omit<AccountBackupPayload, "customRecipes">;
+
+function buildRestoreBatches({ meals, activities, favorites, ...metadata }: RestorePayload): string[] {
+  const base = {
+    schemaVersion: metadata.schemaVersion,
+    exportedAt: metadata.exportedAt,
+    account: metadata.account,
+  };
+  const batches = [JSON.stringify({ ...base, personalization: metadata.personalization, reminders: metadata.reminders })];
+  const addBatches = (field: "meals" | "activities" | "favorites", items: unknown[], limit: number) => {
+    const prefix = JSON.stringify(base).slice(0, -1) + `,"${field}":[`;
+    let entries: string[] = [];
+    let bytes = utf8ByteLength(prefix) + 2;
+    for (const item of items) {
+      const entry = JSON.stringify(item);
+      const size = utf8ByteLength(entry) + 1;
+      if (entries.length >= limit || (entries.length > 0 && bytes + size > 900_000)) {
+        batches.push(prefix + entries.join(",") + "]}");
+        entries = [];
+        bytes = utf8ByteLength(prefix) + 2;
+      }
+      entries.push(entry);
+      bytes += size;
+    }
+    if (entries.length) batches.push(prefix + entries.join(",") + "]}");
+  };
+  addBatches("meals", meals, 2000);
+  addBatches("activities", activities, 400);
+  addBatches("favorites", favorites, 500);
+  return batches;
+}
+
+const activeRestore = new Map<string, Promise<RestoreServerStatus>>();
+
+export async function flushPendingAccountRestore(): Promise<RestoreServerStatus> {
+  const revision = accountRevision();
+  const key = accountStorageKey("account_backup_restore_v1");
+  const active = activeRestore.get(key);
+  if (active) return active;
+  const flush = (async (): Promise<RestoreServerStatus> => {
+    const session = await sessionStorage.getSession();
+    if (!session?.token || revision !== accountRevision()) return "pending";
+    const raw = await getStorageItem(key);
+    if (!raw) return "local_only";
+    const job = JSON.parse(raw) as { email: string; batches: string[]; next: number };
+    if (job.email !== normalizeEmail(session.user.email) || revision !== accountRevision()) return "pending";
+    while (job.next < job.batches.length && revision === accountRevision()) {
+      let response: Response;
+      try {
+        response = await fetchApiWithTimeout(`${API_BASE_URL}/profile/restore`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
+          body: job.batches[job.next],
+        }, 15_000);
+      } catch {
+        return "pending";
+      }
+      if (revision !== accountRevision()) return "pending";
+      if (response.status === 401) {
+        await notifyUnauthorizedSession(revision);
+        return "pending";
+      }
+      if (response.status === 429 || response.status >= 500) return "pending";
+      if (!response.ok) return "rejected";
+      job.next++;
+      await setStorageItem(key, job.next === job.batches.length ? "" : JSON.stringify(job));
+    }
+    return job.next === job.batches.length ? "synced" : "pending";
+  })().finally(() => activeRestore.delete(key));
+  activeRestore.set(key, flush);
+  return flush;
 }
 
 function normalizeEmail(email: string): string {
@@ -318,6 +393,11 @@ export async function exportAccountBackupJson(): Promise<{
 }
 
 export async function restoreAccountBackupJson(rawJson: string): Promise<RestoreResultSummary> {
+  const revision = accountRevision();
+  const restoreKey = accountStorageKey("account_backup_restore_v1");
+  const requireActiveAccount = () => {
+    if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+  };
   const authUser = useAuthStore.getState().user;
   const session = await sessionStorage.getSession();
   const activeEmail = authUser?.email || session?.user?.email;
@@ -353,18 +433,21 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
     );
   }
 
+  requireActiveAccount();
   let updatedPersonalization = false;
   if (payload.personalization && payload.personalization.weight && payload.personalization.height) {
     const saveRes = await useOnboardingStore.getState().savePersonalization(payload.personalization);
     updatedPersonalization = saveRes.success;
   }
 
+  requireActiveAccount();
   let updatedReminders = false;
   if (payload.reminders) {
     await useReminderStore.getState().applySnapshot(payload.reminders, false);
     updatedReminders = true;
   }
 
+  requireActiveAccount();
   const addedFavorites = await useFavoritesStore
     .getState()
     .mergeFromBackup(payload.favorites || [], false);
@@ -375,6 +458,7 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
     const currentRecipes = useCustomRecipesStore.getState().customRecipes;
     const existingRecipeIds = new Set(currentRecipes.map((r) => r.id));
     for (const r of payload.customRecipes) {
+      requireActiveAccount();
       if (r && typeof r.id === "string" && typeof r.title === "string" && !existingRecipeIds.has(r.id)) {
         existingRecipeIds.add(r.id);
         await useCustomRecipesStore.getState().addCustomRecipe({
@@ -405,6 +489,7 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
   }
 
   // Merge journals idempotently without creating duplicates
+  requireActiveAccount();
   const currentJournals = { ...useJournalStore.getState().journals };
   const targetKcal = useOnboardingStore.getState().personalization.targetCalories || 2000;
   let addedMeals = 0;
@@ -444,6 +529,7 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
       carbsGrams: m.carbsGrams,
       fatGrams: m.fatGrams,
       fiberGrams: m.fiberGrams,
+      estimatedCostIdr: m.estimatedCostIdr,
       loggedAt: m.loggedAt || new Date().toISOString(),
       updatedAt: m.updatedAt || m.loggedAt || new Date().toISOString(),
     };
@@ -480,12 +566,15 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
   }
 
   for (const dateKey of touchedDates) {
+    requireActiveAccount();
     await journalStorage.saveDailyJournal(currentJournals[dateKey]);
   }
+  requireActiveAccount();
   useJournalStore.setState({ journals: currentJournals });
 
   // Also restore to server if authenticated
-  if (session?.token) {
+  let serverStatus: RestoreServerStatus = "local_only";
+  if (session?.token && revision === accountRevision()) {
     try {
       const currentYear = new Date().getFullYear();
       const serverPayload = {
@@ -516,19 +605,17 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
         activities: payload.activities ?? [],
       };
 
-      const res = await fetchApi(`${API_BASE_URL}/profile/restore`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${session.token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(serverPayload),
-      });
-      if (res.status === 401) {
-        await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
-      }
+      await activeRestore.get(restoreKey);
+      if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+      const job = {
+        email: normalizeEmail(activeEmail),
+        batches: buildRestoreBatches(serverPayload),
+        next: 0,
+      };
+      await setStorageItem(restoreKey, JSON.stringify(job));
+      serverStatus = await flushPendingAccountRestore();
     } catch {
-      // Offline restore succeeded locally; journal sync handles future online reconciliation
+      serverStatus = "rejected";
     }
   }
 
@@ -540,5 +627,6 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
     addedCustomRecipes,
     updatedPersonalization,
     updatedReminders,
+    serverStatus,
   };
 }

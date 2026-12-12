@@ -38,6 +38,26 @@ describe("Backend Authentication API Integration", () => {
     assert.equal(res.body.error, "Conflict");
   });
 
+  it("gives the same anonymous email response for new and existing accounts", async () => {
+    const check = (email: string) => request(app).post("/api/auth/check-email").send({ email });
+    const existing = await check(uniqueEmail);
+    const newAccount = await check("new-audit-user@example.invalid");
+    assert.equal(existing.status, 200);
+    assert.equal(newAccount.status, 200);
+    assert.deepEqual(newAccount.body, existing.body);
+  });
+
+  it("validates password length in bytes before hashing", async () => {
+    const email = "utf8-audit-user@example.invalid";
+    const register = (password: string) =>
+      request(app).post("/api/auth/register").send({ name: "UTF-8 Tester", email, password });
+    const exact = "é".repeat(36);
+    assert.equal((await register(exact + "a")).status, 400);
+    assert.equal((await register(exact)).status, 201);
+    const login = await request(app).post("/api/auth/login").send({ email, password: exact });
+    assert.equal(login.status, 200);
+  });
+
   it("POST /api/auth/login — should authenticate with valid credentials and return JWT", async () => {
     const res = await request(app)
       .post("/api/auth/login")
