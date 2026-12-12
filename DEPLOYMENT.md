@@ -10,7 +10,9 @@ Blueprint `render.yaml` menyiapkan backend Node di Render Free, region Singapore
 
 ## Aplikasi
 
-Set EXPO_PUBLIC_API_URL di mobile/.env ke URL HTTPS backend yang benar, lalu restart Metro atau build ulang. Untuk web, tambahkan origin web sebenarnya ke CORS_ORIGIN di Render. Native tidak memerlukan origin CORS.
+Set `EXPO_PUBLIC_API_URL` ke URL HTTPS backend sebelum build. Untuk web, tempatkan frontend dan API pada situs HTTPS yang sama, misalnya `app.example.com` dan `api.example.com`. Jika memakai reverse proxy yang meneruskan `/api` pada origin frontend, gunakan URL HTTPS frontend untuk build web. Cookie sesi produksi bersifat `SameSite=Lax`. Menambahkan origin frontend ke `CORS_ORIGIN` saja tidak dapat mengaktifkan sesi bila web dan API berada di situs berbeda.
+
+Jika frontend dan API memakai origin yang berbeda, isi `CORS_ORIGIN` di Render dengan origin HTTPS frontend yang tepat, termasuk port jika bukan port standar. Setelah deploy, login dari origin tersebut lalu muat ulang halaman untuk memastikan sesi masih aktif. Aplikasi native tidak memerlukan origin CORS.
 
 Expo Go tetap memerlukan Metro untuk memuat aplikasi. Agar aplikasi juga tidak bergantung laptop, gunakan build Android/iOS mandiri atau hosting web.
 

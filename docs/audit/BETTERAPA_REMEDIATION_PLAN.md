@@ -92,3 +92,13 @@ PostgreSQL 17.12 on loopback serialized concurrent first-time migrations, rolled
 Node 22.24.0 passed 93 backend tests and 61 mobile tests locally. Typechecking and scoped mobile lint passed, and the TSX lint probe rejected a controlled rule violation. The npm registry audit reported zero advisories for the three current lockfiles. A backup fixture exceeded the old 2,000-meal and 400-day thresholds and resumed from the last acknowledged batch after an interrupted upload.
 
 Live provider credentials, the hosted web/API cookie topology, data retention settings, deployment rollback, and signed device testing require staging or release infrastructure. Release sign-off remains pending those checks.
+
+### Follow-up release verification
+
+The [GitHub Actions run for `fef6091`](https://github.com/Daff77/better-life/actions/runs/48954752344) passed both jobs and flagged the Node 20 runtime used by the v4 checkout and setup actions. The follow-up workflow selects Node 24-based actions and retains Node 22 for application checks. Workflow YAML and job settings passed local validation. The updated actions still need a hosted CI run.
+
+On disposable PostgreSQL 17.12 with the backend in production mode and an Expo release web export, two separate Chrome contexts logged in over HTTPS on sibling domains. The API set a host-only, Secure, HttpOnly, SameSite=Lax cookie. The second account could not read the first account's journal or server backup. A JSON download and same-account restore succeeded through the UI, and a different-account restore was rejected by the UI and by the API with `403 ACCOUNT_MISMATCH`. Logout cleared the signed-out browser's session, and the other browser remained signed in.
+
+On an unrelated HTTPS site with its CORS origin explicitly allowed, login returned 200 and the browser's subsequent `/api/auth/me` returned 401. [Deployment](../../DEPLOYMENT.md#aplikasi) records the same-site hosting requirement. A cold snapshot of the disposable database was restored and both journals were rechecked in 5.5 seconds with a two-account fixture. This measurement applies to the local fixture. Managed backup restores and deployment rollback still need staging evidence.
+
+Backend build and Expo web export passed on Node 22.24.0. The focused tests for Google sign-in, email verification, sessions, AI and Stripe passed 27 checks using fixtures. Hosted staging with its actual domain and CORS settings, provider test accounts and retention settings, sustained load, and signed-device QA remain open.
