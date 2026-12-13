@@ -95,10 +95,29 @@ Live provider credentials, the hosted web/API cookie topology, data retention se
 
 ### Follow-up release verification
 
-The [GitHub Actions run for `fef6091`](https://github.com/Daff77/better-life/actions/runs/48954752344) passed both jobs and flagged the Node 20 runtime used by the v4 checkout and setup actions. The follow-up workflow selects Node 24-based actions and retains Node 22 for application checks. Workflow YAML and job settings passed local validation. The updated actions still need a hosted CI run.
+The workflow run for `fef6091` passed both jobs and flagged the Node 20 runtime used by the v4 checkout and setup actions. The updated workflow uses Node 24-based actions and retains Node 22 for application checks. Backend build and integration tests, plus mobile typecheck, lint, domain tests and web export, passed on `1155c8b` with zero job annotations. [Run for `fef6091`](https://github.com/Daff77/better-life/actions/runs/48954752344) · [Run for `1155c8b`](https://github.com/Daff77/better-life/actions/runs/48986531130)
 
 On disposable PostgreSQL 17.12 with the backend in production mode and an Expo release web export, two separate Chrome contexts logged in over HTTPS on sibling domains. The API set a host-only, Secure, HttpOnly, SameSite=Lax cookie. The second account could not read the first account's journal or server backup. A JSON download and same-account restore succeeded through the UI, and a different-account restore was rejected by the UI and by the API with `403 ACCOUNT_MISMATCH`. Logout cleared the signed-out browser's session, and the other browser remained signed in.
 
 On an unrelated HTTPS site with its CORS origin explicitly allowed, login returned 200 and the browser's subsequent `/api/auth/me` returned 401. [Deployment](../../DEPLOYMENT.md#aplikasi) records the same-site hosting requirement. A cold snapshot of the disposable database was restored and both journals were rechecked in 5.5 seconds with a two-account fixture. This measurement applies to the local fixture. Managed backup restores and deployment rollback still need staging evidence.
 
 Backend build and Expo web export passed on Node 22.24.0. The focused tests for Google sign-in, email verification, sessions, AI and Stripe passed 27 checks using fixtures. Hosted staging with its actual domain and CORS settings, provider test accounts and retention settings, sustained load, and signed-device QA remain open.
+
+### Release candidate `1155c8b` · 13 December 2026
+
+The Render build command passed from a clean export of `1155c8b` with `NODE_ENV=production`, Node 22.24.0 and npm 11.19.1. The install reported zero known advisories in the backend dependency tree. npm also reported transitive deprecations and lifecycle approval notices for the installed esbuild versions.
+
+The production-mode API and disposable PostgreSQL 17.12 handled 540 authenticated loopback reads in 179.7 seconds at about 3 requests per second. Two synthetic accounts each held 2,190 meal entries across 730 days. Every response returned HTTP 200 and matched the expected account, date window, or activity value.
+
+| Endpoint | Requests | p95 | Max |
+| --- | ---: | ---: | ---: |
+| Activity by date | 180 | 18.1 ms | 25.8 ms |
+| Journal by date | 150 | 18.2 ms | 22.1 ms |
+| Weekly summary | 180 | 19.3 ms | 70.8 ms |
+| Full account backup | 30 | 37.4 ms | 44.8 ms |
+
+The largest backup response was 608,681 bytes. Two subsequent bursts of 12 concurrent step writes persisted all 24 increments on the owning account. The second account's count stayed at zero. This workload measured local API and database behavior over three minutes. Cloud capacity, cold starts, and long-running load remain unverified.
+
+A separate API instance configured with a nonexistent database exited before listening while the healthy instance continued to pass readiness. Relaunching the same build with the working configuration restored readiness in 1.03 seconds. Both pre-existing sessions remained valid, the journals and activity counters matched, and all eight migration ledger entries were unchanged. This exercised local configuration recovery. Managed restore and rollback between deployed builds still require staging.
+
+The full release remains **NO-GO** pending verification on the actual HTTPS staging web and API origins, Google/Resend/OpenAI/Stripe test environments and applicable retention settings, managed backup restore and deployment rollback, load against the hosted topology, and signed Android/iOS device QA. This workspace had no verified staging endpoints or signed devices for these checks.
