@@ -2,6 +2,8 @@ import express, { Express, Request, Response } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { env, isOriginAllowed } from "./config/env.js";
 import { checkDatabaseReadiness, ensureDbReady, getDatabaseMetadata } from "./db/index.js";
 import { authRouter } from "./routes/auth.js";
@@ -135,6 +137,37 @@ app.use("/api/activity", activityRouter);
 app.use("/api/subscription", subscriptionRouter);
 app.use("/api/analytics", analyticsRouter);
 app.use("/api/meal-plans", mealPlansRouter);
+
+if (process.env.SERVE_EXPO_WEB === "true") {
+  const webRoot = path.resolve(__dirname, "../../mobile/dist");
+  const indexFile = path.join(webRoot, "index.html");
+  if (!existsSync(indexFile)) {
+    throw new Error("SERVE_EXPO_WEB requires an Expo web export in mobile/dist.");
+  }
+
+  const web = express.Router();
+  web.use(helmet.contentSecurityPolicy({
+    directives: {
+      defaultSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      imgSrc: ["'self'", "data:", "blob:"],
+    },
+  }));
+  web.use((_req, res, next) => {
+    res.setHeader("X-Robots-Tag", "noindex");
+    next();
+  });
+  web.use(express.static(webRoot, { redirect: false }));
+  web.get("*", (req, res, next) => {
+    if (path.extname(req.path) || !req.accepts("html")) return next();
+    res.sendFile(indexFile);
+  });
+
+  app.use((req, res, next) => {
+    if (/^\/(api|health|live)(\/|$)/i.test(req.path)) return next();
+    web(req, res, next);
+  });
+}
 
 // 8. Centralized Error Handler Middleware
 app.use(errorHandler);

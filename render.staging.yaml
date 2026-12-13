@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: betterapa-staging
+    runtime: node
+    plan: free
+    region: singapore
+    branch: codex/betterapa-staging
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      npm ci --prefix backend --include=dev && npm run build:backend &&
+      npm ci --prefix mobile --include=dev &&
+      EXPO_PUBLIC_API_URL="$RENDER_EXTERNAL_URL" npm run build:mobile
+    startCommand: >-
+      CORS_ORIGIN="$RENDER_EXTERNAL_URL" GOOGLE_CLIENT_IDS="${GOOGLE_CLIENT_IDS-}"
+      npm start --prefix backend
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.24.0"
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_EXPO_WEB
+        value: "true"
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: betterapa-staging-db
+          property: connectionString
+
+databases:
+  - name: betterapa-staging-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "17"
+    ipAllowList: []

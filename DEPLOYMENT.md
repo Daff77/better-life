@@ -1,5 +1,40 @@
 # Deploy Better Life ke Render
 
+## Staging
+
+### Railway Free
+
+Buat project staging baru pada akun Railway yang sudah terverifikasi. Tambahkan PostgreSQL privat dan layanan Node dari branch `codex/betterapa-staging`. Biarkan root directory pada `/` agar layanan bisa membangun backend, web, dan paket shared. [Paket Free Railway](https://docs.railway.com/pricing/free-plan) · [PostgreSQL Railway](https://docs.railway.com/databases/postgresql)
+
+Atur build command ke `npm ci --prefix backend --include=dev && npm run build:backend && npm ci --prefix mobile --include=dev && npm run build:mobile`, start command ke `npm start --prefix backend`, dan health check ke `/health`. Pilih domain publik HTTPS untuk layanan Node. [Perintah build dan start di Railway](https://docs.railway.com/builds/build-and-start-commands)
+
+| Variabel layanan Node | Nilai |
+| --- | --- |
+| `RAILPACK_NODE_VERSION` | `22.24.0` |
+| `NODE_ENV` | `production` |
+| `SERVE_EXPO_WEB` | `true` |
+| `TRUST_PROXY_HOPS` | `1` |
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}`, dengan nama layanan yang sesuai |
+| `JWT_SECRET` | Secret acak yang dibuat khusus untuk staging |
+| `CORS_ORIGIN` dan `EXPO_PUBLIC_API_URL` | URL HTTPS publik layanan Node |
+| `GOOGLE_CLIENT_IDS` | `,` sampai audiens Google khusus staging tersedia |
+
+### Render Free
+
+Hubungkan repo ini ke Blueprint Render terpisah dengan branch `codex/betterapa-staging` dan **Blueprint Path** `render.staging.yaml`. Sebelum menerapkan Blueprint, periksa bahwa daftar perubahan hanya berisi layanan `betterapa-staging` dan PostgreSQL `betterapa-staging-db` yang dikhususkan untuk staging. Blueprint mematikan deploy otomatis dan membuat JWT secret khusus layanan tersebut.
+
+Render Free menyediakan satu PostgreSQL Free per workspace dengan masa aktif 30 hari dan tanpa backup terkelola. Untuk menguji pemulihan terkelola, gunakan database staging pada layanan yang menyediakan backup dan restore. [Blueprint Render](https://render.com/docs/infrastructure-as-code) · [Batas Render Free](https://render.com/docs/free)
+
+### Verifikasi staging
+
+Pakai URL HTTPS yang ditampilkan platform hosting. Web Expo dan `/api` menggunakan origin yang sama. Setelah deploy, catat SHA dari dashboard, buka `/login` dan `/checkout-return` secara langsung, lalu periksa bahwa `/health` mengembalikan HTTP 200 dengan `database.kind` bernilai `pg`.
+
+Gunakan dua akun sintetis. Untuk mengaktifkan pendaftaran dan Google login, atur Resend dengan pengirim serta alamat tujuan uji dan gunakan OAuth client khusus staging. Isi `EXPO_PUBLIC_GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_IDS` di layanan staging, daftarkan origin dan redirect URI staging di Google, lalu rebuild web. Masukkan kunci OpenAI dan Stripe lewat dashboard saat integrasi terkait siap diuji. Gunakan Stripe test mode dan checkout return URL pada origin staging.
+
+Uji persistensi sesi setelah refresh dan logout di dua konteks browser terpisah, lalu uji isolasi jurnal dan unggah cadangan. Catat hasil integrasi provider, rollback antar-build dan pemulihan database secara terpisah.
+
+## Produksi
+
 Blueprint `render.yaml` menyiapkan backend Node di Render Free, region Singapore. Buat database PostgreSQL terpisah melalui Neon Free karena Render Postgres Free kedaluwarsa setelah 30 hari. Setelah 15 menit tanpa trafik, backend Render tidur dan permintaan berikutnya bisa menunggu sekitar satu menit.
 
 1. Hubungkan akun Render dan GitHub. Pilih New > Blueprint dan repo Daff77/better-life.
