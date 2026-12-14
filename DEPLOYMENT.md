@@ -4,7 +4,7 @@
 
 ### Railway Free
 
-Buat project staging baru pada akun Railway yang sudah terverifikasi. Tambahkan PostgreSQL privat dan layanan Node dari branch `codex/betterapa-staging`. Biarkan root directory pada `/` agar layanan bisa membangun backend, web, dan paket shared. [Paket Free Railway](https://docs.railway.com/pricing/free-plan) · [PostgreSQL Railway](https://docs.railway.com/databases/postgresql)
+Buat project staging baru pada akun Railway yang sudah terverifikasi. Tambahkan PostgreSQL privat dan layanan Node dari branch `better-life-staging`. Biarkan root directory pada `/` agar layanan bisa membangun backend, web, dan paket shared. [Paket Free Railway](https://docs.railway.com/pricing/free-plan) · [PostgreSQL Railway](https://docs.railway.com/databases/postgresql)
 
 Atur build command ke `npm ci --prefix backend --include=dev && npm run build:backend && npm ci --prefix mobile --include=dev && npm run build:mobile`, start command ke `npm start --prefix backend`, dan health check ke `/health`. Pilih domain publik HTTPS untuk layanan Node. [Perintah build dan start di Railway](https://docs.railway.com/builds/build-and-start-commands)
 
@@ -21,7 +21,7 @@ Atur build command ke `npm ci --prefix backend --include=dev && npm run build:ba
 
 ### Render Free
 
-Hubungkan repo ini ke Blueprint Render terpisah dengan branch `codex/betterapa-staging` dan **Blueprint Path** `render.staging.yaml`. Sebelum menerapkan Blueprint, periksa bahwa daftar perubahan hanya berisi layanan `betterapa-staging` dan PostgreSQL `betterapa-staging-db` yang dikhususkan untuk staging. Blueprint mematikan deploy otomatis dan membuat JWT secret khusus layanan tersebut.
+Hubungkan repo ini ke Blueprint Render terpisah dengan branch `better-life-staging` dan **Blueprint Path** `render.staging.yaml`. Sebelum menerapkan Blueprint, periksa bahwa daftar perubahan hanya berisi layanan `betterapa-staging` dan PostgreSQL `betterapa-staging-db` yang dikhususkan untuk staging. Blueprint mematikan deploy otomatis dan membuat JWT secret khusus layanan tersebut.
 
 Render Free menyediakan satu PostgreSQL Free per workspace dengan masa aktif 30 hari dan tanpa backup terkelola. Untuk menguji pemulihan terkelola, gunakan database staging pada layanan yang menyediakan backup dan restore. [Blueprint Render](https://render.com/docs/infrastructure-as-code) · [Batas Render Free](https://render.com/docs/free)
 

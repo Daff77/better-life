@@ -15,10 +15,10 @@ Betterapa menggunakan aplikasi Expo/React Native untuk web dan native, API Expre
 | `fef6091` | `main` | Menambahkan tujuh laporan audit dan menerapkan remediasi kode, pengujian, dependensi, serta dokumentasi. [Commit](https://github.com/Daff77/better-life/commit/fef6091102eb04ec0e4613946f5b4d77f4848fa7) |
 | `1155c8b` | `main` | Memperbarui GitHub Actions checkout dan setup Node dari v4 ke versi yang memakai Node 24. Job aplikasi tetap memakai Node 22. Mendokumentasikan syarat origin HTTPS untuk sesi web dan bukti verifikasi lanjutan. [Commit](https://github.com/Daff77/better-life/commit/1155c8bcbc8a6f456cfec429bd3faa6917e9fe27) |
 | `40591ad` | `main` | Mencatat hasil CI, uji beban lokal, dan pemulihan konfigurasi pada rencana remediasi. [Commit](https://github.com/Daff77/better-life/commit/40591ad92cfcffcc2b396ad66d839f9e5dfbc1e5) |
-| `57ef515` | `codex/betterapa-staging` | Menambahkan mode opsional agar API menyajikan ekspor Expo dari origin yang sama, Blueprint Render khusus staging, serta instruksi Railway dan Render. Commit ini dipakai untuk staging awal di Railway. [Commit](https://github.com/Daff77/better-life/commit/57ef51541fc524d44b015e958d25fc35ef8523e2) |
-| `ba93177` | `codex/betterapa-staging` | Memperbaiki `STG-001`: restore backup v1 tanpa versi entri hanya mengisi bagian yang belum ada, serta menunggu konfirmasi server sebelum memperbarui profil, pengingat, dan favorit. |
-| `57b1769` | `codex/betterapa-staging` | Mengirim pembaruan aktivitas per field (`POST /api/activity/water` & delta langkah), merekonsiliasi penghapusan jurnal lintas sesi, serta menyegarkan ringkasan 7 hari pasca-mutasi server. |
-| *(berikutnya)* | `codex/betterapa-staging` | Menambahkan header `Cross-Origin-Opener-Policy: same-origin-allow-popups` pada router web `SERVE_EXPO_WEB` agar popup Google OAuth mempertahankan `window.opener` saat kembali ke `/google-auth-callback`. |
+| `57ef515` | `better-life-staging` | Menambahkan mode opsional agar API menyajikan ekspor Expo dari origin yang sama, Blueprint Render khusus staging, serta instruksi Railway dan Render. Commit ini dipakai untuk staging awal di Railway. [Commit](https://github.com/Daff77/better-life/commit/57ef51541fc524d44b015e958d25fc35ef8523e2) |
+| `ba93177` | `better-life-staging` | Memperbaiki `STG-001`: restore backup v1 tanpa versi entri hanya mengisi bagian yang belum ada, serta menunggu konfirmasi server sebelum memperbarui profil, pengingat, dan favorit. |
+| `57b1769` | `better-life-staging` | Mengirim pembaruan aktivitas per field (`POST /api/activity/water` & delta langkah), merekonsiliasi penghapusan jurnal lintas sesi, serta menyegarkan ringkasan 7 hari pasca-mutasi server. |
+| `11cd504` | `better-life-staging` | Menambahkan header `Cross-Origin-Opener-Policy: same-origin-allow-popups` pada router web `SERVE_EXPO_WEB` agar popup Google OAuth mempertahankan `window.opener` saat kembali ke `/google-auth-callback`. |
 
 ### Perubahan aplikasi dan infrastruktur
 

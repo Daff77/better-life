@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    branch: codex/betterapa-staging
+    branch: better-life-staging
     autoDeployTrigger: "off"
     buildCommand: >-
       npm ci --prefix backend --include=dev && npm run build:backend &&
