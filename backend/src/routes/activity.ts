@@ -94,7 +94,21 @@ activityRouter.put(
 
     const userId = req.user!.userId;
     const dateKey = resolveLocalDateKey(parseResult.data.date);
-    const updated = await activityRepository.upsert(userId, dateKey, parseResult.data);
+    const data = parseResult.data;
+    const updated = await activityRepository.upsert(userId, dateKey, (current) => {
+      const nextSensorSteps = data.sensorSteps ?? current.sensorSteps;
+      const nextManualSteps = data.manualSteps ?? current.manualSteps;
+      const computedSteps =
+        data.steps !== undefined
+          ? data.steps
+          : data.sensorSteps !== undefined || data.manualSteps !== undefined
+          ? Math.max(nextSensorSteps, nextManualSteps)
+          : current.steps;
+      return {
+        ...data,
+        steps: computedSteps,
+      };
+    });
     return res.json(updated);
   })
 );

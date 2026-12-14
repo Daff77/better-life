@@ -50,7 +50,7 @@ import {
   buildAccessibleDayDescription,
 } from "@/lib/analyticsDomain";
 import { formatLocalDateKey, shiftCalendarDateKey } from "@better-life/shared";
-import { analyticsApi, WeeklySummaryDigest } from "@/lib/api/analyticsApi";
+import { useWeeklySummary } from "@/hooks/useActivityQuery";
 
 const barEaseOut = Easing.bezier(...MotionCurves.out);
 
@@ -164,7 +164,9 @@ export default function AnalyticsScreen() {
 
   const [exporting, setExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
-  const [weeklyDigest, setWeeklyDigest] = useState<WeeklySummaryDigest | null>(null);
+  const weeklySummaryQuery = useWeeklySummary();
+  const weeklyDigest = weeklySummaryQuery.data ?? null;
+  const refetchWeeklySummary = weeklySummaryQuery.refetch;
 
   const todayLocalKey = formatLocalDateKey();
   const [customStartInput, setCustomStartInput] = useState<string>(
@@ -173,17 +175,8 @@ export default function AnalyticsScreen() {
   const [customEndInput, setCustomEndInput] = useState<string>(todayLocalKey);
 
   useEffect(() => {
-    let active = true;
-    analyticsApi
-      .getWeeklySummary()
-      .then((digest) => {
-        if (active) setWeeklyDigest(digest);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [journals, personalization.targetCalories]);
+    void refetchWeeklySummary();
+  }, [journals, personalization.targetCalories, refetchWeeklySummary]);
 
   const currentWeight = personalization.weight || 65;
   const targetWeight = personalization.targetWeight || currentWeight;

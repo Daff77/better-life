@@ -496,6 +496,76 @@ test("Stage 2 & Stage 3: server-authoritative auth, password hygiene, token expi
       "Pending local delete must suppress stale server resurrection"
     );
 
+    const { merged: prunedReconciled, changed: prunedChanged } = reconcileJournalsWithServer(
+      {
+        [today]: {
+          date: today,
+          targetCalories: 2000,
+          entries: [
+            {
+              id: "deleted-on-other-session",
+              mealId: "m3",
+              title: "Dihapus di Sesi Lain",
+              category: "Breakfast",
+              calories: 250,
+              baseCalories: 250,
+              quantity: 1,
+              proteinGrams: 10,
+              carbsGrams: 30,
+              fatGrams: 8,
+              fiberGrams: 2,
+              loggedAt: remoteOlderIso,
+              updatedAt: remoteOlderIso,
+            },
+            {
+              id: "pending-local-upload",
+              mealId: "m4",
+              title: "Belum Terkirim Lokal",
+              category: "Snack",
+              calories: 120,
+              baseCalories: 120,
+              quantity: 1,
+              proteinGrams: 4,
+              carbsGrams: 15,
+              fatGrams: 4,
+              fiberGrams: 1,
+              loggedAt: localNewerIso,
+              updatedAt: localNewerIso,
+            },
+          ],
+        },
+      },
+      [],
+      [
+        {
+          opId: "up-1",
+          kind: "upsert",
+          dateKey: today,
+          entryId: "pending-local-upload",
+          path: "/meals",
+          method: "POST",
+          createdAt: localNewerIso,
+          updatedAt: localNewerIso,
+          attempts: 0,
+          nextRetryAt: 0,
+          status: "pending",
+          permanentFailure: false,
+        },
+      ],
+      2000
+    );
+    assert.equal(prunedChanged, true);
+    assert.equal(
+      prunedReconciled[today].entries.some((e: any) => e.id === "deleted-on-other-session"),
+      false,
+      "Entries deleted on the server must be pruned from stale session cache"
+    );
+    assert.equal(
+      prunedReconciled[today].entries.some((e: any) => e.id === "pending-local-upload"),
+      true,
+      "Locally queued upserts must remain protected until synced"
+    );
+
     // 9. Mid-flight account switch aborts active request and isolates account queues
     let resolveStarted!: () => void;
     const startedPromise = new Promise<void>((r) => {

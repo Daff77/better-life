@@ -70,4 +70,24 @@ describe("Backend Activity API Integration", () => {
     assert.equal(result.body.steps, 1234);
     assert.equal(result.body.waterGlasses, 4);
   });
+
+  it("preserves water and sensor steps on partial PUT /api/activity manualSteps update", async () => {
+    const date = "2026-11-19";
+    const headers = { Authorization: `Bearer ${authToken}` };
+    const seed = await request(app)
+      .put("/api/activity")
+      .set(headers)
+      .send({ date, sensorSteps: 500, manualSteps: 600, steps: 600, waterGlasses: 3 });
+    assert.equal(seed.status, 200);
+
+    const partial = await request(app)
+      .put("/api/activity")
+      .set(headers)
+      .send({ date, manualSteps: 950 });
+    assert.equal(partial.status, 200);
+    assert.equal(partial.body.steps, 950);
+    assert.equal(partial.body.manualSteps, 950);
+    assert.equal(partial.body.sensorSteps, 500);
+    assert.equal(partial.body.waterGlasses, 3);
+  });
 });

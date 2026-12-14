@@ -1,12 +1,33 @@
 import { accountRevision } from "./accountScope";
 import { sessionStorage } from "./sessionStorage";
-import { flushJournalSyncQueue } from "./journalSync";
+import { flushJournalSyncQueue, pullServerMealsIntoJournal } from "./journalSync";
 import { chatHistoryKey, syncChatHistoryToCloud } from "./chatHistory";
 
 let appStateSub: { remove?: () => void } | null = null;
 let onlineHandler: (() => void) | null = null;
+let focusHandler: (() => void) | null = null;
+let visibilityHandler: (() => void) | null = null;
 let listenersInitialized = false;
 let activeFlushPromise: Promise<void> | null = null;
+
+const refreshListeners = new Set<() => void>();
+
+export function subscribeBackgroundSyncRefresh(listener: () => void): () => void {
+  refreshListeners.add(listener);
+  return () => {
+    refreshListeners.delete(listener);
+  };
+}
+
+function refreshActiveQueries(): void {
+  for (const listener of refreshListeners) {
+    try {
+      listener();
+    } catch {
+      // Listener errors must never disrupt background sync
+    }
+  }
+}
 
 /**
  * Silently flushes all pending local account mutations to the backend without
@@ -36,6 +57,11 @@ export function flushAllBackgroundSync(): Promise<void> {
         useReminderStore.getState().flushPendingSync(),
         useFavoritesStore.getState().flushPendingSync(),
       ]);
+
+      if (rev === accountRevision()) {
+        await pullServerMealsIntoJournal(rev).catch(() => undefined);
+        refreshActiveQueries();
+      }
     } catch {
       // Silent background sync must never throw to callers or UI
     }
@@ -68,7 +94,20 @@ export function initBackgroundSyncListeners(): void {
     onlineHandler = () => {
       void flushAllBackgroundSync();
     };
+    focusHandler = () => {
+      void flushAllBackgroundSync();
+    };
     window.addEventListener("online", onlineHandler);
+    window.addEventListener("focus", focusHandler);
+  }
+
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    visibilityHandler = () => {
+      if (document.visibilityState === "visible") {
+        void flushAllBackgroundSync();
+      }
+    };
+    document.addEventListener("visibilitychange", visibilityHandler);
   }
 }
 
@@ -84,14 +123,36 @@ export function resetBackgroundSyncForTests(): void {
   }
   appStateSub = null;
 
-  if (onlineHandler && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+  if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+    if (onlineHandler) {
+      try {
+        window.removeEventListener("online", onlineHandler);
+      } catch {
+        // ignore
+      }
+    }
+    if (focusHandler) {
+      try {
+        window.removeEventListener("focus", focusHandler);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  if (
+    visibilityHandler &&
+    typeof document !== "undefined" &&
+    typeof document.removeEventListener === "function"
+  ) {
     try {
-      window.removeEventListener("online", onlineHandler);
+      document.removeEventListener("visibilitychange", visibilityHandler);
     } catch {
       // ignore
     }
   }
   onlineHandler = null;
+  focusHandler = null;
+  visibilityHandler = null;
   listenersInitialized = false;
   activeFlushPromise = null;
 }

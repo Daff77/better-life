@@ -66,12 +66,37 @@ test("daily activity storage isolates accounts, survives repeated reads, seriali
       12000
     );
     signIn = true;
-    const fetchMock = mock.method(globalThis, "fetch", async () => Response.json({
+    let serverState = {
       steps: 4321,
       sensorSteps: 0,
       manualSteps: 4321,
       waterGlasses: 2,
-    }));
+      stepGoal: 6000,
+      waterGoal: 8,
+    };
+    const requests: Array<{ url: string; method: string; body: any }> = [];
+    const fetchMock = mock.method(globalThis, "fetch", async (urlInput: any, init: any = {}) => {
+      const url = String(urlInput);
+      const method = String(init.method || "GET").toUpperCase();
+      const body = init.body ? JSON.parse(String(init.body)) : null;
+      requests.push({ url, method, body });
+
+      if (url.includes("/activity/water") && method === "POST") {
+        serverState = { ...serverState, waterGlasses: serverState.waterGlasses + (body?.glasses ?? 0) };
+        return Response.json(serverState);
+      }
+      if (url.includes("/activity") && method === "PUT") {
+        if (body?.manualSteps !== undefined) {
+          serverState = {
+            ...serverState,
+            manualSteps: body.manualSteps,
+            steps: Math.max(serverState.sensorSteps, body.manualSteps),
+          };
+        }
+        return Response.json(serverState);
+      }
+      return Response.json(serverState);
+    });
     try {
       const remote = await activityApi.getActivityStats("account-id", "2026-11-18");
       assert.equal(remote.steps, 4321);
@@ -79,6 +104,27 @@ test("daily activity storage isolates accounts, survives repeated reads, seriali
       assert.equal(remote.waterGlasses, 2);
       assert.equal((await activityApi.getActivityStats("another-id", "2026-11-18")).steps, 0);
       assert.equal(fetchMock.mock.callCount(), 1);
+
+      // Server updates steps via another session while this device still has cached 4321 steps
+      serverState = { ...serverState, steps: 5000, manualSteps: 5000 };
+      const refreshed = await activityApi.getActivityStats("account-id", "2026-11-18");
+      assert.equal(refreshed.steps, 5000);
+
+      // Simulate stale local cache (steps: 5000) while another session bumps server steps to 5400,
+      // then this device adds 1 glass of water -> must NOT overwrite server steps!
+      serverState = { ...serverState, steps: 5400, manualSteps: 5400 };
+      await activityApi.addWater("account-id", "2026-11-18", 1);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+
+      const waterReq = requests.find((r) => r.url.includes("/activity/water") && r.method === "POST");
+      assert.ok(waterReq, "addWater must use atomic POST /activity/water");
+      assert.equal(waterReq.body.glasses, 1);
+      assert.equal(serverState.steps, 5400, "addWater must preserve newer server steps");
+      assert.equal(serverState.waterGlasses, 3);
+
+      const mergedAfterWater = await activityApi.getActivityStats("account-id", "2026-11-18");
+      assert.equal(mergedAfterWater.steps, 5400);
+      assert.equal(mergedAfterWater.waterGlasses, 3);
     } finally {
       fetchMock.mock.restore();
     }

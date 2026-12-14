@@ -105,6 +105,30 @@ let workChain: Promise<void> = Promise.resolve();
 let activeAbortController: AbortController | null = null;
 let scheduledRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let onlineListenerBound = false;
+let localMutationEpoch = 0;
+
+const journalSyncListeners = new Set<() => void>();
+
+export function subscribeJournalServerSync(listener: () => void): () => void {
+  journalSyncListeners.add(listener);
+  return () => {
+    journalSyncListeners.delete(listener);
+  };
+}
+
+export function bumpJournalMutationEpoch(): void {
+  localMutationEpoch++;
+}
+
+function invalidateWeeklySummaryQueries(): void {
+  for (const listener of journalSyncListeners) {
+    try {
+      listener();
+    } catch {
+      // Listener errors must never disrupt sync
+    }
+  }
+}
 
 function clearScheduledRetryTimer(): void {
   if (scheduledRetryTimer) {
@@ -425,6 +449,8 @@ async function sendSingleOperation(
  *    Last-Write-Wins (`updatedAt` ISO timestamp comparison) determines the winning record.
  * 3. Entries present on the server from another device (and not pending local deletion)
  *    are merged into the matching `dateKey` without duplication.
+ * 4. Entries absent from the authoritative server snapshot and not pending local upload (`upsert`)
+ *    are pruned so deletions from another session/device propagate cleanly.
  */
 export function reconcileJournalsWithServer(
   localJournals: Record<string, DailyJournal>,
@@ -443,6 +469,7 @@ export function reconcileJournalsWithServer(
   const resetDates = new Set<string>();
   const pendingDeletedIds = new Set<string>();
   const pendingUpsertedIds = new Set<string>();
+  const serverMealIds = new Set<string>();
 
   for (const op of queue) {
     if (op.kind === "reset_day") {
@@ -461,6 +488,7 @@ export function reconcileJournalsWithServer(
   for (const raw of serverMeals) {
     if (!raw || typeof raw.id !== "string") continue;
     const entryId = raw.id;
+    serverMealIds.add(entryId);
     const dateKey =
       typeof raw.dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.dateKey)
         ? raw.dateKey
@@ -537,68 +565,112 @@ export function reconcileJournalsWithServer(
     }
   }
 
+  // Prune entries that were deleted on the server (and are not awaiting local upload)
+  for (const [dateKey, day] of Object.entries(merged)) {
+    const filtered = day.entries.filter(
+      (entry) => serverMealIds.has(entry.id) || pendingUpsertedIds.has(entry.id)
+    );
+    if (filtered.length !== day.entries.length) {
+      merged[dateKey] = {
+        ...day,
+        entries: filtered,
+      };
+      changed = true;
+    }
+  }
+
   return { merged, changed };
 }
 
-export async function pullServerMealsIntoJournal(expectedRevision = accountRevision()): Promise<void> {
-  const session = await sessionStorage.getSession();
-  if (!session?.token || expectedRevision !== accountRevision()) return;
+export function pullServerMealsIntoJournal(expectedRevision = accountRevision()): Promise<void> {
+  const epochBefore = localMutationEpoch;
+  workChain = workChain
+    .catch(() => {})
+    .then(async () => {
+      if (expectedRevision !== accountRevision() || epochBefore !== localMutationEpoch) return;
+      const session = await sessionStorage.getSession();
+      if (!session?.token || expectedRevision !== accountRevision() || epochBefore !== localMutationEpoch) return;
 
-  const queueKey = accountStorageKey(QUEUE_BASE_KEY);
-  const legacyKey = accountStorageKey(LEGACY_QUEUE_BASE_KEY);
+      const pendingRestore = await getStorageItem(accountStorageKey("account_backup_restore_v1"));
+      if (pendingRestore || epochBefore !== localMutationEpoch) return;
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), syncConfig.requestTimeoutMs);
+      const queueKey = accountStorageKey(QUEUE_BASE_KEY);
+      const legacyKey = accountStorageKey(LEGACY_QUEUE_BASE_KEY);
 
-  try {
-    const res = await fetchApi(`${API_BASE_URL}/meals`, {
-      headers: {
-        Authorization: `Bearer ${session.token}`,
-        "Content-Type": "application/json",
-      },
-      signal: controller.signal,
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), syncConfig.requestTimeoutMs);
+
+      try {
+        const res = await fetchApi(`${API_BASE_URL}/meals`, {
+          headers: {
+            Authorization: `Bearer ${session.token}`,
+            "Content-Type": "application/json",
+          },
+          signal: controller.signal,
+        });
+
+        if (expectedRevision !== accountRevision() || epochBefore !== localMutationEpoch) return;
+
+        if (res.status === 401) {
+          await notifyUnauthorizedSession(expectedRevision);
+          return;
+        }
+
+        if (!res.ok || typeof res.json !== "function") return;
+        const rawPayload = await res.json();
+        const serverMeals = Array.isArray(rawPayload)
+          ? rawPayload
+          : Array.isArray(rawPayload?.meals)
+          ? rawPayload.meals
+          : null;
+        if (
+          !serverMeals ||
+          expectedRevision !== accountRevision() ||
+          epochBefore !== localMutationEpoch
+        ) {
+          return;
+        }
+
+        const queue = await readQueueForKey(queueKey, legacyKey);
+        const { useJournalStore } = require("../stores/useJournalStore");
+        const { useOnboardingStore } = require("../stores/useOnboardingStore");
+        const targetCalories =
+          useOnboardingStore.getState().personalization?.targetCalories || 1950;
+
+        const currentJournals = useJournalStore.getState().journals;
+        const { merged, changed } = reconcileJournalsWithServer(
+          currentJournals,
+          serverMeals,
+          queue,
+          targetCalories
+        );
+
+        if (
+          changed &&
+          expectedRevision === accountRevision() &&
+          epochBefore === localMutationEpoch
+        ) {
+          await journalStorage.saveJournals(merged);
+          if (expectedRevision === accountRevision() && epochBefore === localMutationEpoch) {
+            useJournalStore.setState({ journals: merged });
+            invalidateWeeklySummaryQueries();
+          }
+        }
+      } catch {
+        // Offline or timeout during background pull is non-fatal
+      } finally {
+        clearTimeout(timeoutId);
+      }
     });
 
-    if (expectedRevision !== accountRevision()) return;
-
-    if (res.status === 401) {
-      await notifyUnauthorizedSession(expectedRevision);
-      return;
-    }
-
-    if (!res.ok || typeof res.json !== "function") return;
-    const serverMeals = await res.json();
-    if (!Array.isArray(serverMeals) || expectedRevision !== accountRevision()) return;
-
-    const queue = await readQueueForKey(queueKey, legacyKey);
-    const { useJournalStore } = require("../stores/useJournalStore");
-    const { useOnboardingStore } = require("../stores/useOnboardingStore");
-    const targetCalories =
-      useOnboardingStore.getState().personalization?.targetCalories || 1950;
-
-    const currentJournals = useJournalStore.getState().journals;
-    const { merged, changed } = reconcileJournalsWithServer(
-      currentJournals,
-      serverMeals,
-      queue,
-      targetCalories
-    );
-
-    if (changed && expectedRevision === accountRevision()) {
-      await journalStorage.saveJournals(merged);
-      if (expectedRevision === accountRevision()) {
-        useJournalStore.setState({ journals: merged });
-      }
-    }
-  } catch {
-    // Offline or timeout during background pull is non-fatal
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  return workChain;
 }
 
 export function syncJournal(operation?: JournalSyncOperationInput): Promise<void> {
   bindOnlineRecoveryOnce();
+  if (operation) {
+    localMutationEpoch++;
+  }
   const queueKey = accountStorageKey(QUEUE_BASE_KEY);
   const legacyKey = accountStorageKey(LEGACY_QUEUE_BASE_KEY);
   const revision = accountRevision();
@@ -652,6 +724,7 @@ export function syncJournal(operation?: JournalSyncOperationInput): Promise<void
             queue.splice(idx, 1);
             await writeQueueForKey(queueKey, queue);
             delivered = true;
+            invalidateWeeklySummaryQueries();
           } else if (result.outcome === "unauthorized") {
             item.status = "pending";
             await writeQueueForKey(queueKey, queue);

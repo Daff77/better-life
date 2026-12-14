@@ -4,7 +4,7 @@ import { DailyJournal, JournalCategory, JournalEntry, JournalEntrySchema } from 
 import { journalStorage } from "@/lib/journalStorage";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { accountRevision } from "@/lib/accountScope";
-import { syncJournal, pullServerMealsIntoJournal } from "@/lib/journalSync";
+import { syncJournal, pullServerMealsIntoJournal, bumpJournalMutationEpoch } from "@/lib/journalSync";
 import { calculateNutrientsForServing } from "@/lib/nutritionDomain";
 
 export function getTodayDateKey(date?: Date): string {
@@ -256,6 +256,7 @@ export const useJournalStore = create<JournalState>((set, get) => ({
   },
 
   addEntry: async (entryInput: AddJournalEntryInput, date?: string) => {
+    bumpJournalMutationEpoch();
     const revision = accountRevision();
     const targetDate = date || get().activeDate;
     const journals = { ...get().journals };
@@ -348,6 +349,7 @@ export const useJournalStore = create<JournalState>((set, get) => ({
   },
 
   removeEntry: async (entryId: string, date?: string) => {
+    bumpJournalMutationEpoch();
     const revision = accountRevision();
     const targetDate = date || get().activeDate;
     const journals = { ...get().journals };
@@ -390,6 +392,7 @@ export const useJournalStore = create<JournalState>((set, get) => ({
   },
 
   updateEntry: async (entryId: string, updates: UpdateJournalEntryInput, date?: string) => {
+    bumpJournalMutationEpoch();
     const revision = accountRevision();
     const targetDate = date || get().activeDate;
     const journals = { ...get().journals };
@@ -535,6 +538,7 @@ export const useJournalStore = create<JournalState>((set, get) => ({
   },
 
   clearDay: async (date?: string) => {
+    bumpJournalMutationEpoch();
     const revision = accountRevision();
     const targetDate = date || get().activeDate;
     const journals = { ...get().journals };
@@ -575,6 +579,7 @@ export const useJournalStore = create<JournalState>((set, get) => ({
   },
 
   undoLastAction: async () => {
+    bumpJournalMutationEpoch();
     const revision = accountRevision();
     const undo = get().lastUndoAction;
     if (!undo || undo.entries.length === 0) return false;

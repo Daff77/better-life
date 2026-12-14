@@ -52,8 +52,7 @@ import {
 import { useReminderStore } from "@/stores/useReminderStore";
 import { useFavoritesStore } from "@/stores/useFavoritesStore";
 import { computeAdaptiveReminderInsight } from "@/lib/adaptiveReminderDomain";
-import { analyticsApi, WeeklySummaryDigest } from "@/lib/api/analyticsApi";
-import { useActivityStats, useAddWaterMutation } from "@/hooks/useActivityQuery";
+import { useActivityStats, useAddWaterMutation, useWeeklySummary } from "@/hooks/useActivityQuery";
 import { useStepTrackerStore } from "@/stores/useStepTrackerStore";
 import { Colors } from "@/constants/DesignTokens";
 import { MealIllustrations, getMealIllustration } from "@/constants/Assets";
@@ -190,7 +189,9 @@ export default function HomeScreen() {
   const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
 
   // Weekly real-data digest
-  const [weeklyDigest, setWeeklyDigest] = useState<WeeklySummaryDigest | null>(null);
+  const weeklySummaryQuery = useWeeklySummary();
+  const weeklyDigest = weeklySummaryQuery.data ?? null;
+  const refetchWeeklySummary = weeklySummaryQuery.refetch;
 
   useEffect(() => {
     if (personalization.targetCalories && personalization.targetCalories > 0) {
@@ -201,17 +202,14 @@ export default function HomeScreen() {
   }, [personalization.targetCalories, todayDate, todayJournal?.targetCalories]);
 
   useEffect(() => {
-    let active = true;
-    analyticsApi
-      .getWeeklySummary()
-      .then((digest) => {
-        if (active) setWeeklyDigest(digest);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [journals, personalization.targetCalories, activityQuery.data?.steps, activityQuery.data?.waterGlasses]);
+    void refetchWeeklySummary();
+  }, [
+    journals,
+    personalization.targetCalories,
+    activityQuery.data?.steps,
+    activityQuery.data?.waterGlasses,
+    refetchWeeklySummary,
+  ]);
 
   const adaptiveInsight = useMemo(() => {
     const insight = computeAdaptiveReminderInsight({

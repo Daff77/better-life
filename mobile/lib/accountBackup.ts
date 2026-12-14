@@ -18,6 +18,7 @@ import { useJournalStore } from "@/stores/useJournalStore";
 import { useFavoritesStore } from "@/stores/useFavoritesStore";
 import { useReminderStore } from "@/stores/useReminderStore";
 import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
+import { bumpJournalMutationEpoch } from "@/lib/journalSync";
 
 const BackupReminderSlotSchema = z.object({
   id: z.enum(["breakfast", "lunch", "snack", "dinner"]),
@@ -584,6 +585,7 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
     await journalStorage.saveDailyJournal(currentJournals[dateKey]);
   }
   requireActiveAccount();
+  bumpJournalMutationEpoch();
   useJournalStore.setState({ journals: currentJournals });
 
   // Also restore to server if authenticated
