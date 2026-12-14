@@ -101,7 +101,7 @@ interface OnboardingState {
   isHydrated: boolean;
   personalization: PersonalizationMetrics;
 
-  initializePersonalization: () => Promise<void>;
+  initializePersonalization: (syncLocal?: boolean) => Promise<void>;
   updatePersonalization: (data: Partial<PersonalizationMetrics>) => void;
   savePersonalization: (data: Partial<PersonalizationMetrics>) => Promise<{
     success: boolean;
@@ -136,7 +136,7 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
   isHydrated: false,
   personalization: DEFAULT_PERSONALIZATION,
 
-  initializePersonalization: async () => {
+  initializePersonalization: async (syncLocal = true) => {
     const revision = accountRevision();
     try {
       const persisted = await sessionStorage.getPersonalization();
@@ -155,7 +155,7 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       const session = await sessionStorage.getSession();
       if (session?.token && revision === accountRevision()) {
         if (persisted && (await isPersonalizationPendingSync())) {
-          await pushPersonalizationToServer(persisted, revision);
+          if (syncLocal) await pushPersonalizationToServer(persisted, revision);
           return;
         }
         try {

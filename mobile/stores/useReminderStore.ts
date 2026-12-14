@@ -270,12 +270,13 @@ interface ReminderState extends ReminderSettingsSnapshot {
   platformSupport: PlatformNotificationSupport;
   scheduledCount: number;
 
-  hydrateForAccount: () => Promise<void>;
+  hydrateForAccount: (syncLocal?: boolean) => Promise<void>;
   resetForLogout: () => Promise<void>;
   requestPermission: () => Promise<NotificationPermissionState>;
   refreshNotificationStatus: () => Promise<void>;
   getSnapshot: () => ReminderSettingsSnapshot;
   applySnapshot: (snapshot: Partial<ReminderSettingsSnapshot>, syncRemote?: boolean) => Promise<void>;
+  restoreMissingSnapshot: (snapshot: Partial<ReminderSettingsSnapshot>) => Promise<boolean>;
   flushPendingSync: () => Promise<void>;
 
   setMasterEnabled: (enabled: boolean) => void;
@@ -342,7 +343,7 @@ export const useReminderStore = create<ReminderState>((set, get) => {
 
     getSnapshot: () => extractSnapshot(get()),
 
-    hydrateForAccount: async () => {
+    hydrateForAccount: async (syncLocal = true) => {
       const rev = accountRevision();
       await notificationScheduler.cancelAllNotifications();
       if (rev !== accountRevision()) return;
@@ -372,10 +373,10 @@ export const useReminderStore = create<ReminderState>((set, get) => {
               if (!local || remoteTs >= localTs) {
                 chosen = remote;
                 await writeReminderStorage(chosen);
-              } else {
+              } else if (syncLocal) {
                 void syncReminderSnapshotToServer(chosen, rev);
               }
-            } else if (local) {
+            } else if (local && syncLocal) {
               void syncReminderSnapshotToServer(chosen, rev);
             }
           }
@@ -455,6 +456,15 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       if (syncRemote) {
         await syncReminderSnapshotToServer(cleaned, rev, seq);
       }
+    },
+
+    restoreMissingSnapshot: async (snapshot) => {
+      const revision = accountRevision();
+      const seq = reminderMutationSeq;
+      const existing = await readReminderStorage();
+      if (existing || revision !== accountRevision() || seq !== reminderMutationSeq) return false;
+      await get().applySnapshot(snapshot, false);
+      return revision === accountRevision();
     },
 
     flushPendingSync: async () => {

@@ -39,8 +39,10 @@ test("Stage 5, Stage 6 & Stage 7: per-account reminders, OS notification schedul
   let plansReadinessPayload: any = null;
   let restoreResponses: number[] = [];
   const acknowledgedBatches: { meals?: unknown[]; activities?: unknown[] }[] = [];
+  const profileWrites: string[] = [];
   const fetchMock = mock.method(globalThis, "fetch", async (urlInput: any, init?: RequestInit) => {
     const url = String(urlInput);
+    if (url.includes("/profile/") && init?.method === "PUT") profileWrites.push(url);
     if (url.endsWith("/profile/restore") && restoreResponses.length > 0) {
       const status = restoreResponses.shift()!;
       if (status === 200) acknowledgedBatches.push(JSON.parse(String(init?.body)));
@@ -65,6 +67,7 @@ test("Stage 5, Stage 6 & Stage 7: per-account reminders, OS notification schedul
     const { useFavoritesStore } = require("../../stores/useFavoritesStore");
     const { useJournalStore } = require("../../stores/useJournalStore");
     const { useAuthStore } = require("../../stores/useAuthStore");
+    const { useOnboardingStore } = require("../../stores/useOnboardingStore");
     const { sessionStorage } = require("../sessionStorage");
     const { activateAccount } = require("../accountLifecycle");
     const { computeAdaptiveReminderInsight } = require("../adaptiveReminderDomain");
@@ -311,6 +314,17 @@ test("Stage 5, Stage 6 & Stage 7: per-account reminders, OS notification schedul
     const exported = await exportAccountBackupJson();
     assert.ok(exported.json.includes('"schemaVersion": 1'));
     assert.ok(exported.json.includes("ayu@example.com"));
+
+    const stale = JSON.parse(exported.json);
+    const latestWeight = useOnboardingStore.getState().personalization.weight;
+    const latestTime = useReminderStore.getState().morningWaterTime;
+    stale.personalization = { ...useOnboardingStore.getState().personalization, weight: latestWeight - 1 };
+    stale.reminders.morningWaterTime = latestTime === "07:00" ? "06:00" : "07:00";
+    profileWrites.length = 0;
+    assert.equal((await restoreAccountBackupJson(JSON.stringify(stale))).serverStatus, "pending");
+    assert.equal(useOnboardingStore.getState().personalization.weight, latestWeight);
+    assert.equal(useReminderStore.getState().morningWaterTime, latestTime);
+    assert.deepEqual(profileWrites, []);
 
     // Reject malformed JSON
     await assert.rejects(() => restoreAccountBackupJson("{broken-json"), /JSON/i);

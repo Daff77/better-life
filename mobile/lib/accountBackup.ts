@@ -243,8 +243,17 @@ export async function flushPendingAccountRestore(): Promise<RestoreServerStatus>
       }
       if (response.status === 429 || response.status >= 500) return "pending";
       if (!response.ok) return "rejected";
+      const batch = JSON.parse(job.batches[job.next]) as Partial<RestorePayload>;
       job.next++;
       await setStorageItem(key, job.next === job.batches.length ? "" : JSON.stringify(job));
+      if (revision !== accountRevision()) return "pending";
+
+      // Hydrate the server's accepted state, including values it kept on conflict.
+      await Promise.allSettled([
+        batch.personalization && useOnboardingStore.getState().initializePersonalization(false),
+        batch.reminders && useReminderStore.getState().hydrateForAccount(false),
+        batch.favorites?.length && useFavoritesStore.getState().hydrateForAccount(false),
+      ]);
     }
     return job.next === job.batches.length ? "synced" : "pending";
   })().finally(() => activeRestore.delete(key));
@@ -435,22 +444,27 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
 
   requireActiveAccount();
   let updatedPersonalization = false;
-  if (payload.personalization && payload.personalization.weight && payload.personalization.height) {
-    const saveRes = await useOnboardingStore.getState().savePersonalization(payload.personalization);
-    updatedPersonalization = saveRes.success;
-  }
-
-  requireActiveAccount();
   let updatedReminders = false;
-  if (payload.reminders) {
-    await useReminderStore.getState().applySnapshot(payload.reminders, false);
-    updatedReminders = true;
-  }
+  let addedFavorites = 0;
+  const existingFavorites = new Set(useFavoritesStore.getState().favorites.map(({ itemId }) => itemId));
+  if (!session?.token) {
+    if (payload.personalization?.weight && payload.personalization.height) {
+      const existing = await sessionStorage.getPersonalization();
+      requireActiveAccount();
+      if (!existing) {
+        const saveRes = await useOnboardingStore.getState().savePersonalization(payload.personalization);
+        updatedPersonalization = saveRes.success;
+      }
+    }
 
-  requireActiveAccount();
-  const addedFavorites = await useFavoritesStore
-    .getState()
-    .mergeFromBackup(payload.favorites || [], false);
+    requireActiveAccount();
+    if (payload.reminders) {
+      updatedReminders = await useReminderStore.getState().restoreMissingSnapshot(payload.reminders);
+    }
+
+    requireActiveAccount();
+    addedFavorites = await useFavoritesStore.getState().mergeFromBackup(payload.favorites || [], false);
+  }
 
   // Merge custom recipes without duplicates
   let addedCustomRecipes = 0;
@@ -614,6 +628,11 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
       };
       await setStorageItem(restoreKey, JSON.stringify(job));
       serverStatus = await flushPendingAccountRestore();
+      requireActiveAccount();
+      const incomingIds = new Set(payload.favorites?.map(({ itemId }) => itemId.trim()));
+      addedFavorites = useFavoritesStore.getState().favorites.filter(({ itemId }) =>
+        incomingIds.has(itemId) && !existingFavorites.has(itemId)
+      ).length;
     } catch {
       serverStatus = "rejected";
     }

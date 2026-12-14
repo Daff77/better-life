@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
 import { ensureDbReady } from "../db/index.js";
+import { activityStats, profiles, reminderSettings, userFavorites } from "../db/schema.js";
 import { env } from "../config/env.js";
 import {
   UpdateProfileInputSchema,
@@ -326,36 +327,48 @@ profileRouter.post(
 
     const db = await ensureDbReady();
     const summary = await db.transaction(async (tx) => {
+      // These v1 snapshots have no comparable server revision. Only fill missing rows.
+      let restoredPersonalization = false;
       if (payload.personalization) {
         const p = payload.personalization;
         const currentYear = new Date().getFullYear();
-        await profileRepository.upsert(
+        const inserted = await tx.insert(profiles).values({
+          id: `profile-${userId}`,
           userId,
-          {
-            goal: p.goal,
-            weight: p.weight,
-            targetWeight: p.targetWeight ?? null,
-            height: p.height,
-            gender: p.gender,
-            birthDate: p.birthDate ?? { day: 15, month: "June", year: currentYear - (p.age ?? 25) },
-            cookingSkill: p.cookingSkill,
-            dietType: p.dietType,
-            allergies: p.allergies,
-            targetCalories: p.targetCalories,
-            onboardingCompleted: p.onboardingCompleted ?? true,
-          },
-          tx
-        );
+          goal: p.goal,
+          weight: p.weight,
+          targetWeight: p.targetWeight ?? null,
+          height: p.height,
+          gender: p.gender,
+          birthDate: p.birthDate ?? { day: 15, month: "June", year: currentYear - (p.age ?? 25) },
+          cookingSkill: p.cookingSkill,
+          dietType: p.dietType,
+          allergies: p.allergies,
+          targetCalories: Math.round(p.targetCalories),
+          onboardingCompleted: p.onboardingCompleted ?? true,
+        }).onConflictDoNothing().returning();
+        restoredPersonalization = inserted.length > 0;
       }
 
+      let restoredReminders = false;
       if (payload.reminders) {
-        await reminderRepository.saveForUser(userId, payload.reminders, tx);
+        const inserted = await tx.insert(reminderSettings).values({ userId, settings: payload.reminders })
+          .onConflictDoNothing().returning();
+        restoredReminders = inserted.length > 0;
       }
 
       let restoredFavorites = 0;
-      for (const fav of payload.favorites) {
-        await favoriteRepository.upsert(userId, fav, tx);
-        restoredFavorites++;
+      if (payload.favorites.length > 0) {
+        const favorites = payload.favorites.map((favorite) => ({
+          ...favorite,
+          id: `${userId}::${favorite.itemId}`,
+          userId,
+          calories: Math.round(favorite.calories),
+          estimatedCostIdr: Math.round(favorite.estimatedCostIdr),
+        }));
+        const inserted = await tx.insert(userFavorites).values(favorites)
+          .onConflictDoNothing().returning();
+        restoredFavorites = inserted.length;
       }
 
       let restoredMeals = 0;
@@ -388,12 +401,22 @@ profileRouter.post(
       }
 
       let restoredActivities = 0;
-      for (const act of payload.activities) {
-        await activityRepository.upsert(userId, act.date, act, tx);
-        restoredActivities++;
+      if (payload.activities.length > 0) {
+        const activities = payload.activities.map((activity) => ({
+          ...activity,
+          id: `${userId}::${activity.date}`,
+          userId,
+          exerciseCalories: Math.round(activity.steps * 0.04),
+          exerciseDurationMinutes: Math.round(activity.steps / 100),
+        }));
+        const inserted = await tx.insert(activityStats).values(activities)
+          .onConflictDoNothing().returning();
+        restoredActivities = inserted.length;
       }
 
       return {
+        restoredPersonalization,
+        restoredReminders,
         restoredMeals,
         restoredFavorites,
         restoredActivities,

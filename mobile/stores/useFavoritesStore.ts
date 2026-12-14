@@ -281,7 +281,7 @@ interface FavoritesState {
   favorites: FavoriteFoodItem[];
   isHydrated: boolean;
 
-  hydrateForAccount: () => Promise<void>;
+  hydrateForAccount: (syncLocal?: boolean) => Promise<void>;
   resetForLogout: () => void;
   isFavorite: (itemId: string) => boolean;
   toggleFavorite: (meal: FoodItem | FavoriteFoodItem) => Promise<boolean>;
@@ -293,7 +293,7 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
   favorites: [],
   isHydrated: false,
 
-  hydrateForAccount: async () => {
+  hydrateForAccount: async (syncLocal = true) => {
     const rev = accountRevision();
     const local = await readFavoritesStorage();
     if (rev !== accountRevision()) return;
@@ -303,7 +303,7 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
     try {
       const session = await sessionStorage.getSession();
       if (session?.token && rev === accountRevision()) {
-        await get().flushPendingSync();
+        if (syncLocal) await get().flushPendingSync();
         if (rev !== accountRevision()) return;
 
         const pendingAfterFlush = await readPendingFavoriteOps();
@@ -435,9 +435,10 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
         savedAt: typeof i.savedAt === "string" ? i.savedAt : new Date().toISOString(),
       }));
 
-    const existingIds = new Set(get().favorites.map((f) => f.itemId));
-    const newlyAddedCount = mapped.filter((m) => !existingIds.has(m.itemId)).length;
-    const merged = dedupeFavorites([...get().favorites, ...mapped]);
+    const existing = get().favorites;
+    const existingIds = new Set(existing.map((f) => f.itemId));
+    const added = dedupeFavorites(mapped).filter((item) => !existingIds.has(item.itemId));
+    const merged = dedupeFavorites([...existing, ...added]);
 
     set({ favorites: merged, isHydrated: true });
     await writeFavoritesStorage(merged);
@@ -446,7 +447,7 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
       try {
         const session = await sessionStorage.getSession();
         if (session?.token) {
-          for (const fav of mapped) {
+          for (const fav of added) {
             await fetchApi(`${API_BASE_URL}/profile/favorites`, {
               method: "POST",
               headers: {
@@ -473,7 +474,7 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
       }
     }
 
-    return newlyAddedCount;
+    return added.length;
   },
 
   flushPendingSync: async () => {

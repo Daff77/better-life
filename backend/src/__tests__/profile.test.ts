@@ -104,4 +104,78 @@ describe("Backend Profile API Integration", () => {
     const observed = await request(app).get("/api/meals").set("Authorization", authorization);
     assert.equal(observed.body.find((item: { id: string }) => item.id === meal.id).calories, 600);
   });
+
+  it("fills missing v1 records and preserves existing account data on repeat restore", async () => {
+    const email = `restore-${Date.now()}@example.com`;
+    const account = await request(app).post("/api/auth/register").send({
+      email, phone: "081122334456", password: "Password123!", name: "Backup Tester",
+    });
+    assert.equal(account.status, 201);
+    const authorization = `Bearer ${account.body.token}`;
+    const personalization = {
+      goal: "Eat balanced", weight: 70, height: 175, gender: "Male",
+      birthDate: { day: 15, month: "05", year: 1995 }, cookingSkill: "Middle",
+      dietType: "Omnivore", allergies: [], targetCalories: 2150,
+    };
+    const reminders = {
+      masterEnabled: true, waterReminderEnabled: true, morningWaterEnabled: true,
+      morningWaterTime: "07:00", waterIntervalHours: 2, waterStartHour: "08:00",
+      waterEndHour: "20:00", eveningJournalEnabled: false, eveningJournalTime: "20:00",
+      weeklyWeightEnabled: false, weeklyWeightTime: "08:00",
+      mealSlots: [{ id: "breakfast", label: "Sarapan", subtitle: "", time: "07:00", enabled: true }],
+    };
+    const favorite = { itemId: "test-favorite", title: "Lunch", category: "Lunch", calories: 120 };
+    const activity = { date: "2026-11-18", steps: 1200, manualSteps: 1200, waterGlasses: 2 };
+    const backup = {
+      schemaVersion: 1, exportedAt: "2026-11-18T08:00:00.000Z", account: { email },
+      personalization, reminders, favorites: [favorite], activities: [activity],
+    };
+    const restore = (body: typeof backup) => request(app).post("/api/profile/restore")
+      .set("Authorization", authorization).send(body);
+    const first = await restore(backup);
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.body.summary, {
+      restoredPersonalization: true, restoredReminders: true,
+      restoredMeals: 0, restoredFavorites: 1, restoredActivities: 1,
+    });
+
+    for (const res of [
+      await request(app).put("/api/profile/personalization").set("Authorization", authorization)
+        .send({ ...personalization, weight: 71 }),
+      await request(app).put("/api/profile/reminders").set("Authorization", authorization)
+        .send({ ...reminders, morningWaterTime: "08:00" }),
+      await request(app).post("/api/profile/favorites").set("Authorization", authorization)
+        .send({ ...favorite, calories: 220 }),
+      await request(app).put("/api/activity").set("Authorization", authorization)
+        .send({ ...activity, steps: 3200, manualSteps: 3200, waterGlasses: 5 }),
+    ]) {
+      assert.ok(res.status === 200 || res.status === 201);
+    }
+
+    const mixedBackup = {
+      ...backup,
+      favorites: [favorite, { ...favorite, itemId: "missing-favorite" }],
+      activities: [activity, { ...activity, date: "2026-11-19" }],
+    };
+    for (const inserted of [1, 0]) {
+      const result = await restore(mixedBackup);
+      assert.equal(result.status, 200);
+      assert.deepEqual(result.body.summary, {
+        restoredPersonalization: false, restoredReminders: false,
+        restoredMeals: 0, restoredFavorites: inserted, restoredActivities: inserted,
+      });
+    }
+
+    const foreign = await restore({ ...backup, account: { email: "other@example.com" } });
+    assert.equal(foreign.status, 403);
+    assert.equal(foreign.body.code, "ACCOUNT_MISMATCH");
+    const observed = await request(app).get("/api/profile/backup").set("Authorization", authorization);
+    assert.equal(observed.status, 200);
+    assert.equal(observed.body.personalization.weight, 71);
+    assert.equal(observed.body.reminders.morningWaterTime, "08:00");
+    assert.deepEqual(observed.body.favorites.map((item: typeof favorite) => [item.itemId, item.calories]).sort(),
+      [["missing-favorite", 120], ["test-favorite", 220]]);
+    assert.deepEqual(observed.body.activities.map((item: typeof activity) => [item.date, item.steps, item.waterGlasses]).sort(),
+      [["2026-11-18", 3200, 5], ["2026-11-19", 1200, 2]]);
+  });
 });
