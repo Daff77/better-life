@@ -138,14 +138,15 @@ app.use("/api/subscription", subscriptionRouter);
 app.use("/api/analytics", analyticsRouter);
 app.use("/api/meal-plans", mealPlansRouter);
 
-if (process.env.SERVE_EXPO_WEB === "true") {
-  const webRoot = path.resolve(__dirname, "../../mobile/dist");
+export function createExpoWebRouter(webRoot: string): express.Router {
   const indexFile = path.join(webRoot, "index.html");
   if (!existsSync(indexFile)) {
     throw new Error("SERVE_EXPO_WEB requires an Expo web export in mobile/dist.");
   }
 
   const web = express.Router();
+  // Preserve window.opener across cross-origin Google OAuth popup redirects back to /google-auth-callback
+  web.use(helmet.crossOriginOpenerPolicy({ policy: "same-origin-allow-popups" }));
   web.use(helmet.contentSecurityPolicy({
     directives: {
       defaultSrc: ["'self'"],
@@ -162,6 +163,12 @@ if (process.env.SERVE_EXPO_WEB === "true") {
     if (path.extname(req.path) || !req.accepts("html")) return next();
     res.sendFile(indexFile);
   });
+  return web;
+}
+
+if (process.env.SERVE_EXPO_WEB === "true") {
+  const webRoot = path.resolve(__dirname, "../../mobile/dist");
+  const web = createExpoWebRouter(webRoot);
 
   app.use((req, res, next) => {
     if (/^\/(api|health|live)(\/|$)/i.test(req.path)) return next();
