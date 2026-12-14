@@ -20,6 +20,7 @@ export const KNOWN_ANDROID_CLIENT_ID = "340702974194-jq0tckl1mqlea45rul20694h4r9
 
 export const GOOGLE_STATE_STORAGE_KEY = "betterlife_google_state";
 export const GOOGLE_NONCE_STORAGE_KEY = "betterlife_google_nonce";
+export const GOOGLE_FLOW_MODE_STORAGE_KEY = "betterlife_google_flow_mode";
 const STORAGE_KEY_CLIENT_ID = "betterlife_custom_google_client_id";
 
 export function isValidGoogleClientId(clientId: unknown): clientId is string {
@@ -125,7 +126,7 @@ export const googleAuthService = {
     throw new Error("Google browser redirect is only used on web.");
   },
 
-  buildAuthUrl(clientId: string): string {
+  buildAuthUrl(clientId: string, flowMode: "redirect" | "popup" = "popup"): string {
     const safeClientId = isValidGoogleClientId(clientId)
       ? clientId.trim()
       : this.getClientId();
@@ -137,6 +138,7 @@ export const googleAuthService = {
     if (Platform.OS === "web" && typeof window !== "undefined" && window.sessionStorage) {
       window.sessionStorage.setItem(GOOGLE_STATE_STORAGE_KEY, state);
       window.sessionStorage.setItem(GOOGLE_NONCE_STORAGE_KEY, nonce);
+      window.sessionStorage.setItem(GOOGLE_FLOW_MODE_STORAGE_KEY, flowMode);
     }
 
     const params = new URLSearchParams({
@@ -150,6 +152,43 @@ export const googleAuthService = {
     });
 
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+  },
+
+  signInWebRedirect(authUrl: string): Promise<{
+    success: boolean;
+    user?: GoogleUser;
+    error?: string;
+  }> {
+    return new Promise((resolve) => {
+      const win = typeof window !== "undefined" ? window : undefined;
+      if (!win || typeof win.location?.assign !== "function") {
+        resolve({ success: false, error: "Pengalihan browser untuk masuk dengan Google tidak tersedia." });
+        return;
+      }
+
+      let settled = false;
+      const finishCancelled = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallbackTimer);
+        if (typeof win.removeEventListener === "function") {
+          win.removeEventListener("pageshow", onPageShow);
+        }
+        resolve({ success: false, error: "Pengalihan ke Google dibatalkan atau terhenti. Silakan coba lagi." });
+      };
+      const onPageShow = (event: PageTransitionEvent) => {
+        if (event?.persisted) finishCancelled();
+      };
+      const fallbackTimer = setTimeout(finishCancelled, 12000);
+      if (typeof (fallbackTimer as unknown as { unref?: () => void })?.unref === "function") {
+        (fallbackTimer as unknown as { unref: () => void }).unref();
+      }
+      if (typeof win.addEventListener === "function") {
+        win.addEventListener("pageshow", onPageShow);
+      }
+
+      win.location.assign(authUrl);
+    });
   },
 
   async signInWithGoogle(): Promise<{
@@ -166,7 +205,10 @@ export const googleAuthService = {
     }
 
     if (Platform.OS === "web") {
-      return this.signInWebPopup(this.buildAuthUrl(clientId));
+      if (typeof window !== "undefined" && typeof window.location?.assign === "function") {
+        return this.signInWebRedirect(this.buildAuthUrl(clientId, "redirect"));
+      }
+      return this.signInWebPopup(this.buildAuthUrl(clientId, "popup"));
     }
     if (Platform.OS === "android" && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient) {
       return this.signInAndroid(clientId);

@@ -59,8 +59,10 @@ export default function GoogleAuthCallback() {
 
         const expectedState = window.sessionStorage.getItem("betterlife_google_state");
         const expectedNonce = window.sessionStorage.getItem("betterlife_google_nonce");
+        const flowMode = window.sessionStorage.getItem("betterlife_google_flow_mode");
         window.sessionStorage.removeItem("betterlife_google_state");
         window.sessionStorage.removeItem("betterlife_google_nonce");
+        window.sessionStorage.removeItem("betterlife_google_flow_mode");
 
         if (!state || !expectedState || state !== expectedState) {
           throw new Error("Sesi autentikasi Google tidak valid. Silakan ulangi.");
@@ -101,7 +103,7 @@ export default function GoogleAuthCallback() {
           idToken,
         };
 
-        if (!window.opener && typeof BroadcastChannel !== "undefined") {
+        if (flowMode !== "redirect" && !window.opener && typeof BroadcastChannel !== "undefined") {
           const channel = new BroadcastChannel(`betterlife_google_${state}`);
           channel.postMessage({ type: "GOOGLE_AUTH_SUCCESS", user: googleUser, idToken, state });
           setStatusMessage("Berhasil masuk. Kembali ke Better Life...");
@@ -112,7 +114,7 @@ export default function GoogleAuthCallback() {
           return;
         }
 
-        if (window.opener) {
+        if (flowMode !== "redirect" && window.opener) {
           window.opener.postMessage(
             {
               type: "GOOGLE_AUTH_SUCCESS",

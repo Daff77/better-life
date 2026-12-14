@@ -295,7 +295,25 @@ describe("Mobile Security & Silent Background Sync Acceptance Suite", () => {
       assert.match(callbackSource, /window\.history\.replaceState\(null,\s*["']["'],\s*window\.location\.pathname\)/);
       assert.match(callbackSource, /betterlife_google_state/);
       assert.match(callbackSource, /betterlife_google_nonce/);
+      assert.match(callbackSource, /betterlife_google_flow_mode/);
       assert.match(callbackSource, /claims\.nonce\s*!==\s*expectedNonce/);
+
+      // Web signInWithGoogle uses same-tab redirect when window.location.assign exists to avoid COOP/popup severance
+      let assignedUrl = "";
+      (globalThis as any).window.location.assign = (url: string) => {
+        assignedUrl = url;
+      };
+      const redirectPromise = googleAuthService.signInWithGoogle();
+      assert.ok(assignedUrl.startsWith("https://accounts.google.com/o/oauth2/v2/auth?"));
+      const redirectUrl = new URL(assignedUrl);
+      assert.equal(sessionMap.get("betterlife_google_flow_mode"), "redirect");
+      assert.equal(sessionMap.get("betterlife_google_state"), redirectUrl.searchParams.get("state"));
+      assert.equal(sessionMap.get("betterlife_google_nonce"), redirectUrl.searchParams.get("nonce"));
+      for (const fn of listeners.get("pageshow") || []) {
+        fn({ persisted: true });
+      }
+      const redirectCancelRes = await redirectPromise;
+      assert.equal(redirectCancelRes.success, false);
 
       // signInWebPopup must ignore mismatched state or untrusted origins
       const popupMock = { closed: false };
