@@ -180,7 +180,7 @@ better-life/
 │   ├── app/                   # File-based routes ((auth), (onboarding), (app), callback)
 │   ├── components/            # Komponen UI & Asisten AI
 │   ├── hooks/                 # React Query hooks (activity, weeklySummary, dll.)
-│   ├── lib/                   # Domain engine, sync queue, backup, Google Auth & 62 unit tes
+│   ├── lib/                   # Domain engine, sync queue, backup, Google Auth & 61 unit tes
 │   ├── stores/                # Zustand stores
 │   └── .env.example
 ├── shared/                    # Konstanta, validasi & helper bersama mobile-backend
@@ -289,7 +289,7 @@ npm run db:migrate
 ## 🧪 Pengujian Otomatis & Type Safety
 
 ```bash
-# Jalankan seluruh tes (96 tes backend + 62 tes mobile = 158 tes)
+# Jalankan seluruh tes (96 tes backend + 61 tes mobile = 157 tes)
 npm test
 
 # Jalankan tes per paket

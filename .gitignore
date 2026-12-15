@@ -57,3 +57,5 @@ data/
 
 .agents/
 .agent/
+.claude/
+*/.claude/
