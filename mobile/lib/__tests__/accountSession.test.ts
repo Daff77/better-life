@@ -117,26 +117,34 @@ test("verified Google session, onboarding token, account isolation, reload and f
       []
     );
     assert.ok(values.get("betterlife_journals_v1")?.includes("unknown-owner"));
-    const oldRead = journalStorage.getJournals.bind(journalStorage);
+    const { journalRepository } = require("../journalRepository") as typeof import("../journalRepository");
+    const oldRead = journalRepository.hydrateWindow.bind(journalRepository);
     let release: (value: any) => void = () => {};
+    let readStarted!: () => void;
+    const started = new Promise<void>((resolve) => { readStarted = resolve; });
     let first = true;
-    const delayedRead = mock.method(journalStorage, "getJournals", (...args: any[]) => {
+    const delayedRead = mock.method(journalRepository, "hydrateWindow", (options?: Parameters<typeof oldRead>[0]) => {
       if (first) {
         first = false;
+        readStarted();
         return new Promise((resolve) => {
           release = resolve;
         });
       }
-      return oldRead(...args);
+      return oldRead(options);
     });
     const oldHydration = useJournalStore.getState().initialize();
+    await started;
     await activateAccount("next@gmail.com");
     release({
-      "2026-11-17": {
-        date: "2026-11-17",
-        targetCalories: 2000,
-        entries: [{ title: "stale secret" }],
+      journals: {
+        "2026-11-17": {
+          date: "2026-11-17",
+          targetCalories: 2000,
+          entries: [{ title: "stale secret" }],
+        },
       },
+      hydratedDates: ["2026-11-17"],
     });
     await oldHydration;
     assert.equal(

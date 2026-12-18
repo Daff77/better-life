@@ -39,6 +39,13 @@ export function flushAllBackgroundSync(): Promise<void> {
   const rev = accountRevision();
   const run = (async () => {
     try {
+      const { useJournalStore } = require("../stores/useJournalStore");
+      const journalState = useJournalStore.getState();
+      if (journalState.storageError?.retryable && rev === accountRevision()) {
+        await journalState.retryHydration().catch(() => false);
+        if (rev !== accountRevision()) return;
+      }
+
       const session = await sessionStorage.getSession();
       if (!session?.token || rev !== accountRevision()) return;
 

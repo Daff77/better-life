@@ -197,8 +197,8 @@ test("activateAccount parallelizes independent hydrations, aligns empty-day targ
 
     try {
       const firstRun = activateAccount("first@example.com");
-      // Flush microtask so notificationScheduler's scheduleChain invokes adapter.cancelAll()
-      await Promise.resolve();
+      // Journal hydration now checks the pending sync queue before loading dates.
+      await new Promise<void>((resolve) => setImmediate(resolve));
 
       // All 5 store hydrations must start concurrently before any single one resolves
       assert.deepEqual([...started].sort(), [

@@ -651,12 +651,18 @@ describe("Phase 1 Activity, Weekly Summary & Sensor Performance", () => {
       ]);
       const { analyticsApi } = require("../api/analyticsApi") as typeof import("../api/analyticsApi");
       const { activityApi } = require("../api/activityApi") as typeof import("../api/activityApi");
+      const { journalRepository } = require("../journalRepository") as typeof import("../journalRepository");
+      const readJournals = mock.method(journalRepository, "getJournalsInRange", async () => ({}));
 
-      await activityApi.setManualSteps("signed-out", "2026-12-18", 2500);
-      const summary = await analyticsApi.getWeeklySummary("2026-12-18");
-      assert.equal(summary.endDate, "2026-12-18");
-      assert.equal(summary.totalSteps, 2500);
-      assert.equal(fetchCount, 0, "Local fallback must not fire 7 GET /api/activity calls");
+      try {
+        await activityApi.setManualSteps("signed-out", "2026-12-18", 2500);
+        const summary = await analyticsApi.getWeeklySummary("2026-12-18");
+        assert.equal(summary.endDate, "2026-12-18");
+        assert.equal(summary.totalSteps, 2500);
+        assert.equal(fetchCount, 0, "Local fallback must not fire 7 GET /api/activity calls");
+      } finally {
+        readJournals.mock.restore();
+      }
 
       // Structural guarantees for Phase 1 dashboard isolation and polling removal
       const mobileRoot = path.resolve(__dirname, "../..");

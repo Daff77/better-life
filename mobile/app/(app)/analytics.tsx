@@ -152,6 +152,16 @@ export default function AnalyticsScreen() {
   const savePersonalization = useOnboardingStore((state) => state.savePersonalization);
   const journals = useJournalStore((state) => state.journals);
   const activeDate = useJournalStore((state) => state.activeDate);
+  const recentConsumedHistory = useJournalStore((state) => state.recentConsumedHistory);
+  const isHydrated = useJournalStore((state) => state.isHydrated);
+  const loadedDates = useJournalStore((state) => state.loadedDates);
+  const loadJournalDate = useJournalStore((state) => state.loadJournalDate);
+
+  useEffect(() => {
+    if (isHydrated && activeDate && !journals[activeDate] && !loadedDates[activeDate]) {
+      void loadJournalDate(activeDate);
+    }
+  }, [isHydrated, activeDate, journals, loadedDates, loadJournalDate]);
 
   const {
     range,
@@ -193,8 +203,8 @@ export default function AnalyticsScreen() {
     await savePersonalization({ weight: nextWeight });
   };
 
-  // Collect recent consumed meal history across journals
-  const consumedHistory = Object.entries(journals)
+  // Collect recent consumed meal history across repository history with in-memory fallback
+  const fallbackFromJournals = Object.entries(journals)
     .sort(([dateA], [dateB]) => dateB.localeCompare(dateA))
     .flatMap(([dateKey, journal]) =>
       (journal.entries || []).map((entry) => ({
@@ -203,6 +213,11 @@ export default function AnalyticsScreen() {
       }))
     )
     .slice(0, 8);
+
+  const consumedHistory =
+    recentConsumedHistory.length > 0
+      ? recentConsumedHistory.slice(0, 8)
+      : fallbackFromJournals;
 
   const todayAggregates = computeJournalAggregates(
     journals[activeDate],

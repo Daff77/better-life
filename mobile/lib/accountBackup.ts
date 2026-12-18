@@ -6,10 +6,12 @@ import {
   isValidDateKey,
   isSafeImageUrl,
   isLocalUploadedUri,
+  shiftCalendarDateKey,
 } from "@better-life/shared";
 import { PersonalizationSchema, DailyJournal, JournalEntry } from "@/lib/schemas";
 import { sessionStorage } from "@/lib/sessionStorage";
-import { getStorageItem, journalStorage, setStorageItem, utf8ByteLength } from "@/lib/journalStorage";
+import { getStorageItem, setStorageItem, utf8ByteLength } from "@/lib/journalStorage";
+import { DEFAULT_JOURNAL_HYDRATION_DAYS, journalRepository } from "@/lib/journalRepository";
 import { API_BASE_URL } from "@/lib/api/config";
 import { notifyUnauthorizedSession } from "@/lib/authToken";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -279,8 +281,10 @@ function semanticMealFingerprint(entry: {
 }
 
 export async function buildAccountBackupPayload(): Promise<AccountBackupPayload> {
+  const revision = accountRevision();
   const authUser = useAuthStore.getState().user;
   const session = await sessionStorage.getSession();
+  if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
   const activeEmail = authUser?.email || session?.user?.email;
 
   if (!activeEmail) {
@@ -290,8 +294,9 @@ export async function buildAccountBackupPayload(): Promise<AccountBackupPayload>
   const personalization = useOnboardingStore.getState().personalization;
   const reminders = useReminderStore.getState().getSnapshot();
   const favorites = useFavoritesStore.getState().favorites;
-  const journals = useJournalStore.getState().journals;
   const customRecipes = useCustomRecipesStore.getState().customRecipes;
+  const journals = await journalRepository.getAllJournals();
+  if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
 
   const meals: AccountBackupPayload["meals"] = [];
   for (const [dateKey, day] of Object.entries(journals)) {
@@ -335,6 +340,7 @@ export async function buildAccountBackupPayload(): Promise<AccountBackupPayload>
     }
   }
 
+  if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
   const payload: AccountBackupPayload = {
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
@@ -505,7 +511,15 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
 
   // Merge journals idempotently without creating duplicates
   requireActiveAccount();
-  const currentJournals = { ...useJournalStore.getState().journals };
+  const incomingDateKeys = Array.from(
+    new Set((payload.meals || []).map((m) => m.dateKey).filter(Boolean))
+  );
+  const existingFromRepo =
+    incomingDateKeys.length > 0
+      ? await journalRepository.getJournalsByDates(incomingDateKeys)
+      : {};
+  requireActiveAccount();
+  const currentJournals: Record<string, DailyJournal> = { ...existingFromRepo };
   const targetKcal = useOnboardingStore.getState().personalization.targetCalories || 2000;
   let addedMeals = 0;
   let updatedMeals = 0;
@@ -580,13 +594,52 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
     touchedDates.add(m.dateKey);
   }
 
-  for (const dateKey of touchedDates) {
+  const touchedDays = Array.from(touchedDates).map((d) => currentJournals[d]);
+  if (touchedDays.length > 0) {
     requireActiveAccount();
-    await journalStorage.saveDailyJournal(currentJournals[dateKey]);
+    await journalRepository.saveDailyJournalsBatch(touchedDays);
   }
   requireActiveAccount();
   bumpJournalMutationEpoch();
-  useJournalStore.setState({ journals: currentJournals });
+  const recentConsumedHistory = await journalRepository.getRecentEntries(20).catch(() => null);
+  requireActiveAccount();
+
+  const todayKey = formatLocalDateKey();
+  const hydrationDays = DEFAULT_JOURNAL_HYDRATION_DAYS || 30;
+  const windowStart = shiftCalendarDateKey(todayKey, -(hydrationDays - 1));
+  const isSmallRestore = touchedDays.length <= 14;
+
+  useJournalStore.setState((state) => {
+    const activeDate = state.activeDate || todayKey;
+    const nextJournals = { ...state.journals };
+    const nextLoadedDates = { ...state.loadedDates };
+    let hasOlder = state.hasOlderHistory;
+
+    for (const day of touchedDays) {
+      if (day.date < windowStart) {
+        hasOlder = true;
+      }
+      const shouldHoldInMemory =
+        Boolean(state.journals[day.date]) ||
+        Boolean(state.loadedDates?.[day.date]) ||
+        day.date === activeDate ||
+        day.date === todayKey ||
+        (day.date >= windowStart && day.date <= todayKey) ||
+        isSmallRestore;
+
+      if (shouldHoldInMemory) {
+        nextJournals[day.date] = day;
+        nextLoadedDates[day.date] = true;
+      }
+    }
+
+    return {
+      journals: nextJournals,
+      loadedDates: nextLoadedDates,
+      hasOlderHistory: hasOlder,
+      ...(recentConsumedHistory ? { recentConsumedHistory } : {}),
+    };
+  });
 
   // Also restore to server if authenticated
   let serverStatus: RestoreServerStatus = "local_only";

@@ -149,6 +149,7 @@ export default function MealsScreen() {
 
   const todayDate = getTodayDateKey();
   const journals = useJournalStore((state) => state.journals);
+  const recentConsumedHistory = useJournalStore((state) => state.recentConsumedHistory);
   const getRecentLoggedMeals = useJournalStore((state) => state.getRecentLoggedMeals);
   const addJournalEntry = useJournalStore((state) => state.addEntry);
   const todayJournal = journals[todayDate];
@@ -159,7 +160,10 @@ export default function MealsScreen() {
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
   const favoriteIdSet = useMemo(() => new Set(favorites.map((f) => f.itemId)), [favorites]);
 
-  const recentLoggedMeals = useMemo(() => getRecentLoggedMeals(6), [journals, getRecentLoggedMeals]);
+  const recentLoggedMeals = useMemo(
+    () => getRecentLoggedMeals(6),
+    [journals, recentConsumedHistory, getRecentLoggedMeals]
+  );
 
   const ingredientAsMeals = useMemo<FoodItem[]>(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -250,20 +254,24 @@ export default function MealsScreen() {
 
   const handleQuickRelog = useCallback(
     async (recent: (typeof recentLoggedMeals)[number]) => {
-      const entry = await addJournalEntry({
-        mealId: recent.mealId,
-        title: recent.title,
-        category: recent.category,
-        calories: recent.calories,
-        baseCalories: recent.baseCalories,
-        quantity: recent.quantity || 1,
-        proteinGrams: recent.proteinGrams,
-        carbsGrams: recent.carbsGrams,
-        fatGrams: recent.fatGrams,
-        fiberGrams: recent.fiberGrams,
-        estimatedCostIdr: recent.estimatedCostIdr ?? 0,
-      });
-      setQuickNotice(`${entry.title} (+${entry.calories} kcal) dicatat ulang ke jurnal hari ini.`);
+      try {
+        const entry = await addJournalEntry({
+          mealId: recent.mealId,
+          title: recent.title,
+          category: recent.category,
+          calories: recent.calories,
+          baseCalories: recent.baseCalories,
+          quantity: recent.quantity || 1,
+          proteinGrams: recent.proteinGrams,
+          carbsGrams: recent.carbsGrams,
+          fatGrams: recent.fatGrams,
+          fiberGrams: recent.fiberGrams,
+          estimatedCostIdr: recent.estimatedCostIdr ?? 0,
+        });
+        setQuickNotice(`${entry.title} (+${entry.calories} kcal) dicatat ulang ke jurnal hari ini.`);
+      } catch {
+        setQuickNotice("Belum bisa menyimpan ke jurnal. Silakan coba lagi.");
+      }
       if (quickNoticeTimerRef.current) clearTimeout(quickNoticeTimerRef.current);
       quickNoticeTimerRef.current = setTimeout(() => {
         setQuickNotice(null);

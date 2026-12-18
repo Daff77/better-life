@@ -172,6 +172,9 @@ export default function HomeScreen() {
   const journals = useJournalStore((state) => state.journals);
   const activeDate = useJournalStore((state) => state.activeDate);
   const setActiveDate = useJournalStore((state) => state.setActiveDate);
+  const isHydrated = useJournalStore((state) => state.isHydrated);
+  const loadedDates = useJournalStore((state) => state.loadedDates);
+  const loadJournalDate = useJournalStore((state) => state.loadJournalDate);
   const selectedDate = activeDate || todayDate;
   const isViewingToday = selectedDate === todayDate;
   const selectedDateLabel = useMemo(
@@ -208,6 +211,12 @@ export default function HomeScreen() {
   const weeklySummaryQuery = useWeeklySummary();
   const weeklyDigest = weeklySummaryQuery.data ?? null;
   const refetchWeeklySummary = weeklySummaryQuery.refetch;
+
+  useEffect(() => {
+    if (isHydrated && !journals[selectedDate] && !loadedDates[selectedDate]) {
+      void loadJournalDate(selectedDate);
+    }
+  }, [isHydrated, selectedDate, journals, loadedDates, loadJournalDate]);
 
   useEffect(() => {
     if (personalization.targetCalories && personalization.targetCalories > 0) {
@@ -342,7 +351,7 @@ export default function HomeScreen() {
       `Hapus "${title}" dari jurnal ${isViewingToday ? "hari ini" : selectedDateLabel}?`,
       "Hapus",
       () => {
-        void useJournalStore.getState().removeEntry(entryId, selectedDate);
+        void useJournalStore.getState().removeEntry(entryId, selectedDate).catch(() => {});
       }
     );
   };
@@ -353,7 +362,7 @@ export default function HomeScreen() {
       `Semua catatan pada ${isViewingToday ? "hari ini" : selectedDateLabel} akan dikosongkan.`,
       "Kosongkan",
       () => {
-        void useJournalStore.getState().clearDay(selectedDate);
+        void useJournalStore.getState().clearDay(selectedDate).catch(() => {});
       }
     );
   };
@@ -678,7 +687,7 @@ export default function HomeScreen() {
             </AppText>
             <View className="flex-row items-center gap-2">
               <PressableScale
-                onPress={() => void undoLastAction()}
+                onPress={() => void undoLastAction().catch(() => {})}
                 className="min-h-[44px] px-3.5 rounded-full bg-primary items-center justify-center"
                 accessibilityRole="button"
                 accessibilityLabel="Urungkan penghapusan jurnal"

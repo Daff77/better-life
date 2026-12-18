@@ -36,7 +36,7 @@ import {
 } from "@/stores/useOnboardingStore";
 import { useJournalStore, getTodayDateKey } from "@/stores/useJournalStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
-import { journalStorage } from "@/lib/journalStorage";
+import { journalRepository } from "@/lib/journalRepository";
 import { sessionStorage } from "@/lib/sessionStorage";
 import { clearJournalSyncQueueForCurrentAccount } from "@/lib/journalSync";
 import { executeClearAllJournals } from "@/lib/journalReset";
@@ -211,7 +211,7 @@ export default function ProfileScreen() {
       await executeClearAllJournals({
         resetServerMeals: () => mealsApi.resetMeals(),
         clearLocalSyncQueue: clearJournalSyncQueueForCurrentAccount,
-        clearLocalJournals: () => journalStorage.clearAllJournals(),
+        clearLocalJournals: () => journalRepository.clearAllJournals(),
         resetStoreState: () => {
           const today = getTodayDateKey();
           useJournalStore.setState({
@@ -224,6 +224,10 @@ export default function ProfileScreen() {
             },
             activeDate: today,
             lastUndoAction: null,
+            recentConsumedHistory: [],
+            hasOlderHistory: false,
+            storageError: null,
+            loadedDates: { [today]: true },
           });
         },
       });

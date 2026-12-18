@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.daff77.betterlife",
+      "allowBackup": false,
       "permissions": [
         "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.health.READ_STEPS"
@@ -29,7 +30,14 @@
       "bundler": "metro"
     },
     "plugins": [
-      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
       "expo-router",
       "expo-font",
       "expo-secure-store",
@@ -57,7 +65,13 @@
           "backgroundColor": "#edf1ee"
         }
       ],
-      "react-native-health-connect"
+      "react-native-health-connect",
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ]
     ],
     "extra": {
       "router": {

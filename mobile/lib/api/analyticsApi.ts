@@ -11,7 +11,7 @@ import {
   DailyAnalyticsPoint,
 } from "../analyticsDomain";
 import { sessionStorage } from "../sessionStorage";
-import { journalStorage } from "../journalStorage";
+import { journalRepository } from "../journalRepository";
 import { accountRevision } from "../accountScope";
 import { notifyUnauthorizedSession } from "../authToken";
 
@@ -192,7 +192,7 @@ export const analyticsApi = {
       return neutralized.replace(/"/g, '""');
     };
 
-    const journals = await journalStorage.getJournals();
+    const journals = await journalRepository.getAllJournals();
     if (format === "csv") {
       let csv = "ID,Name,Type,Calories,Protein(g),Carbs(g),Fat(g),Fiber(g),Quantity,Date\n";
       Object.values(journals).forEach((j) => {
@@ -226,7 +226,13 @@ export const analyticsApi = {
       referenceDate || new Date()
     );
     const daysCount = dateKeys.length;
-    const journals = await journalStorage.getJournals();
+    const journals =
+      dateKeys.length > 0
+        ? await journalRepository.getJournalsInRange(
+            dateKeys[0],
+            dateKeys[dateKeys.length - 1]
+          )
+        : {};
 
     let targetCalories = 2000;
     let targetProteinGrams = Math.round((2000 * 0.25) / 4);
