@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { View, Image } from "react-native";
+import { View, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import {
   AppText,
@@ -20,6 +20,8 @@ import { BrandImages, IconRenderer } from "@/constants/Assets";
 import { Colors } from "@/constants/DesignTokens";
 
 const TOTAL_SIGNUP_STEPS = 3;
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const WORDMARK_STYLE = { width: 122, height: 38 } as const;
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -226,8 +228,9 @@ export default function SignupScreen() {
       <View className="flex-row items-center gap-2.5 mb-3">
         <Image
           source={BrandImages.wordmarkPng}
-          style={{ width: 122, height: 38 }}
+          style={WORDMARK_STYLE}
           resizeMode="contain"
+          fadeDuration={ANDROID_ZERO_FADE}
           accessibilityLabel="Better Life Logo"
         />
       </View>

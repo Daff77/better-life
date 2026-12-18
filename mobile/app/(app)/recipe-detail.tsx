@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { View, Image, ScrollView, ActivityIndicator, Platform, AppState } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -52,6 +52,8 @@ import {
 } from "@better-life/shared";
 
 const timerDotEase = Easing.bezier(0.77, 0, 0.175, 1);
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const HERO_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
 const LiveTimerDot: React.FC<{ active: boolean }> = ({ active }) => {
   const reduceMotion = useReducedMotion();
@@ -116,6 +118,13 @@ export default function RecipeDetailScreen() {
   const isCustomRecipe = Boolean(recipe?.id.startsWith("custom-recipe-"));
   const isLocked = Boolean((recipe as any)?.isPremium && !hasEntitlement(Entitlement.PREMIUM_RECIPES));
   const requiresConnection = Boolean(recipe?.isLocked && !isLocked);
+  const heroImageSource = useMemo(
+    () =>
+      recipe?.imageUrl
+        ? { uri: recipe.imageUrl }
+        : getMealIllustration(recipe?.category || recipe?.svgIcon),
+    [recipe?.imageUrl, recipe?.category, recipe?.svgIcon]
+  );
 
   // Interactive Cooking Timer state (deadline-based to prevent drift in background tabs/lock screen)
   const defaultMainSeconds = Math.max(1, recipe?.prepTimeMinutes || 15) * 60;
@@ -330,13 +339,10 @@ export default function RecipeDetailScreen() {
             <Surface noPadding className="overflow-hidden">
               <View className="w-full h-56 sm:h-64 lg:h-72 bg-[#f0f4f1] items-center justify-center relative overflow-hidden">
                 <Image
-                  source={
-                    recipe.imageUrl
-                      ? { uri: recipe.imageUrl }
-                      : getMealIllustration(recipe.category || recipe.svgIcon)
-                  }
-                  style={{ width: "100%", height: "100%" }}
+                  source={heroImageSource}
+                  style={HERO_IMAGE_STYLE}
                   resizeMode="cover"
+                  fadeDuration={ANDROID_ZERO_FADE}
                 />
 
                 <View className="absolute top-3.5 left-3.5 right-3.5 flex-row items-center gap-1.5 flex-wrap">

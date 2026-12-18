@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
   View,
   Image,
   ImageSourcePropType,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
@@ -35,6 +36,8 @@ export interface MealCardProps {
 }
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
 export const MealCard: React.FC<MealCardProps> = React.memo(({
   title,
@@ -56,8 +59,10 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   className,
 }) => {
   const displayTitle = title || mealType;
-  const effectiveImageSource =
-    imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(mealType));
+  const effectiveImageSource = useMemo(
+    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(mealType)),
+    [imageSource, imageUrl, mealType]
+  );
 
   const meta = [mealLabel(mealType), prepTimeMinutes ? `${prepTimeMinutes} mnt` : null]
     .filter(Boolean)
@@ -66,7 +71,12 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   const artwork = svgElement ? (
     <View className="w-full h-full items-center justify-center">{svgElement}</View>
   ) : (
-    <Image source={effectiveImageSource} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+    <Image
+      source={effectiveImageSource}
+      style={FULL_IMAGE_STYLE}
+      resizeMode="cover"
+      fadeDuration={ANDROID_ZERO_FADE}
+    />
   );
 
   const favoriteButton = onToggleFavorite ? (

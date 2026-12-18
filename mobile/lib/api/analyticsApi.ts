@@ -2,6 +2,7 @@ import { fetchApi } from "@/lib/api/transport";
 import {
   buildLocalDateWindow,
   formatLocalDateKey,
+  isValidDateKey,
 } from "@better-life/shared";
 import { API_BASE_URL } from "./config";
 import {
@@ -50,7 +51,9 @@ export const analyticsApi = {
     const rev = accountRevision();
     const session = await sessionStorage.getSession();
     const token = session?.token;
-    const localToday = formatLocalDateKey(referenceDate || new Date());
+    const localToday = isValidDateKey(referenceDate)
+      ? referenceDate
+      : formatLocalDateKey(referenceDate || new Date());
 
     if (token) {
       try {
@@ -95,7 +98,9 @@ export const analyticsApi = {
     const rev = accountRevision();
     const session = await sessionStorage.getSession();
     const token = session?.token;
-    const localToday = formatLocalDateKey(referenceDate || new Date());
+    const localToday = isValidDateKey(referenceDate)
+      ? referenceDate
+      : formatLocalDateKey(referenceDate || new Date());
 
     if (token) {
       try {
@@ -127,7 +132,7 @@ export const analyticsApi = {
       const { activityApi } = require("./activityApi");
       const activityAccount = session?.user?.id || session?.user?.email || "signed-out";
       for (const pt of local.dailyTrends) {
-        const stats = await activityApi.getActivityStats(activityAccount, pt.date);
+        const stats = await activityApi.getLocalActivityStats(activityAccount, pt.date);
         totalSteps += stats.steps || 0;
         totalWaterGlasses += stats.waterGlasses || 0;
       }

@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
   ScrollView,
   TextInput,
   ActivityIndicator,
   Image,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
@@ -51,6 +52,9 @@ const DAY_NAME_ID: Record<string, string> = {
   Saturday: "Sabtu",
   Sunday: "Minggu",
 };
+
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
 function formatDayNameId(day: string): string {
   return DAY_NAME_ID[day] || day;
@@ -170,6 +174,15 @@ export default function MealPlannerScreen() {
   };
 
   const currentDay = activePlan?.days?.[selectedDayIndex] || null;
+  const dayMealImageSources = useMemo(
+    () =>
+      (currentDay?.meals ?? []).map((item) =>
+        item.recipe.imageUrl
+          ? { uri: item.recipe.imageUrl }
+          : getMealIllustration(item.slot)
+      ),
+    [currentDay]
+  );
 
   // Free Teaser / Preview View
   if (!isPremium) {
@@ -264,8 +277,9 @@ export default function MealPlannerScreen() {
                     <View className="w-12 h-12 rounded-[14px] overflow-hidden bg-[#dfe6e1] border border-[#e6eae7]">
                       <Image
                         source={getMealIllustration(sample.slot)}
-                        style={{ width: "100%", height: "100%" }}
+                        style={FULL_IMAGE_STYLE}
                         resizeMode="cover"
+                        fadeDuration={ANDROID_ZERO_FADE}
                       />
                     </View>
                   }
@@ -617,13 +631,10 @@ export default function MealPlannerScreen() {
                                   accessibilityLabel={`Lihat resep ${item.recipe.title}`}
                                 >
                                   <Image
-                                    source={
-                                      item.recipe.imageUrl
-                                        ? { uri: item.recipe.imageUrl }
-                                        : getMealIllustration(item.slot)
-                                    }
+                                    source={dayMealImageSources[idx]}
                                     className="w-16 h-16 rounded-[14px] bg-[#dfe6e1] flex-shrink-0"
                                     resizeMode="cover"
+                                    fadeDuration={ANDROID_ZERO_FADE}
                                   />
 
                                   <View className="flex-1 min-w-0">

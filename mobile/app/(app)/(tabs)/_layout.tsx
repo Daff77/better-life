@@ -24,6 +24,7 @@ import {
 } from "@/lib/tabSwipeGuard";
 
 const TAB_ROUTES = ["index", "meals", "recipes", "profile"] as const;
+const ROOT_CONTAINER_STYLE = { flex: 1, backgroundColor: "#edf1ee" } as const;
 
 // Snappy exponential ease-out: fast initial acceleration, silky zero-bounce settle
 const FAST_GLIDE_EASE = Easing.bezier(0.2, 0.9, 0.2, 1);
@@ -32,13 +33,18 @@ const TabBarBridge: React.FC<{
   tabBarProps: any;
   onSyncNav: (props: any) => void;
   onIndexChange: (prevIdx: number, nextIdx: number) => void;
-}> = ({ tabBarProps, onSyncNav, onIndexChange }) => {
+}> = React.memo(({ tabBarProps, onSyncNav, onIndexChange }) => {
   const prevIdxRef = useRef<number>(tabBarProps.state.index);
   const currentIdx = tabBarProps.state.index;
+  const routes = tabBarProps.state.routes;
+  const navigation = tabBarProps.navigation;
+  const navigateToTab = tabBarProps.navigateToTab;
+  const latestPropsRef = useRef(tabBarProps);
+  latestPropsRef.current = tabBarProps;
 
   useEffect(() => {
-    onSyncNav(tabBarProps);
-  });
+    onSyncNav(latestPropsRef.current);
+  }, [onSyncNav, currentIdx, routes, navigation, navigateToTab]);
 
   useLayoutEffect(() => {
     const prevIdx = prevIdxRef.current;
@@ -49,7 +55,9 @@ const TabBarBridge: React.FC<{
   }, [currentIdx, onIndexChange]);
 
   return <ResponsiveTabBar {...tabBarProps} />;
-};
+});
+
+TabBarBridge.displayName = "TabBarBridge";
 
 export default function TabsLayout() {
   const router = useRouter();
@@ -245,30 +253,40 @@ export default function TabsLayout() {
     transform: [{ translateX: translateX.value }],
   }));
 
+  const renderTabBar = useCallback(
+    (props: any) => (
+      <TabBarBridge
+        tabBarProps={props}
+        onSyncNav={handleSyncNav}
+        onIndexChange={handleTabBarIndexChange}
+      />
+    ),
+    [handleSyncNav, handleTabBarIndexChange]
+  );
+
+  const screenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      lazy: true,
+      freezeOnBlur: true,
+      animation: "none" as const,
+      sceneStyle: {
+        paddingTop: isDesktop ? NAV_TOPBAR_HEIGHT : 0,
+        paddingLeft: isDesktop ? NAV_DOCK_GUTTER : 0,
+        backgroundColor: "#edf1ee",
+      },
+    }),
+    [isDesktop]
+  );
+
   return (
     <TabSwipeSceneContext.Provider value={isDesktop ? null : animatedSceneStyle}>
       <GestureDetector gesture={swipeGesture}>
-        <View style={{ flex: 1, backgroundColor: "#edf1ee" }}>
+        <View style={ROOT_CONTAINER_STYLE}>
           <Tabs
             detachInactiveScreens={false}
-            tabBar={(props) => (
-              <TabBarBridge
-                tabBarProps={props}
-                onSyncNav={handleSyncNav}
-                onIndexChange={handleTabBarIndexChange}
-              />
-            )}
-            screenOptions={{
-              headerShown: false,
-              lazy: false,
-              freezeOnBlur: false,
-              animation: "none",
-              sceneStyle: {
-                paddingTop: isDesktop ? NAV_TOPBAR_HEIGHT : 0,
-                paddingLeft: isDesktop ? NAV_DOCK_GUTTER : 0,
-                backgroundColor: "#edf1ee",
-              },
-            }}
+            tabBar={renderTabBar}
+            screenOptions={screenOptions}
           >
             <Tabs.Screen name="index" options={{ title: "Beranda" }} />
             <Tabs.Screen name="meals" options={{ title: "Makan" }} />

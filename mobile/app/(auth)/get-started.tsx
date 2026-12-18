@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Image, useWindowDimensions } from "react-native";
+import { View, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { AppText, Button, FadeInView, FlowScreen, LineIcon, LineIconName } from "@/components/ui";
 import { BrandImages, MealIllustrations } from "@/constants/Assets";
@@ -21,6 +21,10 @@ const FACTS: Array<{ icon: LineIconName; text: string }> = [
   { icon: "utensils", text: "Catat makan dalam hitungan detik" },
   { icon: "wallet", text: "Resep & menu hemat harian" },
 ];
+
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const WORDMARK_STYLE = { width: 132, height: 42 } as const;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
 export default function GetStartedScreen() {
   const router = useRouter();
@@ -52,8 +56,9 @@ export default function GetStartedScreen() {
         <View className="flex-row items-center justify-between mb-5">
           <Image
             source={BrandImages.wordmarkPng}
-            style={{ width: 132, height: 42 }}
+            style={WORDMARK_STYLE}
             resizeMode="contain"
+            fadeDuration={ANDROID_ZERO_FADE}
             accessibilityLabel="Better Life"
           />
           <AppText weight="semibold" className="text-[13px] text-muted">
@@ -66,7 +71,12 @@ export default function GetStartedScreen() {
         <View className="flex-row flex-wrap justify-between gap-y-1.5 rounded-[24px] overflow-hidden" accessibilityElementsHidden>
           {MOSAIC.map((src, i) => (
             <View key={i} style={{ width: "48.8%", height: tile }} className="bg-card-2">
-              <Image source={src} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+              <Image
+                source={src}
+                style={FULL_IMAGE_STYLE}
+                resizeMode="cover"
+                fadeDuration={ANDROID_ZERO_FADE}
+              />
             </View>
           ))}
         </View>

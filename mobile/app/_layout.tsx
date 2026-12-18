@@ -1,5 +1,5 @@
 import "react-native-gesture-handler";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { SplashScreen, Stack } from "expo-router";
 import { useFonts } from "expo-font";
@@ -9,6 +9,14 @@ import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/stores/useAuthStore";
 import "../styles/global.css";
 import "@/lib/nativewindInterop";
+
+const SPLASH_SAFETY_TIMEOUT_MS = 2000;
+const ROOT_CONTAINER_STYLE = { flex: 1 } as const;
+const STACK_SCREEN_OPTIONS = {
+  headerShown: false,
+  // Native fade transitions on Android provide 60 FPS performance without sliding heavy cards
+  animation: Platform.OS === "android" ? "none" : "slide_from_right",
+} as const;
 
 if (__DEV__) {
   // Filter out benign React Native, Reanimated, and dependency warnings from terminal/console
@@ -34,7 +42,7 @@ if (__DEV__) {
   };
 }
 
-// Prevent auto-hiding the splash screen until assets are loaded
+// Prevent auto-hiding the splash screen until assets and initial auth hydration are ready
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
@@ -45,32 +53,41 @@ export default function RootLayout() {
     "Urbanist-Bold": require("../assets/fonts/Urbanist-Bold.ttf"),
     "Urbanist-ExtraBold": require("../assets/fonts/Urbanist-ExtraBold.ttf"),
   });
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
+  const [splashSafetyTimedOut, setSplashSafetyTimedOut] = useState(false);
+  const hasHiddenSplashRef = useRef(false);
 
   useEffect(() => {
-    useAuthStore.getState().initializeAuth();
+    void useAuthStore.getState().initializeAuth();
     // Account-specific hydration is completed by initializeAuth before screens receive the session.
   }, []);
 
-  useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [fontsLoaded, fontError]);
+  const fontsReady = fontsLoaded || Boolean(fontError);
 
-  if (!fontsLoaded && !fontError) {
+  useEffect(() => {
+    if (fontsReady && !isAuthLoading) return;
+    const timer = setTimeout(() => {
+      setSplashSafetyTimedOut(true);
+    }, SPLASH_SAFETY_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [fontsReady, isAuthLoading]);
+
+  const isAppReady = (fontsReady && !isAuthLoading) || splashSafetyTimedOut;
+
+  useEffect(() => {
+    if (!isAppReady || hasHiddenSplashRef.current) return;
+    hasHiddenSplashRef.current = true;
+    SplashScreen.hideAsync().catch(() => {});
+  }, [isAppReady]);
+
+  if (!isAppReady) {
     return null;
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={ROOT_CONTAINER_STYLE}>
       <QueryClientProvider client={queryClient}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            // Native fade transitions on Android provide 60 FPS performance without sliding heavy cards
-            animation: Platform.OS === "android" ? "none" : "slide_from_right",
-          }}
-        >
+        <Stack screenOptions={STACK_SCREEN_OPTIONS}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />

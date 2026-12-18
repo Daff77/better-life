@@ -72,7 +72,7 @@ function greetingForNow() {
   return "Selamat malam";
 }
 
-export const WelcomeSplash: React.FC = () => {
+export const WelcomeSplash: React.FC = React.memo(() => {
   const user = useAuthStore((state) => state.user);
   const userKey = user ? (user as any).id ?? user.email ?? user.name ?? "user" : null;
   const [visible, setVisible] = useState(
@@ -205,7 +205,9 @@ export const WelcomeSplash: React.FC = () => {
       </Animated.View>
     </Animated.View>
   );
-};
+});
+
+WelcomeSplash.displayName = "WelcomeSplash";
 
 const styles = StyleSheet.create({
   overlay: {

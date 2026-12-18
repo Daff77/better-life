@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
   View,
   TouchableOpacityProps,
   ImageSourcePropType,
   Image,
+  Platform,
   ViewStyle,
 } from "react-native";
 import { AppText } from "./AppText";
@@ -34,6 +35,9 @@ export interface RecipeCardProps extends Omit<TouchableOpacityProps, "children">
   className?: string;
 }
 
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
+
 /**
  * Recipe tile. Uses the shared surface elevation and a clean status pill for Premium recipes.
  */
@@ -57,8 +61,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   onPress,
   className,
 }) => {
-  const effectiveImageSource =
-    imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(category || svgName));
+  const effectiveImageSource = useMemo(
+    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(category || svgName)),
+    [imageSource, imageUrl, category, svgName]
+  );
 
   const hasMacros =
     proteinGrams !== undefined && carbsGrams !== undefined && fatGrams !== undefined;
@@ -75,7 +81,12 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
       }`}
     >
       <View className="h-[154px] w-full bg-card-2 items-center justify-center">
-        <Image source={effectiveImageSource} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+        <Image
+          source={effectiveImageSource}
+          style={FULL_IMAGE_STYLE}
+          resizeMode="cover"
+          fadeDuration={ANDROID_ZERO_FADE}
+        />
 
         {(isCustom || isPremium) && (
           <View className="absolute top-3 left-3 flex-row items-center gap-1.5">

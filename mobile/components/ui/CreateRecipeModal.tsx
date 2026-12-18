@@ -58,43 +58,68 @@ const DIFFICULTIES: ReadonlyArray<{ id: FoodItem["difficulty"]; label: string }>
 ];
 
 /** Curated food photography options for quick 1-tap selection on Web & Mobile */
-const PHOTO_PRESETS: ReadonlyArray<{ id: string; label: string; url: string }> = [
+const PHOTO_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  url: string;
+  source: { uri: string };
+}> = [
   {
     id: "photo-chicken-bowl",
     label: "Ayam & Sayur",
     url: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80",
+    source: {
+      uri: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80",
+    },
   },
   {
     id: "photo-salmon",
     label: "Ikan & Grill",
     url: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80",
+    source: {
+      uri: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80",
+    },
   },
   {
     id: "photo-oat-berry",
     label: "Oat & Buah",
     url: "https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=800&q=80",
+    source: {
+      uri: "https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=800&q=80",
+    },
   },
   {
     id: "photo-avocado-egg",
     label: "Toast & Telur",
     url: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80",
+    source: {
+      uri: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80",
+    },
   },
   {
     id: "photo-soup",
     label: "Sup Hangat",
     url: "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=800&q=80",
+    source: {
+      uri: "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=800&q=80",
+    },
   },
   {
     id: "photo-smoothie",
     label: "Minuman",
     url: "https://images.unsplash.com/photo-1553530666-ba11a7da3888?auto=format&fit=crop&w=800&q=80",
+    source: {
+      uri: "https://images.unsplash.com/photo-1553530666-ba11a7da3888?auto=format&fit=crop&w=800&q=80",
+    },
   },
 ];
 
 const MACRO = Colors.macros;
 const tnum = { fontVariant: ["tabular-nums" as const] };
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
-export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
+export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
   visible,
   onClose,
   onRecipeCreated,
@@ -374,9 +399,14 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   const isSafePreviewUri =
     Boolean(trimmedPreviewUri) &&
     (isSafeImageUrl(trimmedPreviewUri) || isLocalUploadedUri(trimmedPreviewUri));
-  const previewImageSource = isSafePreviewUri
-    ? { uri: trimmedPreviewUri }
-    : getMealIllustration(category);
+  const previewImageSource = useMemo(
+    () => (isSafePreviewUri ? { uri: trimmedPreviewUri } : getMealIllustration(category)),
+    [isSafePreviewUri, trimmedPreviewUri, category]
+  );
+  const uploadedThumbSource = useMemo(
+    () => (imageUrl ? { uri: imageUrl } : undefined),
+    [imageUrl]
+  );
 
   return (
     <ModalSheet
@@ -420,8 +450,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 <View className="w-full h-[148px] bg-card relative overflow-hidden">
                   <Image
                     source={previewImageSource}
-                    style={{ width: "100%", height: "100%" }}
+                    style={FULL_IMAGE_STYLE}
                     resizeMode="cover"
+                    fadeDuration={ANDROID_ZERO_FADE}
                   />
 
                   {/* Calorie Badge on Image */}
@@ -568,7 +599,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={{ gap: 8, alignItems: "center" }}
                   >
-                    {isLocalUploadedUri(imageUrl) && (
+                    {isLocalUploadedUri(imageUrl) && uploadedThumbSource && (
                       <PressableScale
                         onPress={handlePickGalleryPhoto}
                         pressedScale={0.95}
@@ -577,9 +608,10 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                         accessibilityLabel="Foto yang diunggah"
                       >
                         <Image
-                          source={{ uri: imageUrl }}
-                          style={{ width: "100%", height: "100%" }}
+                          source={uploadedThumbSource}
+                          style={FULL_IMAGE_STYLE}
                           resizeMode="cover"
+                          fadeDuration={ANDROID_ZERO_FADE}
                         />
                       </PressableScale>
                     )}
@@ -595,8 +627,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     >
                       <Image
                         source={getMealIllustration(category)}
-                        style={{ width: "100%", height: "100%" }}
+                        style={FULL_IMAGE_STYLE}
                         resizeMode="cover"
+                        fadeDuration={ANDROID_ZERO_FADE}
                       />
                     </PressableScale>
 
@@ -612,9 +645,10 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                           }`}
                         >
                           <Image
-                            source={{ uri: p.url }}
-                            style={{ width: "100%", height: "100%" }}
+                            source={p.source}
+                            style={FULL_IMAGE_STYLE}
                             resizeMode="cover"
+                            fadeDuration={ANDROID_ZERO_FADE}
                           />
                         </PressableScale>
                       );
@@ -723,8 +757,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                         <View className="w-5 h-5 rounded-full overflow-hidden bg-card">
                           <Image
                             source={cat.image}
-                            style={{ width: "100%", height: "100%" }}
+                            style={FULL_IMAGE_STYLE}
                             resizeMode="cover"
+                            fadeDuration={ANDROID_ZERO_FADE}
                           />
                         </View>
                         <AppText
@@ -1034,4 +1069,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       </KeyboardAvoidingView>
     </ModalSheet>
   );
-};
+});
+
+CreateRecipeModal.displayName = "CreateRecipeModal";

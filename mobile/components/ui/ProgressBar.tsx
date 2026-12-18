@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { LayoutChangeEvent, View, ViewProps } from "react-native";
 import Animated, {
   Easing,
@@ -11,6 +11,8 @@ import Animated, {
 import { Colors } from "@/constants/DesignTokens";
 import { MotionCurves, MotionDurations } from "@/constants/AnimationTokens";
 
+const easeOut = Easing.bezier(...MotionCurves.out);
+
 export interface ProgressBarProps extends ViewProps {
   progress: number; // 0 to 1 or 0 to 100
   color?: string;
@@ -18,7 +20,7 @@ export interface ProgressBarProps extends ViewProps {
   height?: number;
 }
 
-export const ProgressBar: React.FC<ProgressBarProps> = ({
+export const ProgressBar: React.FC<ProgressBarProps> = React.memo(({
   progress,
   color = Colors.primary.DEFAULT,
   backgroundColor = Colors.secondary.DEFAULT,
@@ -28,7 +30,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   onLayout,
   ...props
 }) => {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = Boolean(useReducedMotion());
   // Normalize progress between 0 and 100
   const safeProgress = Number.isFinite(progress) ? progress : 0;
   const normalized =
@@ -39,8 +41,23 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
 
   const trackWidthSV = useSharedValue(0);
   const animatedRatio = useSharedValue(reduceMotion ? targetRatio : 0);
+  const hasAnimatedMountRef = useRef(false);
+  const prevTargetRatioRef = useRef(targetRatio);
+  const prevReduceMotionRef = useRef(reduceMotion);
 
   useEffect(() => {
+    const isFirstSync = !hasAnimatedMountRef.current;
+    const ratioChanged = prevTargetRatioRef.current !== targetRatio;
+    const motionChanged = prevReduceMotionRef.current !== reduceMotion;
+
+    if (!isFirstSync && !ratioChanged && !motionChanged) {
+      return;
+    }
+
+    hasAnimatedMountRef.current = true;
+    prevTargetRatioRef.current = targetRatio;
+    prevReduceMotionRef.current = reduceMotion;
+
     if (reduceMotion) {
       cancelAnimation(animatedRatio);
       animatedRatio.value = targetRatio;
@@ -49,20 +66,26 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
 
     animatedRatio.value = withTiming(targetRatio, {
       duration: MotionDurations.fill,
-      easing: Easing.bezier(...MotionCurves.out),
+      easing: easeOut,
     });
+  }, [targetRatio, animatedRatio, reduceMotion]);
+
+  useEffect(() => {
     return () => {
       cancelAnimation(animatedRatio);
     };
-  }, [targetRatio, animatedRatio, reduceMotion]);
+  }, [animatedRatio]);
 
-  const handleLayout = (event: LayoutChangeEvent) => {
-    const width = event.nativeEvent.layout.width;
-    if (width > 0 && width !== trackWidthSV.value) {
-      trackWidthSV.value = width;
-    }
-    onLayout?.(event);
-  };
+  const handleLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const width = event.nativeEvent.layout.width;
+      if (width > 0 && width !== trackWidthSV.value) {
+        trackWidthSV.value = width;
+      }
+      onLayout?.(event);
+    },
+    [onLayout, trackWidthSV]
+  );
 
   // GPU-composited translateX once container width is measured; width% fallback before first layout
   const animatedStyle = useAnimatedStyle(() => {
@@ -101,4 +124,6 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
       />
     </View>
   );
-};
+});
+
+ProgressBar.displayName = "ProgressBar";

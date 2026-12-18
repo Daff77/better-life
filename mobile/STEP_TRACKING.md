@@ -2,7 +2,7 @@
 
 Kartu Langkah di Beranda membuka `/steps`. Pengguna dapat mengaktifkan sensor, menyinkronkan riwayat, menghentikan pelacakan, atau memasukkan total harian.
 
-- Sensor: `expo-sensors` Pedometer. Angka diperbarui saat aplikasi aktif, dengan penulisan penyimpanan dibatasi setiap 1,5 detik dan di-flush ketika masuk latar belakang atau listener dihentikan.
+- Angka dari Pedometer diperbarui langsung saat aplikasi aktif. Perubahan disimpan setiap 10 detik atau setelah 25 langkah, mana yang lebih dulu. Sinkronisasi sensor rutin dibatasi sekali setiap 20 detik. Saat aplikasi masuk latar belakang atau pelacakan berhenti, aplikasi segera mencoba menyimpan dan mengirim perubahan tersisa.
 - iOS: Core Motion menyediakan total sejak tengah malam, dibaca kembali saat aplikasi aktif.
 - Android: Health Connect dibaca dengan izin `READ_STEPS`, menggunakan agregasi total untuk menghindari penjumlahan record tumpang tindih dari beberapa sumber. Riwayat memerlukan penyedia data langkah yang menulis ke Health Connect; ketersediaan Health Connect saja tidak menjamin ada data.
 - Tidak ada layanan penghitung langkah milik Better Life yang berjalan terus setelah aplikasi ditutup. Langkah yang terlewat dilengkapi dari riwayat yang tersedia ketika aplikasi dibuka kembali. Tanpa riwayat, aplikasi hanya menjamin penghitungan selama sensor aktif.

@@ -50,7 +50,10 @@ import {
   buildAccessibleDayDescription,
 } from "@/lib/analyticsDomain";
 import { formatLocalDateKey, shiftCalendarDateKey } from "@better-life/shared";
-import { useWeeklySummary } from "@/hooks/useActivityQuery";
+import {
+  useRefetchWeeklySummaryOnNutritionChange,
+  useWeeklySummary,
+} from "@/hooks/useActivityQuery";
 
 const barEaseOut = Easing.bezier(...MotionCurves.out);
 
@@ -174,9 +177,11 @@ export default function AnalyticsScreen() {
   );
   const [customEndInput, setCustomEndInput] = useState<string>(todayLocalKey);
 
-  useEffect(() => {
-    void refetchWeeklySummary();
-  }, [journals, personalization.targetCalories, refetchWeeklySummary]);
+  useRefetchWeeklySummaryOnNutritionChange(
+    refetchWeeklySummary,
+    journals,
+    personalization.targetCalories
+  );
 
   const currentWeight = personalization.weight || 65;
   const targetWeight = personalization.targetWeight || currentWeight;

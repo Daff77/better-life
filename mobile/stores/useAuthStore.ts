@@ -1,4 +1,4 @@
-import { fetchApi } from "@/lib/api/transport";
+import { fetchApi, isBrowserSession } from "@/lib/api/transport";
 import { create } from "zustand";
 import { AuthUser, AuthUserSchema } from "@/lib/schemas";
 import { sessionStorage } from "@/lib/sessionStorage";
@@ -124,9 +124,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   initializeAuth: async () => {
     initBackgroundSyncListeners();
+    const startRev = accountRevision();
     try {
-      await sessionStorage.sanitizeLegacyStorage();
-      const session = await sessionStorage.getSession();
+      const [, session] = await Promise.all([
+        sessionStorage.sanitizeLegacyStorage(),
+        sessionStorage.getSession(),
+      ]);
+      if (startRev !== accountRevision()) return;
 
       if (
         !session ||
@@ -134,7 +138,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         !session.user ||
         !session.token
       ) {
-        await sessionStorage.clearSession();
+        if (session || isBrowserSession()) {
+          await sessionStorage.clearSession();
+          if (startRev !== accountRevision()) return;
+        }
         await activateAccount();
         set({
           user: null,
@@ -147,6 +154,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (isJwtTokenExpired(session.token)) {
         await sessionStorage.clearSession();
+        if (startRev !== accountRevision()) return;
         await activateAccount();
         set({
           user: null,
@@ -304,20 +312,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isAuthenticated: true,
     };
 
-    await sessionStorage.saveAccountMeta({
-      id: String(authData.user.id),
-      name: authData.user.name,
-      email: verifiedEmail,
-      phone: authData.user.phone || undefined,
-      onboardingCompleted,
-    });
-
-    await sessionStorage.saveSession({
-      user: sessionUser,
-      isAuthenticated: true,
-      onboardingCompleted,
-      token: authData.token,
-    });
+    await Promise.all([
+      sessionStorage.saveAccountMeta({
+        id: String(authData.user.id),
+        name: authData.user.name,
+        email: verifiedEmail,
+        phone: authData.user.phone || undefined,
+        onboardingCompleted,
+      }),
+      sessionStorage.saveSession({
+        user: sessionUser,
+        isAuthenticated: true,
+        onboardingCompleted,
+        token: authData.token,
+      }),
+    ]);
 
     // Scope storage to this account BEFORE hydrating server profile so it writes to the right namespace
     await activateAccount(sessionUser.email);
@@ -395,26 +404,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const onboardingCompleted =
       Boolean(verified.onboardingCompleted) || Boolean(existingMeta?.onboardingCompleted);
 
-    await sessionStorage.saveAccountMeta({
-      id: String(verified.user.id),
-      name: verified.user.name,
-      email: trimmedEmail,
-      phone: verified.user.phone || undefined,
-      onboardingCompleted,
-    });
-
     const sessionUser: AuthUser = {
       ...verified.user,
       email: trimmedEmail,
       isAuthenticated: true,
     };
 
-    await sessionStorage.saveSession({
-      user: sessionUser,
-      isAuthenticated: true,
-      onboardingCompleted,
-      token: verified.token,
-    });
+    await Promise.all([
+      sessionStorage.saveAccountMeta({
+        id: String(verified.user.id),
+        name: verified.user.name,
+        email: trimmedEmail,
+        phone: verified.user.phone || undefined,
+        onboardingCompleted,
+      }),
+      sessionStorage.saveSession({
+        user: sessionUser,
+        isAuthenticated: true,
+        onboardingCompleted,
+        token: verified.token,
+      }),
+    ]);
 
     await activateAccount(sessionUser.email);
     if (verified.profile) {
@@ -527,20 +537,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isAuthenticated: true,
     };
 
-    await sessionStorage.saveAccountMeta({
-      id: String(resData.user.id),
-      name: sessionUser.name,
-      email: verifiedEmail,
-      phone: sessionUser.phone,
-      onboardingCompleted: false,
-    });
-
-    await sessionStorage.saveSession({
-      user: sessionUser,
-      isAuthenticated: true,
-      onboardingCompleted: false,
-      token: resData.token,
-    });
+    await Promise.all([
+      sessionStorage.saveAccountMeta({
+        id: String(resData.user.id),
+        name: sessionUser.name,
+        email: verifiedEmail,
+        phone: sessionUser.phone,
+        onboardingCompleted: false,
+      }),
+      sessionStorage.saveSession({
+        user: sessionUser,
+        isAuthenticated: true,
+        onboardingCompleted: false,
+        token: resData.token,
+      }),
+    ]);
 
     await activateAccount(sessionUser.email);
 

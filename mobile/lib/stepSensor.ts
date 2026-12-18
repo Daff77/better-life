@@ -45,5 +45,12 @@ export async function readStepHistory(
 }
 
 export function watchSteps(callback: (steps: number) => void) {
-  return Pedometer.watchStepCount((result) => callback(result.steps));
+  let lastSteps = -1;
+  return Pedometer.watchStepCount((result) => {
+    if (!Number.isFinite(result?.steps)) return;
+    const steps = Math.max(0, Math.round(result.steps));
+    if (steps === lastSteps) return;
+    lastSteps = steps;
+    callback(steps);
+  });
 }

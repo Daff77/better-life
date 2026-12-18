@@ -46,8 +46,68 @@ function hasPendingPatch(patch?: PendingActivityPatch | null): boolean {
   );
 }
 
-type ActivitySyncListener = (account: string, date: string, stats: DailyActivity["stats"]) => void;
+export type ActivitySyncSource = "sensor" | "manual" | "water" | "recovery" | "mixed";
+
+export interface ActivitySyncMeta {
+  source: ActivitySyncSource;
+  affectsWeeklySummary: boolean;
+}
+
+type ActivitySyncListener = (
+  account: string,
+  date: string,
+  stats: DailyActivity["stats"],
+  meta?: ActivitySyncMeta
+) => void;
 const activitySyncListeners = new Set<ActivitySyncListener>();
+
+const DEFAULT_SENSOR_SYNC_THROTTLE_MS = 20_000;
+let sensorSyncThrottleMs = DEFAULT_SENSOR_SYNC_THROTTLE_MS;
+
+interface ScheduledSensorSync {
+  timer: ReturnType<typeof setTimeout>;
+  revision: number;
+  account: string;
+}
+
+const pendingSensorSyncTimers = new Map<string, ScheduledSensorSync>();
+
+function sensorSyncTimerKey(account: string, date: string): string {
+  return `${account.trim().toLowerCase()}::${date}`;
+}
+
+function clearSensorSyncTimer(account: string, date: string): void {
+  const key = sensorSyncTimerKey(account, date);
+  const existing = pendingSensorSyncTimers.get(key);
+  if (existing) {
+    clearTimeout(existing.timer);
+    pendingSensorSyncTimers.delete(key);
+  }
+}
+
+function clearAllSensorSyncTimersForAccount(account?: string): void {
+  const normalized = account?.trim().toLowerCase();
+  const rev = accountRevision();
+  for (const [key, entry] of pendingSensorSyncTimers.entries()) {
+    if (!normalized || entry.account.trim().toLowerCase() === normalized || entry.revision !== rev) {
+      clearTimeout(entry.timer);
+      pendingSensorSyncTimers.delete(key);
+    }
+  }
+}
+
+export function configureActivitySyncForTests(options?: {
+  sensorSyncThrottleMs?: number;
+}): void {
+  if (options?.sensorSyncThrottleMs !== undefined) {
+    sensorSyncThrottleMs = Math.max(0, options.sensorSyncThrottleMs);
+  }
+}
+
+export function resetActivitySyncForTests(): void {
+  clearAllSensorSyncTimersForAccount();
+  sensorSyncThrottleMs = DEFAULT_SENSOR_SYNC_THROTTLE_MS;
+}
 
 export function subscribeActivityServerSync(listener: ActivitySyncListener): () => void {
   activitySyncListeners.add(listener);
@@ -56,10 +116,15 @@ export function subscribeActivityServerSync(listener: ActivitySyncListener): () 
   };
 }
 
-function notifyActivityQueryListeners(account: string, date: string, day: DailyActivity): void {
+function notifyActivityQueryListeners(
+  account: string,
+  date: string,
+  day: DailyActivity,
+  meta?: ActivitySyncMeta
+): void {
   for (const listener of activitySyncListeners) {
     try {
-      listener(account, date, day.stats);
+      listener(account, date, day.stats, meta);
     } catch {
       // Listener errors must never disrupt sync
     }
@@ -318,6 +383,7 @@ async function load(account: string, date: string, refreshFromServer = false): P
 }
 
 const activityWriteSeq = new Map<string, number>();
+const immediateWriteSeq = new Map<string, number>();
 
 function nextActivityWriteSeq(account: string, date: string): number {
   const k = `${account.trim().toLowerCase()}::${date}`;
@@ -328,6 +394,48 @@ function nextActivityWriteSeq(account: string, date: string): number {
 
 function currentActivityWriteSeq(account: string, date: string): number {
   return activityWriteSeq.get(`${account.trim().toLowerCase()}::${date}`) ?? 0;
+}
+
+function nextImmediateWriteSeq(account: string, date: string): number {
+  const k = `${account.trim().toLowerCase()}::${date}`;
+  const next = (immediateWriteSeq.get(k) ?? 0) + 1;
+  immediateWriteSeq.set(k, next);
+  return next;
+}
+
+function currentImmediateWriteSeq(account: string, date: string): number {
+  return immediateWriteSeq.get(`${account.trim().toLowerCase()}::${date}`) ?? 0;
+}
+
+function scheduleSensorSync(account: string, date: string): void {
+  const rev = accountRevision();
+  const key = sensorSyncTimerKey(account, date);
+  const existing = pendingSensorSyncTimers.get(key);
+  if (existing) {
+    if (existing.revision === rev) {
+      return;
+    }
+    clearTimeout(existing.timer);
+    pendingSensorSyncTimers.delete(key);
+  }
+
+  if (sensorSyncThrottleMs <= 0) {
+    void serializeUploads(() => syncActivityToServer(account, date, undefined, "sensor"));
+    return;
+  }
+
+  const timer = setTimeout(() => {
+    const current = pendingSensorSyncTimers.get(key);
+    if (current?.timer === timer) {
+      pendingSensorSyncTimers.delete(key);
+    }
+    if (rev !== accountRevision()) return;
+    void serializeUploads(() => syncActivityToServer(account, date, undefined, "sensor"));
+  }, sensorSyncThrottleMs);
+  if (typeof (timer as any)?.unref === "function") {
+    (timer as any).unref();
+  }
+  pendingSensorSyncTimers.set(key, { timer, revision: rev, account });
 }
 
 async function applyRemoteAndUpdateLocal(
@@ -347,14 +455,20 @@ async function applyRemoteAndUpdateLocal(
 async function syncActivityToServer(
   account: string,
   date: string,
-  expectedSeq?: number
+  expectedImmediateSeq?: number,
+  reason: "sensor" | "immediate" | "recovery" = "immediate"
 ): Promise<void> {
   try {
     const { API_BASE_URL } = require("@/lib/api/config");
     const { notifyUnauthorizedSession } = require("@/lib/authToken");
     const session = await activitySession(account);
     if (!session || session.revision !== accountRevision() || typeof fetch !== "function") return;
-    if (expectedSeq !== undefined && expectedSeq !== currentActivityWriteSeq(account, date)) return;
+    if (
+      expectedImmediateSeq !== undefined &&
+      expectedImmediateSeq !== currentImmediateWriteSeq(account, date)
+    ) {
+      return;
+    }
     const expectedRev = session.revision;
 
     const snapshot = await serialized(async () => {
@@ -372,6 +486,32 @@ async function syncActivityToServer(
 
     let latestMerged: DailyActivity | null = null;
     const { patch, hasLegacySnapshot, localDay } = snapshot;
+
+    const hasManual = patch?.manualSteps !== undefined;
+    const hasGoals = patch?.stepGoal !== undefined || patch?.waterGoal !== undefined;
+    const hasWater = Boolean(patch?.waterDelta && patch.waterDelta !== 0);
+    const hasSensor = patch?.sensorSteps !== undefined;
+    const isSensorOnly =
+      reason !== "recovery" &&
+      !hasLegacySnapshot &&
+      hasSensor &&
+      !hasManual &&
+      !hasGoals &&
+      !hasWater;
+    const syncSource: ActivitySyncSource =
+      reason === "recovery"
+        ? "recovery"
+        : isSensorOnly
+        ? "sensor"
+        : hasWater && !hasManual && !hasSensor && !hasGoals
+        ? "water"
+        : hasManual && !hasWater && !hasSensor && !hasGoals
+        ? "manual"
+        : "mixed";
+    const syncMeta: ActivitySyncMeta = {
+      source: syncSource,
+      affectsWeeklySummary: !isSensorOnly,
+    };
 
     // 1. Sync explicit step/goal fields (or legacy full snapshot) without touching waterGlasses
     const hasPutFields =
@@ -489,7 +629,7 @@ async function syncActivityToServer(
     }
 
     if (latestMerged && expectedRev === accountRevision()) {
-      notifyActivityQueryListeners(account, date, latestMerged);
+      notifyActivityQueryListeners(account, date, latestMerged, syncMeta);
     }
   } catch {
     // The pending marker remains in storage until the server acknowledges it.
@@ -522,8 +662,9 @@ function update(
     const current = parseLocalDay(await readWithLegacyAccount(account, date, session?.legacyEmail));
     const { day, patch } = change(current);
     await write(storageKey(account, date), JSON.stringify(day));
-    const seq = nextActivityWriteSeq(account, date);
+    nextActivityWriteSeq(account, date);
     if (hasPendingPatch(patch)) {
+      const immediateSeq = nextImmediateWriteSeq(account, date);
       const patches = await readPendingPatchMap(account);
       const prev = patches[date] ?? {};
       patches[date] = {
@@ -537,7 +678,8 @@ function update(
           : {}),
       };
       await writePendingPatchMap(account, patches);
-      void serializeUploads(() => syncActivityToServer(account, date, seq));
+      clearSensorSyncTimer(account, date);
+      void serializeUploads(() => syncActivityToServer(account, date, immediateSeq, "immediate"));
     }
     return day.stats;
   });
@@ -546,12 +688,65 @@ function update(
 export const activityApi = {
   getActivityStats: async (account: string, date = activityDateKey()) =>
     (await load(account, date, true)).stats,
+  getLocalActivityStats: async (account: string, date = activityDateKey()) =>
+    (await load(account, date, false)).stats,
   getSensorSteps: async (account: string, date: string) =>
     (await load(account, date, false)).sensorSteps,
-  setSensorSteps: (account: string, date: string, total: number) =>
-    update(account, date, (current) => {
-      const day = updateStepSource(current, "sensor", Math.max(current.sensorSteps, total));
-      return { day, patch: { sensorSteps: day.sensorSteps } };
+  setSensorSteps: (
+    account: string,
+    date: string,
+    total: number,
+    options?: { flushServerSync?: boolean }
+  ) =>
+    serialized(async () => {
+      const session = await activitySession(account);
+      const current = parseLocalDay(
+        await readWithLegacyAccount(account, date, session?.legacyEmail)
+      );
+      if (!Number.isFinite(total)) {
+        if (options?.flushServerSync) {
+          clearSensorSyncTimer(account, date);
+          const pending = await readPendingPatch(account, date);
+          if (pending && session && session.revision === accountRevision() && typeof fetch === "function") {
+            void serializeUploads(() => syncActivityToServer(account, date, undefined, "sensor"));
+          }
+        }
+        return current.stats;
+      }
+
+      const normalized = Math.max(0, Math.round(total));
+      if (!Number.isSafeInteger(normalized) || normalized <= current.sensorSteps) {
+        if (options?.flushServerSync) {
+          clearSensorSyncTimer(account, date);
+          const pending = await readPendingPatch(account, date);
+          if (pending && session && session.revision === accountRevision() && typeof fetch === "function") {
+            void serializeUploads(() => syncActivityToServer(account, date, undefined, "sensor"));
+          }
+        }
+        return current.stats;
+      }
+
+      const day = updateStepSource(current, "sensor", normalized);
+      await write(storageKey(account, date), JSON.stringify(day));
+      nextActivityWriteSeq(account, date);
+
+      const patches = await readPendingPatchMap(account);
+      const prev = patches[date] ?? {};
+      patches[date] = {
+        ...prev,
+        sensorSteps: day.sensorSteps,
+      };
+      await writePendingPatchMap(account, patches);
+
+      if (session && session.revision === accountRevision() && typeof fetch === "function") {
+        if (options?.flushServerSync) {
+          clearSensorSyncTimer(account, date);
+          void serializeUploads(() => syncActivityToServer(account, date, undefined, "sensor"));
+        } else {
+          scheduleSensorSync(account, date);
+        }
+      }
+      return day.stats;
     }),
   setManualSteps: (account: string, date: string, total: number) =>
     update(account, date, (current) => {
@@ -581,12 +776,32 @@ export const activityApi = {
     }),
   setTrackingEnabled: (account: string, enabled: boolean) =>
     write(storageKey(account, "tracking"), String(enabled)),
+  flushSensorSync: (accountOverride?: string) =>
+    serializeUploads(async () => {
+      try {
+        const session = await activitySession(accountOverride);
+        if (!session) return;
+        const { account } = session;
+        clearAllSensorSyncTimersForAccount(account);
+        const pendingDates = await serialized(async () => {
+          const patchMap = await readPendingPatchMap(account);
+          return Object.keys(patchMap).filter((d) => hasPendingPatch(patchMap[d]));
+        });
+        for (const date of pendingDates) {
+          if (session.revision !== accountRevision()) return;
+          await syncActivityToServer(account, date, undefined, "sensor");
+        }
+      } catch {
+        // Pending activity remains scoped to the originating account.
+      }
+    }),
   flushPendingSync: (accountOverride?: string) =>
     serializeUploads(async () => {
       try {
         const session = await activitySession(accountOverride);
         if (!session) return;
         const { account, legacyEmail } = session;
+        clearAllSensorSyncTimersForAccount(account);
         const pendingDates = await serialized(async () => {
           const patchMap = await readPendingPatchMap(account);
           const legacyDates = await readPendingSyncDates(account);
@@ -612,7 +827,7 @@ export const activityApi = {
         });
         for (const date of pendingDates) {
           if (session.revision !== accountRevision()) return;
-          await syncActivityToServer(account, date);
+          await syncActivityToServer(account, date, undefined, "recovery");
         }
       } catch {
         // Pending activity remains scoped to the originating account.

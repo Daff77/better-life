@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { View, ScrollView, FlatList, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
@@ -49,6 +49,78 @@ const BUDGETS = [
 ] as const;
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
+const GRID_COLUMN_WRAPPER_STYLE = { marginHorizontal: -8 } as const;
+const mealKeyExtractor = (item: FoodItem) => item.id;
+
+const MealListItem: React.FC<{
+  meal: FoodItem;
+  useRowCards: boolean;
+  numColumns: number;
+  isFavorite: boolean;
+  onToggleFavorite: (meal: FoodItem) => void;
+  onOpenLogModal: (meal: FoodItem) => void;
+  onOpenDetail: (id: string) => void;
+}> = React.memo(
+  ({
+    meal,
+    useRowCards,
+    numColumns,
+    isFavorite,
+    onToggleFavorite,
+    onOpenLogModal,
+    onOpenDetail,
+  }) => {
+    const handleToggle = useCallback(() => onToggleFavorite(meal), [onToggleFavorite, meal]);
+    const handleLog = useCallback(() => onOpenLogModal(meal), [onOpenLogModal, meal]);
+    const handlePress = useCallback(() => onOpenDetail(meal.id), [onOpenDetail, meal.id]);
+
+    if (useRowCards) {
+      return (
+        <View className="mb-2.5">
+          <MealCard
+            layout="row"
+            title={meal.title}
+            mealType={meal.category}
+            calories={meal.calories}
+            description={meal.description}
+            prepTimeMinutes={meal.prepTimeMinutes}
+            estimatedCostIdr={meal.estimatedCostIdr}
+            imageUrl={meal.imageUrl}
+            isFavorite={isFavorite}
+            onToggleFavorite={handleToggle}
+            showLogButton
+            onLogMeal={handleLog}
+            onPress={handlePress}
+          />
+        </View>
+      );
+    }
+
+    return (
+      <View style={{ flex: 1 / numColumns }} className="mb-4 px-2">
+        <MealCard
+          layout="stack"
+          title={meal.title}
+          mealType={meal.category}
+          calories={meal.calories}
+          description={meal.description}
+          prepTimeMinutes={meal.prepTimeMinutes}
+          estimatedCostIdr={meal.estimatedCostIdr}
+          imageUrl={meal.imageUrl}
+          isFavorite={isFavorite}
+          onToggleFavorite={handleToggle}
+          showLogButton
+          onLogMeal={handleLog}
+          onPress={handlePress}
+        />
+      </View>
+    );
+  }
+);
+
+MealListItem.displayName = "MealListItem";
 
 export default function MealsScreen() {
   const router = useRouter();
@@ -67,6 +139,13 @@ export default function MealsScreen() {
   const [selectedMealForLog, setSelectedMealForLog] = useState<FoodItem | null>(null);
   const [isLogModalVisible, setIsLogModalVisible] = useState(false);
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
+  const quickNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (quickNoticeTimerRef.current) clearTimeout(quickNoticeTimerRef.current);
+    };
+  }, []);
 
   const todayDate = getTodayDateKey();
   const journals = useJournalStore((state) => state.journals);
@@ -155,6 +234,20 @@ export default function MealsScreen() {
     setIsLogModalVisible(true);
   }, []);
 
+  const handleOpenDetail = useCallback(
+    (id: string) => {
+      router.push({ pathname: "/(app)/recipe-detail", params: { id } });
+    },
+    [router]
+  );
+
+  const handleToggleFavorite = useCallback(
+    (meal: FoodItem) => {
+      void toggleFavorite(meal);
+    },
+    [toggleFavorite]
+  );
+
   const handleQuickRelog = useCallback(
     async (recent: (typeof recentLoggedMeals)[number]) => {
       const entry = await addJournalEntry({
@@ -171,59 +264,31 @@ export default function MealsScreen() {
         estimatedCostIdr: recent.estimatedCostIdr ?? 0,
       });
       setQuickNotice(`${entry.title} (+${entry.calories} kcal) dicatat ulang ke jurnal hari ini.`);
-      setTimeout(() => setQuickNotice(null), 3500);
+      if (quickNoticeTimerRef.current) clearTimeout(quickNoticeTimerRef.current);
+      quickNoticeTimerRef.current = setTimeout(() => {
+        setQuickNotice(null);
+        quickNoticeTimerRef.current = null;
+      }, 3500);
     },
     [addJournalEntry]
   );
 
   const renderMealItem = useCallback(
-    ({ item: meal }: { item: FoodItem }) => {
-      if (useRowCards) {
-        return (
-          <View className="mb-2.5">
-            <MealCard
-              layout="row"
-              title={meal.title}
-              mealType={meal.category}
-              calories={meal.calories}
-              description={meal.description}
-              prepTimeMinutes={meal.prepTimeMinutes}
-              estimatedCostIdr={meal.estimatedCostIdr}
-              imageUrl={meal.imageUrl}
-              isFavorite={favoriteIdSet.has(meal.id)}
-              onToggleFavorite={() => void toggleFavorite(meal)}
-              showLogButton
-              onLogMeal={() => handleOpenLogModal(meal)}
-              onPress={() => router.push({ pathname: "/(app)/recipe-detail", params: { id: meal.id } })}
-            />
-          </View>
-        );
-      }
-
-      return (
-        <View style={{ flex: 1 / numColumns }} className="mb-4 px-2">
-          <MealCard
-            layout="stack"
-            title={meal.title}
-            mealType={meal.category}
-            calories={meal.calories}
-            description={meal.description}
-            prepTimeMinutes={meal.prepTimeMinutes}
-            estimatedCostIdr={meal.estimatedCostIdr}
-            imageUrl={meal.imageUrl}
-            isFavorite={favoriteIdSet.has(meal.id)}
-            onToggleFavorite={() => void toggleFavorite(meal)}
-            showLogButton
-            onLogMeal={() => handleOpenLogModal(meal)}
-            onPress={() => router.push({ pathname: "/(app)/recipe-detail", params: { id: meal.id } })}
-          />
-        </View>
-      );
-    },
-    [useRowCards, numColumns, favoriteIdSet, toggleFavorite, handleOpenLogModal, router]
+    ({ item: meal }: { item: FoodItem }) => (
+      <MealListItem
+        meal={meal}
+        useRowCards={useRowCards}
+        numColumns={numColumns}
+        isFavorite={favoriteIdSet.has(meal.id)}
+        onToggleFavorite={handleToggleFavorite}
+        onOpenLogModal={handleOpenLogModal}
+        onOpenDetail={handleOpenDetail}
+      />
+    ),
+    [useRowCards, numColumns, favoriteIdSet, handleToggleFavorite, handleOpenLogModal, handleOpenDetail]
   );
 
-  const listHeader = (
+  const listHeader = useMemo(() => (
     <View>
       <PageHead
         title="Catat makan"
@@ -292,8 +357,9 @@ export default function MealsScreen() {
                 <View className="w-full h-[68px] bg-card-2 overflow-hidden">
                   <Image
                     source={slot.image}
-                    style={{ width: "100%", height: "100%" }}
+                    style={FULL_IMAGE_STYLE}
                     resizeMode="cover"
+                    fadeDuration={ANDROID_ZERO_FADE}
                   />
                 </View>
                 <View className="px-2.5 py-2">
@@ -427,9 +493,26 @@ export default function MealsScreen() {
         )}
       </View>
     </View>
-  );
+  ), [
+    aggregates.remainingCalories,
+    aggregates.totalConsumed,
+    target,
+    quickNotice,
+    searchQuery,
+    selectedSlot,
+    favoritesOnly,
+    favorites.length,
+    budgetId,
+    recentLoggedMeals,
+    handleQuickRelog,
+    router,
+    isPremium,
+    isLoading,
+    isError,
+    filteredMeals.length,
+  ]);
 
-  const listEmpty = isLoading ? (
+  const listEmpty = useMemo(() => (isLoading ? (
     useRowCards ? (
       <View className="gap-2.5">
         {[0, 1, 2, 3].map((idx) => (
@@ -482,6 +565,14 @@ export default function MealsScreen() {
       </AppText>
       <PillButton label="Reset filter" size="sm" onPress={resetFilters} />
     </Surface>
+  )), [isLoading, useRowCards, isError, favoritesOnly, refetch, resetFilters]);
+
+  const contentContainerStyle = useMemo(
+    () => ({
+      paddingTop: hasDesktopNav ? 8 : 16,
+      paddingBottom: hasDesktopNav ? 56 : 120,
+    }),
+    [hasDesktopNav]
   );
 
   return (
@@ -489,20 +580,18 @@ export default function MealsScreen() {
       <FlatList
         key={`meals-cols-${numColumns}`}
         data={isLoading || isError ? [] : filteredMeals}
-        keyExtractor={(item) => item.id}
+        keyExtractor={mealKeyExtractor}
         numColumns={numColumns}
-        columnWrapperStyle={numColumns > 1 ? { marginHorizontal: -8 } : undefined}
+        columnWrapperStyle={numColumns > 1 ? GRID_COLUMN_WRAPPER_STYLE : undefined}
         renderItem={renderMealItem}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
-        contentContainerStyle={{
-          paddingTop: hasDesktopNav ? 8 : 16,
-          paddingBottom: hasDesktopNav ? 56 : 120,
-        }}
+        contentContainerStyle={contentContainerStyle}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={8}
         maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={50}
         windowSize={5}
         removeClippedSubviews={Platform.OS === "android"}
       />

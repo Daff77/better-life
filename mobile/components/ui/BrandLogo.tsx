@@ -23,7 +23,9 @@ export interface BrandLogoProps {
   accessibilityLabel?: string;
 }
 
-export const BrandLogo: React.FC<BrandLogoProps> = ({
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+
+export const BrandLogo: React.FC<BrandLogoProps> = React.memo(({
   size = 32,
   withText = false,
   textSize = "base",
@@ -53,6 +55,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           imageStyle,
         ]}
         resizeMode="contain"
+        fadeDuration={ANDROID_ZERO_FADE}
         accessibilityLabel={accessibilityLabel}
       />
       {withText && (
@@ -95,5 +98,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   }
 
   return content;
-};
+});
+
+BrandLogo.displayName = "BrandLogo";
 

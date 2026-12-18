@@ -1,5 +1,5 @@
-import React from "react";
-import { View, Image, ImageSourcePropType } from "react-native";
+import React, { useMemo } from "react";
+import { View, Image, ImageSourcePropType, Platform } from "react-native";
 import { AppText } from "./AppText";
 import { Badge } from "./Badge";
 import { PressableScale } from "./PressableScale";
@@ -15,7 +15,10 @@ export interface FoodCardProps {
   onPress?: () => void;
 }
 
-export const FoodCard: React.FC<FoodCardProps> = ({
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const THUMB_STYLE = { width: 56, height: 56, borderRadius: 12 } as const;
+
+export const FoodCard: React.FC<FoodCardProps> = React.memo(({
   title,
   calories,
   prepTimeMinutes,
@@ -24,7 +27,10 @@ export const FoodCard: React.FC<FoodCardProps> = ({
   imageSource,
   onPress,
 }) => {
-  const effectiveImage = imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(category || title));
+  const effectiveImage = useMemo(
+    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(category || title)),
+    [imageSource, imageUrl, category, title]
+  );
 
   return (
     <PressableScale
@@ -37,8 +43,9 @@ export const FoodCard: React.FC<FoodCardProps> = ({
       <View className="flex-row items-center flex-1 mr-3">
         <Image
           source={effectiveImage}
-          style={{ width: 56, height: 56, borderRadius: 12 }}
+          style={THUMB_STYLE}
           resizeMode="cover"
+          fadeDuration={ANDROID_ZERO_FADE}
           className="mr-3 border border-black/[0.04]"
         />
         <View className="flex-1">
@@ -72,4 +79,6 @@ export const FoodCard: React.FC<FoodCardProps> = ({
       {category ? <Badge label={category} variant="secondary" size="sm" /> : null}
     </PressableScale>
   );
-};
+});
+
+FoodCard.displayName = "FoodCard";

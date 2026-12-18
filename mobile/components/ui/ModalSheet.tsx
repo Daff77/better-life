@@ -51,12 +51,19 @@ const SHEET_SPRING = {
 const drawerEase = Easing.bezier(...MotionCurves.drawer);
 const outEase = Easing.bezier(...MotionCurves.out);
 
+const SHEET_HANDLE_STYLE = {
+  width: 38,
+  height: 4,
+  borderRadius: 999,
+  backgroundColor: "#cbd5e1",
+} as const;
+
 /**
  * Shared animated modal/sheet wrapper with smooth enter & exit transitions,
  * NativeWind-safe `AnimatedView`, Web Escape + backdrop dismissal, mobile swipe-to-dismiss
  * (`PanResponder` with rubber-band overshoot resistance), and full reduced-motion support.
  */
-export const ModalSheet: React.FC<ModalSheetProps> = ({
+export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
   visible,
   onClose,
   variant = "sheet",
@@ -71,6 +78,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
 }) => {
   const reduceMotion = Boolean(useReducedMotion());
   const [mounted, setMounted] = useState(visible);
+  const mountedRef = useRef(visible);
 
   const backdropProgress = useSharedValue(visible ? 1 : 0);
   const panelProgress = useSharedValue(visible ? 1 : 0);
@@ -80,6 +88,8 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
   onCloseRef.current = onClose;
   const dismissibleRef = useRef(dismissible);
   dismissibleRef.current = dismissible;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const isDismissingByDragRef = useRef(false);
 
   const handleCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -92,6 +102,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
 
     if (visible) {
       isDismissingByDragRef.current = false;
+      mountedRef.current = true;
       setMounted(true);
       dragY.value = 0;
 
@@ -108,8 +119,12 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
             ? withSpring(1, SHEET_SPRING)
             : withSpring(1, AnimationEasings.entranceSpringConfig);
       }
-    } else if (mounted) {
+    } else if (mountedRef.current) {
       if (isDismissingByDragRef.current) {
+        cancelAnimation(backdropProgress);
+        cancelAnimation(panelProgress);
+        cancelAnimation(dragY);
+        mountedRef.current = false;
         setMounted(false);
         dragY.value = 0;
         isDismissingByDragRef.current = false;
@@ -127,18 +142,21 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
       });
 
       handleCloseTimerRef.current = setTimeout(() => {
+        mountedRef.current = false;
         setMounted(false);
         dragY.value = 0;
         isDismissingByDragRef.current = false;
+        handleCloseTimerRef.current = null;
       }, exitDuration + 16);
     }
 
     return () => {
       if (handleCloseTimerRef.current) {
         clearTimeout(handleCloseTimerRef.current);
+        handleCloseTimerRef.current = null;
       }
     };
-  }, [visible, reduceMotion, variant, mounted, backdropProgress, panelProgress, dragY]);
+  }, [visible, reduceMotion, variant, backdropProgress, panelProgress, dragY]);
 
   useEffect(() => {
     return () => {
@@ -167,55 +185,57 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
     onCloseRef.current();
   };
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () =>
-          variant === "sheet" && dismissibleRef.current && !reduceMotion,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          variant === "sheet" &&
-          dismissibleRef.current &&
-          !reduceMotion &&
-          Math.abs(gesture.dy) > 4 &&
-          Math.abs(gesture.dy) > Math.abs(gesture.dx),
-        onPanResponderMove: (_, gesture) => {
-          if (gesture.dy >= 0) {
-            dragY.value = gesture.dy;
-          } else {
-            dragY.value = rubberband(gesture.dy, 56, 0.35);
-          }
-        },
-        onPanResponderRelease: (_, gesture) => {
-          if (gesture.dy > 90 || gesture.vy > 0.65) {
-            isDismissingByDragRef.current = true;
-            backdropProgress.value = withTiming(0, {
-              duration: MotionDurations.exit,
-              easing: outEase,
-            });
-            dragY.value = withTiming(
-              380,
-              { duration: MotionDurations.exit, easing: drawerEase },
-              (finished) => {
-                if (finished) {
-                  runOnJS(finishDragDismiss)();
-                }
+  const panResponder = useMemo(() => {
+    if (!mounted || variant !== "sheet" || !dismissible || reduceMotion) {
+      return null;
+    }
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () =>
+        visibleRef.current && variant === "sheet" && dismissibleRef.current && !reduceMotion,
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        visibleRef.current &&
+        variant === "sheet" &&
+        dismissibleRef.current &&
+        !reduceMotion &&
+        Math.abs(gesture.dy) > 4 &&
+        Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderMove: (_, gesture) => {
+        if (gesture.dy >= 0) {
+          dragY.value = gesture.dy;
+        } else {
+          dragY.value = rubberband(gesture.dy, 56, 0.35);
+        }
+      },
+      onPanResponderRelease: (_, gesture) => {
+        if (gesture.dy > 90 || gesture.vy > 0.65) {
+          isDismissingByDragRef.current = true;
+          backdropProgress.value = withTiming(0, {
+            duration: MotionDurations.exit,
+            easing: outEase,
+          });
+          dragY.value = withTiming(
+            380,
+            { duration: MotionDurations.exit, easing: drawerEase },
+            (finished) => {
+              if (finished) {
+                runOnJS(finishDragDismiss)();
               }
-            );
-          } else {
-            dragY.value = withSpring(0, {
-              ...SHEET_SPRING,
-              velocity: gesture.vy,
-            });
-          }
-        },
-        onPanResponderTerminate: () => {
-          if (!isDismissingByDragRef.current) {
-            dragY.value = withSpring(0, SHEET_SPRING);
-          }
-        },
-      }),
-    [variant, reduceMotion, dragY, backdropProgress]
-  );
+            }
+          );
+        } else {
+          dragY.value = withSpring(0, {
+            ...SHEET_SPRING,
+            velocity: gesture.vy,
+          });
+        }
+      },
+      onPanResponderTerminate: () => {
+        if (!isDismissingByDragRef.current) {
+          dragY.value = withSpring(0, SHEET_SPRING);
+        }
+      },
+    });
+  }, [mounted, variant, dismissible, reduceMotion, dragY, backdropProgress]);
 
   const backdropAnimatedStyle = useAnimatedStyle(() => {
     const dragFade = Math.max(0, Math.min(1, dragY.value / 240));
@@ -288,17 +308,10 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
         >
           {resolvedShowHandle ? (
             <View
-              {...panResponder.panHandlers}
+              {...(panResponder ? panResponder.panHandlers : undefined)}
               className="items-center pt-3 pb-2.5 sm:hidden"
             >
-              <View
-                style={{
-                  width: 38,
-                  height: 4,
-                  borderRadius: 999,
-                  backgroundColor: "#cbd5e1",
-                }}
-              />
+              <View style={SHEET_HANDLE_STYLE} />
             </View>
           ) : null}
           {children}
@@ -306,4 +319,6 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
       </AnimatedView>
     </Modal>
   );
-};
+});
+
+ModalSheet.displayName = "ModalSheet";

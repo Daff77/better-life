@@ -34,6 +34,69 @@ const ILLUSTRATED_CATEGORIES = [
   { id: "Drink", label: "Minuman", subtitle: "Segar & hidrasi", image: MealIllustrations.Drinks },
 ] as const;
 
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
+const GRID_COLUMN_WRAPPER_STYLE = { marginHorizontal: -8 } as const;
+const recipeKeyExtractor = (item: FoodItem) => item.id;
+
+const RecipeListItem: React.FC<{
+  recipe: FoodItem;
+  isMobileStack: boolean;
+  numColumns: number;
+  isLocked: boolean;
+  isCustom: boolean;
+  onPressRecipe: (recipe: FoodItem, isLocked: boolean) => void;
+  onDeleteRecipe: (recipe: FoodItem) => void;
+}> = React.memo(
+  ({
+    recipe,
+    isMobileStack,
+    numColumns,
+    isLocked,
+    isCustom,
+    onPressRecipe,
+    onDeleteRecipe,
+  }) => {
+    const isPremiumRecipe = Boolean((recipe as any).isPremium);
+    const handlePress = useCallback(
+      () => onPressRecipe(recipe, isLocked),
+      [onPressRecipe, recipe, isLocked]
+    );
+    const handleDelete = useCallback(
+      () => onDeleteRecipe(recipe),
+      [onDeleteRecipe, recipe]
+    );
+
+    return (
+      <View
+        style={numColumns > 1 ? { flex: 1 / numColumns } : undefined}
+        className={isMobileStack ? "w-full mb-3.5" : "px-2 mb-4"}
+      >
+        <RecipeCard
+          title={recipe.title}
+          category={recipe.category}
+          calories={recipe.calories}
+          prepTimeMinutes={recipe.prepTimeMinutes}
+          difficulty={recipe.difficulty}
+          description={recipe.description}
+          proteinGrams={recipe.nutrition?.proteinGrams}
+          carbsGrams={recipe.nutrition?.carbsGrams}
+          fatGrams={recipe.nutrition?.fatGrams}
+          imageUrl={recipe.imageUrl}
+          svgName={recipe.svgIcon}
+          isPremium={isPremiumRecipe}
+          isLocked={isLocked}
+          isCustom={isCustom}
+          onDelete={isCustom ? handleDelete : undefined}
+          onPress={handlePress}
+        />
+      </View>
+    );
+  }
+);
+
+RecipeListItem.displayName = "RecipeListItem";
+
 export default function RecipesScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -83,65 +146,56 @@ export default function RecipesScreen() {
     [removeCustomRecipe]
   );
 
+  const handlePressRecipe = useCallback(
+    (recipe: FoodItem, isLocked: boolean) => {
+      if (isLocked) {
+        if (Platform.OS === "web") {
+          router.push("/(app)/upgrade");
+          return;
+        }
+        Alert.alert(
+          "Koleksi Resep Premium",
+          `"${recipe.title}" termasuk koleksi resep terkalibrasi nutrisi dengan takaran lengkap.\n\nAktifkan Better Life Premium untuk membuka semua resep.`,
+          [
+            { text: "Nanti", style: "cancel" },
+            { text: "Lihat Paket", onPress: () => router.push("/(app)/upgrade") },
+          ]
+        );
+        return;
+      }
+
+      router.push({
+        pathname: "/(app)/recipe-detail",
+        params: { id: recipe.id },
+      });
+    },
+    [router]
+  );
+
+  const canAccessPremiumRecipes = hasEntitlement(Entitlement.PREMIUM_RECIPES);
+
   const renderRecipeItem = useCallback(
     ({ item: recipe }: { item: FoodItem }) => {
       const isCustom = recipe.id.startsWith("custom-recipe-");
       const isPremiumRecipe = Boolean((recipe as any).isPremium);
-      const isLocked = isPremiumRecipe && !hasEntitlement(Entitlement.PREMIUM_RECIPES);
-
-      const handlePress = () => {
-        if (isLocked) {
-          if (Platform.OS === "web") {
-            router.push("/(app)/upgrade");
-            return;
-          }
-          Alert.alert(
-            "Koleksi Resep Premium",
-            `"${recipe.title}" termasuk koleksi resep terkalibrasi nutrisi dengan takaran lengkap.\n\nAktifkan Better Life Premium untuk membuka semua resep.`,
-            [
-              { text: "Nanti", style: "cancel" },
-              { text: "Lihat Paket", onPress: () => router.push("/(app)/upgrade") },
-            ]
-          );
-          return;
-        }
-
-        router.push({
-          pathname: "/(app)/recipe-detail",
-          params: { id: recipe.id },
-        });
-      };
+      const isLocked = isPremiumRecipe && !canAccessPremiumRecipes;
 
       return (
-        <View
-          style={numColumns > 1 ? { flex: 1 / numColumns } : undefined}
-          className={isMobileStack ? "w-full mb-3.5" : "px-2 mb-4"}
-        >
-          <RecipeCard
-            title={recipe.title}
-            category={recipe.category}
-            calories={recipe.calories}
-            prepTimeMinutes={recipe.prepTimeMinutes}
-            difficulty={recipe.difficulty}
-            description={recipe.description}
-            proteinGrams={recipe.nutrition?.proteinGrams}
-            carbsGrams={recipe.nutrition?.carbsGrams}
-            fatGrams={recipe.nutrition?.fatGrams}
-            imageUrl={recipe.imageUrl}
-            svgName={recipe.svgIcon}
-            isPremium={isPremiumRecipe}
-            isLocked={isLocked}
-            isCustom={isCustom}
-            onDelete={isCustom ? () => handleDeleteCustomRecipe(recipe) : undefined}
-            onPress={handlePress}
-          />
-        </View>
+        <RecipeListItem
+          recipe={recipe}
+          isMobileStack={isMobileStack}
+          numColumns={numColumns}
+          isLocked={isLocked}
+          isCustom={isCustom}
+          onPressRecipe={handlePressRecipe}
+          onDeleteRecipe={handleDeleteCustomRecipe}
+        />
       );
     },
-    [hasEntitlement, isMobileStack, numColumns, router, handleDeleteCustomRecipe]
+    [canAccessPremiumRecipes, isMobileStack, numColumns, handlePressRecipe, handleDeleteCustomRecipe]
   );
 
-  const listHeader = (
+  const listHeader = useMemo(() => (
     <View>
       <PageHead
         title="Resep"
@@ -189,8 +243,9 @@ export default function RecipesScreen() {
                 <View className="w-full h-[64px] bg-card-2 overflow-hidden">
                   <Image
                     source={cat.image}
-                    style={{ width: "100%", height: "100%" }}
+                    style={FULL_IMAGE_STYLE}
                     resizeMode="cover"
+                    fadeDuration={ANDROID_ZERO_FADE}
                   />
                 </View>
                 <View className="px-2.5 py-2">
@@ -228,9 +283,9 @@ export default function RecipesScreen() {
         )}
       </View>
     </View>
-  );
+  ), [searchQuery, selectedCategory]);
 
-  const listEmpty = isLoading ? (
+  const listEmpty = useMemo(() => (isLoading ? (
     <View className={isMobileStack ? "gap-3.5" : "flex-row flex-wrap -mx-2"}>
       {[0, 1, 2, 3].map((idx) => (
         <View
@@ -282,6 +337,14 @@ export default function RecipesScreen() {
         />
       </View>
     </Surface>
+  )), [isLoading, isMobileStack, isError, searchQuery, selectedCategory, refetch, resetFilters]);
+
+  const contentContainerStyle = useMemo(
+    () => ({
+      paddingTop: hasDesktopNav ? 8 : 16,
+      paddingBottom: hasDesktopNav ? 56 : 120,
+    }),
+    [hasDesktopNav]
   );
 
   return (
@@ -289,20 +352,18 @@ export default function RecipesScreen() {
       <FlatList
         key={`recipes-cols-${numColumns}`}
         data={isLoading || isError ? [] : filteredRecipes}
-        keyExtractor={(item) => item.id}
+        keyExtractor={recipeKeyExtractor}
         numColumns={numColumns}
-        columnWrapperStyle={numColumns > 1 ? { marginHorizontal: -8 } : undefined}
+        columnWrapperStyle={numColumns > 1 ? GRID_COLUMN_WRAPPER_STYLE : undefined}
         renderItem={renderRecipeItem}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
-        contentContainerStyle={{
-          paddingTop: hasDesktopNav ? 8 : 16,
-          paddingBottom: hasDesktopNav ? 56 : 120,
-        }}
+        contentContainerStyle={contentContainerStyle}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={6}
         maxToRenderPerBatch={6}
+        updateCellsBatchingPeriod={50}
         windowSize={5}
         removeClippedSubviews={Platform.OS === "android"}
       />

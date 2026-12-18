@@ -36,6 +36,8 @@ const MEAL_TYPE_ROWS: JournalCategory[][] = [
 ];
 const MACRO = Colors.macros;
 const tnum = { fontVariant: ["tabular-nums" as const] };
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
 /**
  * Curated everyday Indonesian & healthy presets per category so that when a user
@@ -203,7 +205,7 @@ const QUICK_MENU_PRESETS: Record<string, FoodItem[]> = {
   ],
 };
 
-export const MealLogModal: React.FC<MealLogModalProps> = ({
+export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   visible,
   meal,
   onClose,
@@ -274,6 +276,35 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
     }
     return list;
   }, [meal, isDrinkSlot, selectedMealType]);
+
+  const menuImageSources = useMemo(
+    () =>
+      menuOptions.map((item) =>
+        item.imageUrl
+          ? { uri: item.imageUrl }
+          : getMealIllustration(item.svgIcon === "Drinks" ? "Drinks" : item.category)
+      ),
+    [menuOptions]
+  );
+
+  const heroImageSource = useMemo(() => {
+    if (!currentMeal) return getMealIllustration("Breakfast");
+    if (!isCustomMode && currentMeal.imageUrl) {
+      return { uri: currentMeal.imageUrl };
+    }
+    return getMealIllustration(
+      isDrinkSlot || currentMeal.svgIcon === "Drinks"
+        ? "Drinks"
+        : selectedMealType || currentMeal.category
+    );
+  }, [
+    isCustomMode,
+    currentMeal?.imageUrl,
+    currentMeal?.svgIcon,
+    currentMeal?.category,
+    isDrinkSlot,
+    selectedMealType,
+  ]);
 
   if (!meal || !currentMeal) return null;
 
@@ -477,7 +508,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                       showsHorizontalScrollIndicator={false}
                       contentContainerStyle={{ gap: 8, paddingRight: 4 }}
                     >
-                      {menuOptions.map((item) => {
+                      {menuOptions.map((item, idx) => {
                         const isSelected = !isCustomMode && currentMeal.id === item.id;
                         return (
                           <PressableScale
@@ -495,15 +526,10 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                           >
                             <View className="w-6 h-6 rounded-[7px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
                               <Image
-                                source={
-                                  item.imageUrl
-                                    ? { uri: item.imageUrl }
-                                    : getMealIllustration(
-                                        item.svgIcon === "Drinks" ? "Drinks" : item.category
-                                      )
-                                }
-                                style={{ width: "100%", height: "100%" }}
+                                source={menuImageSources[idx]}
+                                style={FULL_IMAGE_STYLE}
                                 resizeMode="cover"
+                                fadeDuration={ANDROID_ZERO_FADE}
                               />
                             </View>
                             <View>
@@ -536,17 +562,10 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                     <View className="flex-row items-center">
                       <View className="w-14 h-14 rounded-[14px] bg-card items-center justify-center mr-3 overflow-hidden flex-shrink-0 border border-line">
                         <Image
-                          source={
-                            !isCustomMode && currentMeal.imageUrl
-                              ? { uri: currentMeal.imageUrl }
-                              : getMealIllustration(
-                                  isDrinkSlot || currentMeal.svgIcon === "Drinks"
-                                    ? "Drinks"
-                                    : selectedMealType || currentMeal.category
-                                )
-                          }
-                          style={{ width: "100%", height: "100%" }}
+                          source={heroImageSource}
+                          style={FULL_IMAGE_STYLE}
                           resizeMode="cover"
+                          fadeDuration={ANDROID_ZERO_FADE}
                         />
                       </View>
 
@@ -719,8 +738,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
                                 <View className="w-7 h-7 rounded-[8px] overflow-hidden bg-card-2 flex-shrink-0 border border-black/10">
                                   <Image
                                     source={getMealIllustration(type)}
-                                    style={{ width: "100%", height: "100%" }}
+                                    style={FULL_IMAGE_STYLE}
                                     resizeMode="cover"
+                                    fadeDuration={ANDROID_ZERO_FADE}
                                   />
                                 </View>
                                 <AppText
@@ -760,4 +780,6 @@ export const MealLogModal: React.FC<MealLogModalProps> = ({
       </KeyboardAvoidingView>
     </ModalSheet>
   );
-};
+});
+
+MealLogModal.displayName = "MealLogModal";

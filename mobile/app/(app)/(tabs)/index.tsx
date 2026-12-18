@@ -20,7 +20,6 @@ import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
   ProgressBar,
-  ProgressRing,
   DonutChart,
   AnimatedNumber,
   MealLogModal,
@@ -39,21 +38,23 @@ import {
   BlockTone,
   ListRow,
   RowIcon,
-  SURFACE_SHADOW,
 } from "@/components/ui";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import {
   useJournalStore,
-  getTodayDateKey,
   computeJournalAggregates,
 } from "@/stores/useJournalStore";
 import { useReminderStore } from "@/stores/useReminderStore";
 import { useFavoritesStore } from "@/stores/useFavoritesStore";
 import { computeAdaptiveReminderInsight } from "@/lib/adaptiveReminderDomain";
-import { useActivityStats, useAddWaterMutation, useWeeklySummary } from "@/hooks/useActivityQuery";
-import { useStepTrackerStore } from "@/stores/useStepTrackerStore";
+import {
+  useActivityIdentity,
+  useRefetchWeeklySummaryOnNutritionChange,
+  useWeeklySummary,
+} from "@/hooks/useActivityQuery";
+import { ActivityMetricsGrid } from "@/components/dashboard/ActivityMetricsGrid";
 import { Colors } from "@/constants/DesignTokens";
 import { MealIllustrations, getMealIllustration } from "@/constants/Assets";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
@@ -124,6 +125,25 @@ const MEAL_SLOTS: ReadonlyArray<{
 
 const fmt = (n: number) => Math.round(n).toLocaleString("id-ID");
 const tnum = { fontVariant: ["tabular-nums" as const] };
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
+
+const JournalEntryThumb = React.memo<{
+  photoUrl?: string;
+  fallback: any;
+}>(({ photoUrl, fallback }) => {
+  const source = useMemo(() => (photoUrl ? { uri: photoUrl } : fallback), [photoUrl, fallback]);
+  return (
+    <Image
+      source={source}
+      style={FULL_IMAGE_STYLE}
+      resizeMode="cover"
+      fadeDuration={ANDROID_ZERO_FADE}
+    />
+  );
+});
+
+JournalEntryThumb.displayName = "JournalEntryThumb";
 
 function formatJournalDateLabel(dateKey: string): string {
   const parts = dateKey.split("-").map(Number);
@@ -147,7 +167,7 @@ export default function HomeScreen() {
   const personalization = useOnboardingStore((state) => state.personalization);
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
-  const todayDate = getTodayDateKey();
+  const { date: todayDate } = useActivityIdentity();
   const reduceMotion = Boolean(useReducedMotion());
   const journals = useJournalStore((state) => state.journals);
   const activeDate = useJournalStore((state) => state.activeDate);
@@ -175,10 +195,6 @@ export default function HomeScreen() {
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
   const favoriteIdSet = useMemo(() => new Set(favorites.map((f) => f.itemId)), [favorites]);
 
-  const activityQuery = useActivityStats();
-  const trackingStatus = useStepTrackerStore((state) => state.status);
-  const addWaterMutation = useAddWaterMutation();
-
   const [selectedMealForLog, setSelectedMealForLog] = useState<FoodItem | null>(null);
   const [isLogModalVisible, setIsLogModalVisible] = useState<boolean>(false);
 
@@ -201,15 +217,11 @@ export default function HomeScreen() {
     }
   }, [personalization.targetCalories, todayDate, todayJournal?.targetCalories]);
 
-  useEffect(() => {
-    void refetchWeeklySummary();
-  }, [
-    journals,
-    personalization.targetCalories,
-    activityQuery.data?.steps,
-    activityQuery.data?.waterGlasses,
+  useRefetchWeeklySummaryOnNutritionChange(
     refetchWeeklySummary,
-  ]);
+    journals,
+    personalization.targetCalories
+  );
 
   const adaptiveInsight = useMemo(() => {
     const insight = computeAdaptiveReminderInsight({
@@ -231,10 +243,18 @@ export default function HomeScreen() {
     return user.name.slice(0, 2).toUpperCase();
   }, [user?.name]);
 
-  const formattedToday = useMemo(
-    () => new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" }),
-    []
-  );
+  const formattedToday = useMemo(() => {
+    const parts = todayDate.split("-").map(Number);
+    const local =
+      parts.length === 3 && parts.every((n) => Number.isFinite(n))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
+    return local.toLocaleDateString("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+  }, [todayDate]);
 
   const groupedJournal = useMemo(() => {
     const entries = todayJournal?.entries || [];
@@ -344,156 +364,11 @@ export default function HomeScreen() {
   const targetFat = aggregates.targetFatGrams || 63;
   const isOver = aggregates.remainingCalories < 0;
 
-  const steps = activityQuery.data?.steps ?? 0;
-  const stepGoal = activityQuery.data?.stepGoal ?? 6000;
-  const stepsPct = Math.min(100, Math.round((steps / stepGoal) * 100));
-
-  const waterGlasses = activityQuery.data?.waterGlasses ?? 0;
-  const waterGoal = activityQuery.data?.waterGoal ?? 8;
-  const waterPct = Math.min(100, Math.round((waterGlasses / waterGoal) * 100));
-
   const mealTargetCount = 4;
   const mealsPct = Math.min(100, Math.round((aggregates.entryCount / mealTargetCount) * 100));
   const proteinPct = Math.min(100, Math.round((aggregates.totalProteinGrams / Math.max(1, targetProtein)) * 100));
   const carbsPct = Math.min(100, Math.round((aggregates.totalCarbsGrams / Math.max(1, targetCarbs)) * 100));
   const fatPct = Math.min(100, Math.round((aggregates.totalFatGrams / Math.max(1, targetFat)) * 100));
-
-  /* -------------------------------------------- 4 Circular Progress Cards */
-  const ringMetrics = [
-    {
-      key: "kcal",
-      title: isOver ? "Kcal lewat" : "Kcal tersisa",
-      caption: `Target ${fmt(targetCalories)} kcal`,
-      numericValue: Math.abs(aggregates.remainingCalories),
-      unit: "kcal",
-      progress: clampedCaloriePct,
-      color: isOver ? "#b91c1c" : "#e04f38",
-      trackColor: isOver ? "#fde2e2" : "#fde8e3",
-      icon: "flame" as LineIconName,
-      onPress: () => router.push("/(app)/analytics"),
-    },
-    {
-      key: "meals",
-      title: "Makanan tercatat",
-      caption: `${filledSlotsCount}/4 waktu makan`,
-      numericValue: aggregates.entryCount,
-      unit: "menu",
-      progress: mealsPct,
-      color: "#d98218",
-      trackColor: "#f7ecd8",
-      icon: "utensils" as LineIconName,
-      onPress: () => router.push("/(app)/(tabs)/meals"),
-    },
-    {
-      key: "steps",
-      title: "Langkah",
-      caption: activityQuery.isError
-        ? "Gagal memuat"
-        : trackingStatus === "tracking"
-        ? `Otomatis · ${fmt(stepGoal)}`
-        : `Target ${fmt(stepGoal)}`,
-      numericValue: steps,
-      unit: "",
-      progress: stepsPct,
-      color: "#0e7a52",
-      trackColor: "#dfece5",
-      icon: "steps" as LineIconName,
-      onPress: () => router.push("/(app)/steps"),
-    },
-    {
-      key: "water",
-      title: "Air minum",
-      caption: `Target ${waterGoal} gelas`,
-      numericValue: waterGlasses,
-      unit: "gelas",
-      progress: waterPct,
-      color: "#1e6f9f",
-      trackColor: "#dfeaf2",
-      icon: "droplet" as LineIconName,
-      hasAddAction: true,
-      actionLabel: "Tambah 1 gelas air",
-      onActionPress: () => !addWaterMutation.isPending && addWaterMutation.mutate(1),
-    },
-  ];
-
-  const renderCircularMetricCard = (item: (typeof ringMetrics)[number]) => (
-    <PressableScale
-      key={item.key}
-      onPress={item.onPress || item.onActionPress}
-      pressedScale={0.98}
-      className={`flex-1 min-w-0 bg-card border border-line rounded-[20px] ${
-        isUltraCompact ? "p-3" : "p-3.5"
-      }`}
-      style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.title}: ${item.numericValue} ${item.unit}, ${item.caption}${item.hasAddAction ? `, ${item.actionLabel}` : ""}`}
-    >
-      <View className="flex-row items-center gap-2">
-        <View
-          className="w-[26px] h-[26px] rounded-full items-center justify-center flex-shrink-0"
-          style={{ backgroundColor: item.trackColor }}
-        >
-          <LineIcon name={item.icon} size={14} color={item.color} strokeWidth={1.85} />
-        </View>
-        <AppText weight="semibold" className="text-[12.5px] text-muted flex-1">
-          {item.title}
-        </AppText>
-        {item.hasAddAction && (
-          <View
-            className="w-[24px] h-[24px] rounded-full items-center justify-center flex-shrink-0"
-            style={{ backgroundColor: item.color }}
-            accessible={false}
-            pointerEvents="none"
-          >
-            <LineIcon name="plus" size={12} color="#ffffff" strokeWidth={2.5} />
-          </View>
-        )}
-      </View>
-
-      <View className="flex-row items-end justify-between gap-1.5 mt-3">
-        <View className="flex-1 min-w-0">
-          <View className="flex-row flex-wrap items-baseline gap-x-1">
-            <AnimatedNumber
-              value={item.numericValue}
-              formatter={fmt}
-              animateOnMount
-              weight="bold"
-              className={isUltraCompact ? "text-[18px] text-ink" : "text-[21px] sm:text-[23px] text-ink"}
-              style={[tnum, { letterSpacing: -0.6, lineHeight: isUltraCompact ? 22 : 25 }]}
-            />
-            {Boolean(item.unit) && (
-              <AppText weight="semibold" className="text-[11px] text-muted">
-                {item.unit}
-              </AppText>
-            )}
-          </View>
-          <AppText weight="medium" className="text-[12px] text-muted mt-0.5" style={tnum}>
-            {item.caption}
-          </AppText>
-        </View>
-
-        <View className="flex-shrink-0">
-          <ProgressRing
-            progress={item.progress}
-            size={isUltraCompact ? 38 : 48}
-            strokeWidth={isUltraCompact ? 4 : 5}
-            color={item.color}
-            backgroundColor={item.trackColor}
-            showPercent={false}
-            label=""
-          >
-            <AppText
-              weight="bold"
-              className={isUltraCompact ? "text-[10px]" : "text-[11px]"}
-              style={[tnum, { color: item.color }]}
-            >
-              {item.progress}%
-            </AppText>
-          </ProgressRing>
-        </View>
-      </View>
-    </PressableScale>
-  );
 
   /* ---------------------------------------------------------------- Head */
   const head = (
@@ -542,21 +417,18 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* 4-Ring Daily Progress Grid */}
-      {isWide ? (
-        <View className="flex-row gap-3">
-          {ringMetrics.map((m) => renderCircularMetricCard(m))}
-        </View>
-      ) : (
-        <View className="gap-2.5">
-          <View className="flex-row gap-2.5">
-            {ringMetrics.slice(0, 2).map((m) => renderCircularMetricCard(m))}
-          </View>
-          <View className="flex-row gap-2.5">
-            {ringMetrics.slice(2, 4).map((m) => renderCircularMetricCard(m))}
-          </View>
-        </View>
-      )}
+      {/* 4-Ring Daily Progress Grid (steps & water isolated from HomeScreen) */}
+      <ActivityMetricsGrid
+        isWide={isWide}
+        isUltraCompact={isUltraCompact}
+        isOver={isOver}
+        targetCalories={targetCalories}
+        remainingCalories={aggregates.remainingCalories}
+        clampedCaloriePct={clampedCaloriePct}
+        filledSlotsCount={filledSlotsCount}
+        entryCount={aggregates.entryCount}
+        mealsPct={mealsPct}
+      />
     </View>
   );
 
@@ -850,8 +722,9 @@ export default function HomeScreen() {
                       <View className="w-full h-[64px] bg-card-2 relative overflow-hidden">
                         <Image
                           source={slot.illustration}
-                          style={{ width: "100%", height: "100%" }}
+                          style={FULL_IMAGE_STYLE}
                           resizeMode="cover"
+                          fadeDuration={ANDROID_ZERO_FADE}
                         />
                         <View
                           className="absolute top-2 left-2 w-6 h-6 rounded-full items-center justify-center"
@@ -925,8 +798,9 @@ export default function HomeScreen() {
             <View className="w-[68px] h-[52px] rounded-[12px] overflow-hidden bg-card-2 relative flex-shrink-0">
               <Image
                 source={MealIllustrations.Drinks}
-                style={{ width: "100%", height: "100%" }}
+                style={FULL_IMAGE_STYLE}
                 resizeMode="cover"
+                fadeDuration={ANDROID_ZERO_FADE}
               />
             </View>
 
@@ -998,11 +872,7 @@ export default function HomeScreen() {
                     onPress={() => handleOpenEditEntry(item)}
                     leading={
                       <View className="w-10 h-10 rounded-[11px] bg-card-2 overflow-hidden items-center justify-center flex-shrink-0 border border-line">
-                        <Image
-                          source={photoUrl ? { uri: photoUrl } : fallbackIllustration}
-                          style={{ width: "100%", height: "100%" }}
-                          resizeMode="cover"
-                        />
+                        <JournalEntryThumb photoUrl={photoUrl} fallback={fallbackIllustration} />
                       </View>
                     }
                     title={`${item.quantity !== 1 ? `${item.quantity}x ` : ""}${item.title}`}

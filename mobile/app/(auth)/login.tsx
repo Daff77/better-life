@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { View, Image } from "react-native";
+import { View, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import {
   AppText,
@@ -16,6 +16,9 @@ import {
 } from "@/components/ui";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { BrandImages, IconRenderer } from "@/constants/Assets";
+
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const WORDMARK_STYLE = { width: 132, height: 42 } as const;
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -131,8 +134,9 @@ export default function LoginScreen() {
         <View className="flex-row items-center gap-2.5 mb-4">
           <Image
             source={BrandImages.wordmarkPng}
-            style={{ width: 132, height: 42 }}
+            style={WORDMARK_STYLE}
             resizeMode="contain"
+            fadeDuration={ANDROID_ZERO_FADE}
             accessibilityLabel="Better Life Logo"
           />
         </View>

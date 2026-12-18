@@ -12,7 +12,7 @@ export async function activateAccount(email?: string) {
   void queryClient.cancelQueries();
   queryClient.clear();
 
-  const { useJournalStore } = require("../stores/useJournalStore");
+  const { useJournalStore, getTodayDateKey } = require("../stores/useJournalStore");
   const { useOnboardingStore } = require("../stores/useOnboardingStore");
   const { useAnalyticsStore } = require("../stores/useAnalyticsStore");
   const { useMealPlannerStore } = require("../stores/useMealPlannerStore");
@@ -21,6 +21,7 @@ export async function activateAccount(email?: string) {
   const { useReminderStore } = require("../stores/useReminderStore");
   const { useFavoritesStore } = require("../stores/useFavoritesStore");
 
+  // Synchronous store resets before any async boundary prevent stale-account flashes
   useJournalStore.setState(useJournalStore.getInitialState());
   useOnboardingStore.setState(useOnboardingStore.getInitialState());
   useCustomRecipesStore.setState(useCustomRecipesStore.getInitialState());
@@ -32,25 +33,41 @@ export async function activateAccount(email?: string) {
   require("./api/subscriptionApi").resetSubscriptionCache();
   require("./api/mealPlannerApi").resetMealPlanCache();
 
-  if (!email) {
-    await useReminderStore.getState().resetForLogout();
-  }
-
-  await useOnboardingStore.getState().initializePersonalization();
-  if (revision !== accountRevision()) return;
-
-  await useJournalStore.getState().initialize();
-  if (revision !== accountRevision()) return;
-
-  await useCustomRecipesStore.getState().hydrate();
-  if (revision !== accountRevision()) return;
+  const hydrationTasks: Array<Promise<unknown>> = [
+    useOnboardingStore.getState().initializePersonalization(),
+    useJournalStore.getState().initialize(),
+    useCustomRecipesStore.getState().hydrate(),
+  ];
 
   if (email) {
-    await Promise.all([
+    hydrationTasks.push(
       useReminderStore.getState().hydrateForAccount(),
-      useFavoritesStore.getState().hydrateForAccount(),
-    ]);
+      useFavoritesStore.getState().hydrateForAccount()
+    );
+  } else {
+    hydrationTasks.push(useReminderStore.getState().resetForLogout());
+  }
+
+  await Promise.all(hydrationTasks);
+  if (revision !== accountRevision()) return;
+
+  // Keep a newly created empty day's target aligned if journal hydrated before personalization
+  const defaultTarget = useOnboardingStore.getInitialState().personalization.targetCalories;
+  const profileTarget = useOnboardingStore.getState().personalization?.targetCalories;
+  const todayKey = getTodayDateKey();
+  const todayJournal = useJournalStore.getState().journals?.[todayKey];
+  if (
+    profileTarget &&
+    profileTarget !== defaultTarget &&
+    todayJournal &&
+    todayJournal.entries.length === 0 &&
+    todayJournal.targetCalories === defaultTarget
+  ) {
+    await useJournalStore.getState().syncTargetFromProfile(todayKey);
     if (revision !== accountRevision()) return;
+  }
+
+  if (email) {
     void useSubscriptionStore.getState().fetchStatus();
   }
 }
