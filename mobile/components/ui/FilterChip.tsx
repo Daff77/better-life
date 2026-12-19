@@ -1,8 +1,7 @@
 import React from "react";
 import { View } from "react-native";
 import { AppText } from "./AppText";
-import { PressableScale } from "./PressableScale";
-import { LineIcon } from "./LineIcon";
+import { MealCheck, MealPressable } from "./MealFeedback";
 
 export interface FilterChipProps {
   label: string;
@@ -13,7 +12,7 @@ export interface FilterChipProps {
 
 /** A check distinguishes selected filters even without color. */
 export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress, icon }) => (
-  <PressableScale
+  <MealPressable
     onPress={onPress}
     pressedScale={0.96}
     className={`min-h-[44px] h-11 border rounded-full flex-row items-center justify-center ${
@@ -25,7 +24,7 @@ export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress
   >
     {selected || icon ? (
       <View className="mr-1">
-        {selected ? <LineIcon name="check" size={12} strokeWidth={2.5} color="#0a6544" /> : icon}
+        {selected ? <MealCheck size={12} strokeWidth={2.5} color="#0a6544" /> : icon}
       </View>
     ) : null}
     <AppText
@@ -34,5 +33,5 @@ export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress
     >
       {label}
     </AppText>
-  </PressableScale>
+  </MealPressable>
 );

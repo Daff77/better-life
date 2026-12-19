@@ -402,7 +402,7 @@ export default function HomeScreen() {
         </View>
 
         <View className="flex-row items-center gap-2">
-          <PressableScale
+          <MealPressable
             onPress={() => router.push({ pathname: "/(app)/assistant", params: { mode: "photo" } })}
             pressedScale={0.93}
             className="w-11 h-11 rounded-full bg-primary-light items-center justify-center"
@@ -412,8 +412,8 @@ export default function HomeScreen() {
             accessibilityHint="Buka fitur foto makanan Premium"
           >
             <LineIcon name="camera" size={23} color={Colors.primary.text} strokeWidth={1.9} />
-          </PressableScale>
-          <PressableScale
+          </MealPressable>
+          <MealPressable
             onPress={() => router.push("/(app)/(tabs)/meals")}
             pressedScale={0.93}
             className="w-11 h-11 rounded-full bg-primary items-center justify-center"
@@ -421,10 +421,10 @@ export default function HomeScreen() {
             accessibilityLabel="Catat makanan"
           >
             <LineIcon name="plus" size={18} color="#ffffff" strokeWidth={2.3} />
-          </PressableScale>
+          </MealPressable>
 
           {!hasDesktopNav && (
-            <PressableScale
+            <MealPressable
               onPress={() => router.push("/(app)/(tabs)/profile")}
               className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center flex-shrink-0"
               accessibilityRole="button"
@@ -435,7 +435,7 @@ export default function HomeScreen() {
                   {userInitials}
                 </AppText>
               </View>
-            </PressableScale>
+            </MealPressable>
           )}
         </View>
       </View>

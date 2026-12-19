@@ -1,5 +1,7 @@
-import React from "react";
-import { View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Platform } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
+import { AnimationEasings, AnimationTimings } from "@/constants/AnimationTokens";
 import Svg, { Path } from "react-native-svg";
 
 export interface AnimatedHeartProps {
@@ -21,8 +23,32 @@ export const AnimatedHeart: React.FC<AnimatedHeartProps> = React.memo(
     inactiveColor = "#64748b",
     children,
   }) => {
+    const reduced = useReducedMotion();
+    const previous = useRef(filled);
+    const [scale] = useState(() => new Animated.Value(1));
+
+    useEffect(() => {
+      const changed = previous.current !== filled;
+      previous.current = filled;
+      if (!changed || reduced) {
+        scale.setValue(1);
+        return;
+      }
+      const useNativeDriver = Platform.OS !== "web";
+      const pulse = Animated.sequence([
+        Animated.timing(scale, {
+          toValue: filled ? 1.28 : 0.84,
+          duration: AnimationTimings.microFast,
+          useNativeDriver,
+        }),
+        Animated.spring(scale, { toValue: 1, ...AnimationEasings.celebrationSpringConfig, useNativeDriver }),
+      ]);
+      pulse.start();
+      return () => pulse.stop();
+    }, [filled, reduced, scale]);
+
     return (
-      <View style={{ alignItems: "center", justifyContent: "center" }}>
+      <Animated.View style={{ alignItems: "center", justifyContent: "center", transform: [{ scale }] }}>
         {children ?? (
           <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
             <Path
@@ -35,7 +61,7 @@ export const AnimatedHeart: React.FC<AnimatedHeartProps> = React.memo(
             />
           </Svg>
         )}
-      </View>
+      </Animated.View>
     );
   }
 );

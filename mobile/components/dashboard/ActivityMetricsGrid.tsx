@@ -1,11 +1,11 @@
 import React, { useCallback, useMemo } from "react";
 import { View, ViewStyle } from "react-native";
+import { MealCheck, MealPressable } from "@/components/ui/MealFeedback";
 import { useRouter } from "expo-router";
 import {
   AppText,
   ProgressRing,
   AnimatedNumber,
-  PressableScale,
   LineIcon,
   LineIconName,
   SURFACE_SHADOW,
@@ -52,6 +52,7 @@ interface CircularMetricCardProps {
   icon: LineIconName;
   isUltraCompact: boolean;
   hasAddAction?: boolean;
+  showConfirmation?: boolean;
   disabled?: boolean;
   actionLabel?: string;
   onPress: () => void;
@@ -69,6 +70,7 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
     icon,
     isUltraCompact,
     hasAddAction,
+    showConfirmation,
     disabled,
     actionLabel,
     onPress,
@@ -78,7 +80,7 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
     const percentStyle = useMemo(() => [tnum, { color }], [color]);
 
     return (
-      <PressableScale
+      <MealPressable
         onPress={onPress}
         disabled={disabled}
         pressedScale={0.98}
@@ -108,7 +110,11 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
               accessible={false}
               pointerEvents="none"
             >
-              <LineIcon name="plus" size={12} color="#ffffff" strokeWidth={2.5} />
+              {showConfirmation ? (
+                <MealCheck size={15} color="#ffffff" strokeWidth={2.5} />
+              ) : (
+                <LineIcon name="plus" size={12} color="#ffffff" strokeWidth={2.5} />
+              )}
             </View>
           )}
         </View>
@@ -157,7 +163,7 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
             </ProgressRing>
           </View>
         </View>
-      </PressableScale>
+      </MealPressable>
     );
   }
 );
@@ -270,6 +276,13 @@ StepsMetricCard.displayName = "StepsMetricCard";
 const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompact }) => {
   const activity = useActivityStats(selectWaterSummary);
   const addWaterMutation = useAddWaterMutation();
+  const [confirmed, setConfirmed] = React.useState(false);
+  React.useEffect(() => {
+    if (!addWaterMutation.isSuccess) return;
+    setConfirmed(true);
+    const timer = setTimeout(() => setConfirmed(false), 720);
+    return () => clearTimeout(timer);
+  }, [addWaterMutation.isSuccess, addWaterMutation.submittedAt]);
 
   const waterGlasses = activity.data?.waterGlasses ?? 0;
   const waterGoal = activity.data?.waterGoal ?? 8;
@@ -296,6 +309,7 @@ const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
       icon="droplet"
       isUltraCompact={isUltraCompact}
       hasAddAction={!atLimit}
+      showConfirmation={confirmed && addWaterMutation.isSuccess}
       disabled={atLimit || isPending}
       actionLabel="Tambah 1 gelas air"
       onPress={handlePress}
