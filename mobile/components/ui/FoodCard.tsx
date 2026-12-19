@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { View, Image, ImageSourcePropType, Platform } from "react-native";
 import { AppText } from "./AppText";
 import { Badge } from "./Badge";
@@ -27,9 +27,17 @@ export const FoodCard: React.FC<FoodCardProps> = React.memo(({
   imageSource,
   onPress,
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl, imageSource, category, title]);
+
   const effectiveImage = useMemo(
-    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(category || title)),
-    [imageSource, imageUrl, category, title]
+    () =>
+      imageSource ||
+      (imageUrl && !imgFailed ? { uri: imageUrl } : getMealIllustration(category || title)),
+    [imageSource, imageUrl, imgFailed, category, title]
   );
 
   return (
@@ -47,6 +55,11 @@ export const FoodCard: React.FC<FoodCardProps> = React.memo(({
           resizeMode="cover"
           fadeDuration={ANDROID_ZERO_FADE}
           className="mr-3 border border-line"
+          onError={() => {
+            if (imageUrl && !imageSource) {
+              setImgFailed(true);
+            }
+          }}
         />
         <View className="flex-1">
           <AppText weight="extrabold" className="text-base text-neutral-dark">

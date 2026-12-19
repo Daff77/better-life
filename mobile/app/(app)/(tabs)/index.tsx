@@ -4,10 +4,10 @@ import {
   ScrollView,
   Image,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -61,6 +61,7 @@ import type { FoodItem } from "@/lib/schemas";
 import { useRecipes } from "@/hooks/useRecipesQuery";
 import { JournalEntry } from "@/lib/schemas";
 import { filterEligibleRecipes, shiftCalendarDateKey } from "@better-life/shared";
+import { formatShortDateRangeId } from "@/lib/dateFormat";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 
@@ -123,13 +124,26 @@ const JournalEntryThumb = React.memo<{
   photoUrl?: string;
   fallback: any;
 }>(({ photoUrl, fallback }) => {
-  const source = useMemo(() => (photoUrl ? { uri: photoUrl } : fallback), [photoUrl, fallback]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [photoUrl]);
+
+  const source = useMemo(
+    () => (photoUrl && !failed ? { uri: photoUrl } : fallback),
+    [photoUrl, failed, fallback]
+  );
+
   return (
     <Image
       source={source}
       style={FULL_IMAGE_STYLE}
       resizeMode="cover"
       fadeDuration={ANDROID_ZERO_FADE}
+      onError={() => {
+        if (photoUrl) setFailed(true);
+      }}
     />
   );
 });
@@ -149,6 +163,7 @@ function formatJournalDateLabel(dateKey: string): string {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const compactMealCards = width < 390 || fontScale > 1;
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
@@ -405,8 +420,7 @@ export default function HomeScreen() {
           <MealPressable
             onPress={() => router.push({ pathname: "/(app)/assistant", params: { mode: "photo" } })}
             pressedScale={0.93}
-            className="w-11 h-11 rounded-full bg-primary-light items-center justify-center"
-            hitSlop={2}
+            className="w-12 h-12 rounded-full bg-primary-light items-center justify-center"
             accessibilityRole="button"
             accessibilityLabel="Estimasi kalori dari foto makanan"
             accessibilityHint="Buka fitur foto makanan Premium"
@@ -416,7 +430,7 @@ export default function HomeScreen() {
           <MealPressable
             onPress={() => router.push("/(app)/(tabs)/meals")}
             pressedScale={0.93}
-            className="w-11 h-11 rounded-full bg-primary items-center justify-center"
+            className="w-12 h-12 rounded-full bg-primary items-center justify-center"
             accessibilityRole="button"
             accessibilityLabel="Catat makanan"
           >
@@ -426,7 +440,7 @@ export default function HomeScreen() {
           {!hasDesktopNav && (
             <MealPressable
               onPress={() => router.push("/(app)/(tabs)/profile")}
-              className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center flex-shrink-0"
+              className="w-12 h-12 rounded-full bg-card border border-line items-center justify-center flex-shrink-0"
               accessibilityRole="button"
               accessibilityLabel="Buka profil"
             >
@@ -929,7 +943,7 @@ export default function HomeScreen() {
       <Surface>
         <CardHead
           title="Ringkasan 7 hari"
-          caption={`${weeklyDigest.startDate} – ${weeklyDigest.endDate}`}
+          caption={formatShortDateRangeId(weeklyDigest.startDate, weeklyDigest.endDate)}
           right={
             <StatusPill
               tone={hasLogged ? "good" : "plain"}
@@ -1155,12 +1169,18 @@ export default function HomeScreen() {
         accessibilityLabel="Edit catatan makan"
         contentClassName="w-full max-w-md bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          className="w-full"
-        >
+        <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
           {editingEntry && (
-            <View className="w-full p-5 pt-2">
+            <ScrollView
+              style={{ flexShrink: 1, minHeight: 0 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{
+                paddingHorizontal: 20,
+                paddingTop: 8,
+                paddingBottom: Platform.OS === "web" ? 20 : Math.max(insets.bottom, 20),
+              }}
+            >
               <CardHead
                 title="Edit catatan makan"
                 caption="Ubah nama menu atau takaran porsi"
@@ -1187,8 +1207,8 @@ export default function HomeScreen() {
                   />
                 </View>
 
-                <View className="flex-row items-center justify-between rounded-[16px] bg-card-2 border border-line px-3.5 py-2.5">
-                  <View>
+                <View className="flex-row items-center justify-between rounded-[16px] bg-card-2 border border-line px-3.5 py-2.5 gap-2">
+                  <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-[13.5px] text-ink">
                       Jumlah porsi
                     </AppText>
@@ -1197,7 +1217,7 @@ export default function HomeScreen() {
                     </AppText>
                   </View>
 
-                  <View className="flex-row items-center gap-2">
+                  <View className="flex-row items-center gap-2 flex-shrink-0">
                     <PressableScale
                       onPress={() =>
                         setEditQuantity((q) => Math.max(0.25, Math.round((q - 0.25) * 100) / 100))
@@ -1232,18 +1252,19 @@ export default function HomeScreen() {
                     className="flex-1"
                   />
                   <PillButton
-                    label={isSavingEdit ? "Menyimpan..." : "Simpan Perubahan"}
+                    label={isSavingEdit ? "Menyimpan..." : "Simpan"}
                     variant="primary"
                     icon="check"
                     onPress={() => void handleSaveEditEntry()}
                     disabled={isSavingEdit || !editTitle.trim()}
                     className="flex-1"
+                    accessibilityLabel="Simpan perubahan catatan makan"
                   />
                 </View>
               </View>
-            </View>
+            </ScrollView>
           )}
-        </KeyboardAvoidingView>
+        </View>
       </ModalSheet>
     </ScreenWrapper>
   );

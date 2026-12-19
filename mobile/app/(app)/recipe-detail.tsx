@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { View, Image, ScrollView, ActivityIndicator, Platform, AppState } from "react-native";
+import { View, Image, ScrollView, ActivityIndicator, Platform, AppState, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -102,8 +102,11 @@ const LiveTimerDot: React.FC<{ active: boolean }> = ({ active }) => {
 export default function RecipeDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const compactTimerTitle = width < 380;
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: recipe, isLoading } = useRecipe(id || "");
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
   const favorites = useFavoritesStore((state) => state.favorites);
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
@@ -116,12 +119,16 @@ export default function RecipeDetailScreen() {
   const isCustomRecipe = Boolean(recipe?.id.startsWith("custom-recipe-"));
   const isLocked = Boolean((recipe as any)?.isPremium && !hasEntitlement(Entitlement.PREMIUM_RECIPES));
   const requiresConnection = Boolean(recipe?.isLocked && !isLocked);
+  useEffect(() => {
+    setHeroImgFailed(false);
+  }, [recipe?.id, recipe?.imageUrl]);
+
   const heroImageSource = useMemo(
     () =>
-      recipe?.imageUrl
+      recipe?.imageUrl && !heroImgFailed
         ? { uri: recipe.imageUrl }
         : getMealLogImage(recipe?.category || recipe?.svgIcon),
-    [recipe?.imageUrl, recipe?.category, recipe?.svgIcon]
+    [recipe?.imageUrl, heroImgFailed, recipe?.category, recipe?.svgIcon]
   );
 
   // Interactive Cooking Timer state (deadline-based to prevent drift in background tabs/lock screen)
@@ -345,6 +352,9 @@ export default function RecipeDetailScreen() {
                   style={HERO_IMAGE_STYLE}
                   resizeMode="cover"
                   fadeDuration={ANDROID_ZERO_FADE}
+                  onError={() => {
+                    if (recipe?.imageUrl) setHeroImgFailed(true);
+                  }}
                 />
 
                 <View className="absolute top-3.5 left-3.5 right-3.5 flex-row items-center gap-1.5 flex-wrap">
@@ -543,7 +553,11 @@ export default function RecipeDetailScreen() {
                             {isTimerRunning && <LiveTimerDot active />}
                             <AppText weight="semibold" numberOfLines={1} className="text-[13px] text-ink">
                               {activeStepTimer
-                                ? `Timer Langkah ${activeStepTimer}`
+                                ? compactTimerTitle
+                                  ? `Langkah ${activeStepTimer}`
+                                  : `Timer Langkah ${activeStepTimer}`
+                                : compactTimerTitle
+                                ? "Timer"
                                 : "Timer Memasak"}
                             </AppText>
                           </View>

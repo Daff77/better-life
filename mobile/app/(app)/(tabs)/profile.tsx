@@ -4,15 +4,12 @@ import { ageOn } from "@better-life/shared";
 import {
   View,
   ScrollView,
-  Modal,
-  Pressable,
   TextInput,
-  StyleSheet,
   Platform,
   Share,
-  KeyboardAvoidingView,
   useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
@@ -66,8 +63,11 @@ const tnum = { fontVariant: ["tabular-nums" as const] };
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { width, height: windowHeight } = useWindowDimensions();
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
+  const pinModalFooter = windowHeight >= 620;
+  const modalBottomPadding = Platform.OS === "web" ? 20 : Math.max(insets.bottom, 16);
 
   const user = useAuthStore((state) => state.user);
   const personalization = useOnboardingStore((state) => state.personalization);
@@ -374,24 +374,29 @@ export default function ProfileScreen() {
             <Surface>
               <View className="flex-row items-center justify-between gap-3">
                 <View className="flex-row items-center flex-1 min-w-0">
-                  <View className="mr-3.5 flex-shrink-0">
-                    <Avatar name={user?.name || "Pengguna"} size={54} showBadge />
+                  <View className="mr-3 flex-shrink-0">
+                    <Avatar name={user?.name || "Pengguna"} size={50} showBadge />
                   </View>
                   <View className="flex-1 min-w-0">
                     <AppText
                       weight="semibold"
-                      className="text-[18.5px] text-ink"
+                      className="text-[18px] text-ink leading-[22px]"
                       style={{ letterSpacing: -0.3 }}
                     >
                       {user?.name || "Pengguna Better Life"}
-                    </AppText>
-                    <AppText weight="medium" className="text-[13px] text-muted mt-0.5">
-                      {user?.email || "Akun tersimpan di perangkat"}
                     </AppText>
                   </View>
                 </View>
                 <StatusPill label={isPremium ? "Premium" : "Gratis"} tone={isPremium ? "good" : "plain"} />
               </View>
+              <AppText
+                weight="medium"
+                className="text-[13px] text-muted mt-2.5"
+                numberOfLines={2}
+                selectable
+              >
+                {user?.email || "Akun tersimpan di perangkat"}
+              </AppText>
 
               {/* Clean 2x2 Minimalist Personalization Grid (zero text truncation) */}
               <PressableScale
@@ -619,10 +624,10 @@ export default function ProfileScreen() {
         dismissible={!isSaving}
         variant="sheet"
         accessibilityLabel="Ubah data dan target"
-        contentClassName="w-full max-w-lg max-h-[90%] bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
+        contentClassName="w-full max-w-lg bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="w-full max-h-full">
-          <View className="w-full p-5 sm:p-6 pt-2">
+        <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
+          <View className="px-5 sm:px-6 pt-2 flex-shrink-0">
             <CardHead
               title="Ubah data & target"
               caption="Target kalori dihitung ulang otomatis"
@@ -635,8 +640,17 @@ export default function ProfileScreen() {
                 />
               }
             />
+          </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            style={{ flexShrink: 1, minHeight: 0 }}
+            contentContainerStyle={{
+              paddingHorizontal: 20,
+              paddingBottom: pinModalFooter ? 16 : modalBottomPadding,
+            }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
                   {formError && (
                     <View className="p-3 mb-4 bg-bad-soft rounded-2xl">
                       <AppText weight="semibold" className="text-xs text-bad text-center">
@@ -796,25 +810,48 @@ export default function ProfileScreen() {
                     </View>
                   </ColorBlock>
 
-                  <View className="flex-row gap-2.5 pt-1 pb-2">
-                    <PillButton
-                      label="Batal"
-                      onPress={() => setEditModalVisible(false)}
-                      disabled={isSaving}
-                      className="flex-1"
-                    />
-                    <PillButton
-                      label={isSaving ? "Menyimpan..." : "Simpan"}
-                      variant="primary"
-                      icon="check"
-                      onPress={handleSaveProfile}
-                      disabled={isSaving}
-                      className="flex-1"
-                    />
-                  </View>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
+                  {!pinModalFooter && (
+                    <View className="flex-row gap-2.5 pt-1 pb-2">
+                      <PillButton
+                        label="Batal"
+                        onPress={() => setEditModalVisible(false)}
+                        disabled={isSaving}
+                        className="flex-1"
+                      />
+                      <PillButton
+                        label={isSaving ? "Menyimpan..." : "Simpan"}
+                        variant="primary"
+                        icon="check"
+                        onPress={handleSaveProfile}
+                        disabled={isSaving}
+                        className="flex-1"
+                      />
+                    </View>
+                  )}
+          </ScrollView>
+
+          {pinModalFooter && (
+            <View
+              style={{ paddingBottom: modalBottomPadding }}
+              className="flex-row gap-2.5 px-5 pt-3 border-t border-line bg-card flex-shrink-0"
+            >
+              <PillButton
+                label="Batal"
+                onPress={() => setEditModalVisible(false)}
+                disabled={isSaving}
+                className="flex-1"
+              />
+              <PillButton
+                label={isSaving ? "Menyimpan..." : "Simpan"}
+                variant="primary"
+                icon="check"
+                onPress={handleSaveProfile}
+                disabled={isSaving}
+                className="flex-1"
+              />
+            </View>
+          )}
+        </View>
       </ModalSheet>
 
       {/* Help & Documentation / About Us & Contact Us Modal */}
@@ -825,30 +862,36 @@ export default function ProfileScreen() {
         accessibilityLabel={
           infoModalType === "help" ? "Panduan Penggunaan" : "Tentang Better Life & Kontak"
         }
-        contentClassName="w-full max-w-lg max-h-[85%] bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
+        contentClassName="w-full max-w-lg bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
-        <View className="w-full p-5 sm:p-6 pt-2">
-          <CardHead
-            title={
-              infoModalType === "help"
-                ? "Panduan Penggunaan"
-                : "Tentang Better Life & Kontak"
-            }
-            caption={
-              infoModalType === "help"
-                ? "Dokumentasi alur aplikasi Better Life"
-                : "Informasi pengembang & layanan dukungan"
-            }
-            right={
-              <RingButton
-                icon="close"
-                onPress={() => setInfoModalType(null)}
-                accessibilityLabel="Tutup"
-              />
-            }
-          />
+        <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
+          <View className="px-5 sm:px-6 pt-2 flex-shrink-0">
+            <CardHead
+              title={
+                infoModalType === "help"
+                  ? "Panduan Penggunaan"
+                  : "Tentang Better Life & Kontak"
+              }
+              caption={
+                infoModalType === "help"
+                  ? "Dokumentasi alur aplikasi Better Life"
+                  : "Informasi pengembang & layanan dukungan"
+              }
+              right={
+                <RingButton
+                  icon="close"
+                  onPress={() => setInfoModalType(null)}
+                  accessibilityLabel="Tutup"
+                />
+              }
+            />
+          </View>
 
-              <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={{ flexShrink: 1, minHeight: 0 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: modalBottomPadding }}
+            showsVerticalScrollIndicator={false}
+          >
                 {infoModalType === "help" ? (
                   <View className="pb-2">
                     <ListRow
@@ -903,13 +946,10 @@ export default function ProfileScreen() {
         dismissible={!backupBusy}
         variant="sheet"
         accessibilityLabel="Ekspor & pulihkan data"
-        contentClassName="w-full max-w-lg max-h-[90%] bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
+        contentClassName="w-full max-w-lg bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          className="w-full max-h-full"
-        >
-          <View className="w-full p-5 sm:p-6 pt-2">
+        <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
+          <View className="px-5 sm:px-6 pt-2 flex-shrink-0">
             <CardHead
               title="Ekspor & pulihkan data"
               caption="Simpan atau pulihkan data akun dalam format JSON."
@@ -921,8 +961,14 @@ export default function ProfileScreen() {
                 />
               }
             />
+          </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            style={{ flexShrink: 1, minHeight: 0 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: modalBottomPadding }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
                 <View className="gap-3">
                   {backupNotice && (
                     <View
@@ -995,18 +1041,18 @@ export default function ProfileScreen() {
                       className="flex-1"
                     />
                     <PillButton
-                      label={backupBusy ? "Memvalidasi..." : "Pulihkan Data"}
+                      label={backupBusy ? "Memvalidasi..." : "Pulihkan"}
                       variant="primary"
                       icon="refresh"
                       onPress={() => void handleRestoreBackup()}
                       disabled={backupBusy || !backupJsonText.trim()}
                       className="flex-1"
+                      accessibilityLabel="Pulihkan data cadangan"
                     />
                   </View>
                 </View>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
+          </ScrollView>
+        </View>
       </ModalSheet>
     </ScreenWrapper>
   );

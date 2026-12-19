@@ -781,10 +781,10 @@ export default function MealPlannerScreen() {
         variant="dialog"
         showHandle={false}
         accessibilityLabel="Preferensi rencana makan"
-        contentClassName="w-full max-w-[500px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5 max-h-[90%] flex-col"
+        contentClassName="w-full max-w-[500px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5 flex-col"
         contentStyle={{ boxShadow: SURFACE_SHADOW } as any}
       >
-            <View className="flex-row justify-between items-center mb-4 pb-3 border-b border-[#e6eae7] gap-2">
+            <View className="flex-row justify-between items-center mb-4 pb-3 border-b border-[#e6eae7] gap-2 flex-shrink-0">
               <View className="flex-1 min-w-0">
                 <AppText weight="semibold" className="text-lg text-[#121a16]">
                   Preferensi rencana makan
@@ -804,7 +804,7 @@ export default function MealPlannerScreen() {
             {plannerNotice?.tone === "bad" && (
               <AppText accessibilityRole="alert" className="text-bad mb-2">{plannerNotice.text}</AppText>
             )}
-            <ScrollView showsVerticalScrollIndicator={false} className="flex-shrink pr-1">
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1, minHeight: 0 }} className="pr-1">
               {/* Daily Calorie Target */}
               <View className="mb-4">
                 <AppText weight="semibold" className="text-xs text-[#121a16] mb-1.5">
@@ -925,7 +925,7 @@ export default function MealPlannerScreen() {
               </View>
             </ScrollView>
 
-            <View className="pt-4 border-t border-[#e6eae7] flex-row justify-end gap-2.5">
+            <View className="pt-4 border-t border-[#e6eae7] flex-row justify-end flex-wrap gap-2.5 flex-shrink-0">
               <PillButton
                 label="Batal"
                 variant="soft"
@@ -948,10 +948,10 @@ export default function MealPlannerScreen() {
         variant="dialog"
         showHandle={false}
         accessibilityLabel={`Ganti menu ${substitutionModal.slot}`}
-        contentClassName="w-full max-w-[480px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5 max-h-[85%] flex-col"
+        contentClassName="w-full max-w-[480px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5 flex-col"
         contentStyle={{ boxShadow: SURFACE_SHADOW } as any}
       >
-            <View className="flex-row justify-between items-center mb-3 pb-3 border-b border-[#e6eae7] gap-2">
+            <View className="flex-row justify-between items-center mb-3 pb-3 border-b border-[#e6eae7] gap-2 flex-shrink-0">
               <View className="flex-1 min-w-0">
                 <AppText weight="semibold" className="text-base text-[#121a16]">
                   Ganti menu {substitutionModal.slot}
@@ -985,7 +985,7 @@ export default function MealPlannerScreen() {
                 </AppText>
               </View>
             ) : (
-              <ScrollView showsVerticalScrollIndicator={false} className="flex-shrink">
+              <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1, minHeight: 0 }}>
                 {substitutionModal.candidates.map((cand, idx) => (
                   <ListRow
                     key={idx}

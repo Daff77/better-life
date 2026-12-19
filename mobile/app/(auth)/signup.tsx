@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { View, Image, Platform } from "react-native";
+import { View, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import {
   AppText,
@@ -26,6 +26,8 @@ const WORDMARK_STYLE = { width: 122, height: 38 } as const;
 
 export default function SignupScreen() {
   const router = useRouter();
+  const { height } = useWindowDimensions();
+  const shortScreen = height < 640;
   const signup = useAuthStore((state) => state.signup);
   const requestEmailVerification = useAuthStore((state) => state.requestEmailVerification);
 
@@ -262,7 +264,7 @@ export default function SignupScreen() {
 
           {supportsGoogleSignIn() && (
             <>
-              <Divider label="ATAU" className="my-5" />
+              <Divider label="ATAU" className={shortScreen ? "my-3" : "my-5"} />
 
               <PressableScale
                 onPress={() => setShowGoogleModal(true)}
@@ -272,7 +274,7 @@ export default function SignupScreen() {
                   borderWidth: 1,
                   borderColor: "#d5dbd7",
                 }}
-                className="w-full h-[52px] flex-row items-center justify-center rounded-full gap-x-3"
+                className={`w-full ${shortScreen ? "h-[48px]" : "h-[52px]"} flex-row items-center justify-center rounded-full gap-x-3`}
                 accessibilityRole="button"
                 accessibilityLabel="Daftar dengan Google"
               >

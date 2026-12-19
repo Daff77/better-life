@@ -43,8 +43,10 @@ export const AppButton: React.FC<AppButtonProps> = ({
 
   return (
     <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={title}
       pressedScale={0.97}
-      className={`h-[52px] rounded-xl flex-row items-center justify-center px-4 ${getVariantStyles()} ${
+      className={`min-h-[52px] py-2 rounded-xl flex-row items-center justify-center px-4 ${getVariantStyles()} ${
         className || ""
       }`}
       style={style}
@@ -54,7 +56,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
       {loading ? (
         <ActivityIndicator color={variant === "primary" ? "#ffffff" : "#0e7a52"} />
       ) : (
-        <AppText weight="bold" className={`text-[17px] ${getTextColor()}`}>
+        <AppText weight="bold" className={`text-[17px] flex-shrink text-center ${getTextColor()}`}>
           {title}
         </AppText>
       )}

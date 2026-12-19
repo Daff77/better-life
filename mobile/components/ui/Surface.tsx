@@ -87,7 +87,7 @@ export const RingButton: React.FC<RingButtonProps> = ({
   children,
 }) => {
   const dim = size === "sm" ? 36 : 44;
-  const hitDim = Math.max(44, dim);
+  const hitDim = Math.max(Platform.OS === "android" ? 48 : 44, dim);
   const skin =
     variant === "solid"
       ? "bg-card border border-line"
@@ -469,11 +469,11 @@ export const ListRow: React.FC<ListRowProps> = ({
     <>
       {resolvedLeading}
       <View className="flex-1 min-w-0">
-        <AppText weight="semibold" numberOfLines={2} className="text-[14.5px] text-ink leading-5">
+        <AppText weight="semibold" className="text-[14.5px] text-ink leading-5">
           {title}
         </AppText>
         {resolvedCaption ? (
-          <AppText weight="medium" numberOfLines={2} className="text-[12.5px] text-muted mt-0.5 leading-4" style={tnum}>
+          <AppText weight="medium" className="text-[12.5px] text-muted mt-0.5 leading-4" style={tnum}>
             {resolvedCaption}
           </AppText>
         ) : null}
@@ -843,12 +843,18 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
         }
       }}
       disabled={disabled}
-      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       pressedScale={0.95}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
       accessibilityLabel={accessibilityLabel}
-      style={{ opacity: disabled ? 0.5 : 1 }}
+      style={{
+        minWidth: 48,
+        minHeight: 48,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: disabled ? 0.5 : 1,
+      }}
     >
       <Animated.View
         style={[

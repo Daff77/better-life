@@ -126,7 +126,7 @@ export default function CommunityArticlesScreen() {
           <SearchField
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Cari artikel kesehatan, sumber, atau tips diet..."
+            placeholder="Cari artikel"
             accessibilityLabel="Cari artikel dan tips sehat"
           />
         </FadeInView>

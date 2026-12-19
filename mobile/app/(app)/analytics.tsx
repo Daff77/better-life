@@ -49,7 +49,10 @@ import {
   formatGrams,
   getAdherenceBadge,
   buildAccessibleDayDescription,
+  DailyAnalyticsPoint,
 } from "@/lib/analyticsDomain";
+import { formatShortDateRangeId } from "@/lib/dateFormat";
+
 import { shiftCalendarDateKey } from "@better-life/shared";
 import { accountRevision } from "@/lib/accountScope";
 import { showAlert } from "@/lib/confirm";
@@ -58,6 +61,14 @@ import {
   useRefetchWeeklySummaryOnNutritionChange,
   useWeeklySummary,
 } from "@/hooks/useActivityQuery";
+
+const ADHERENCE_LABELS_ID: Record<DailyAnalyticsPoint["adherenceStatus"], string> = {
+  on_target: "Sesuai target",
+  under_target: "Di bawah target",
+  over_target: "Di atas target",
+  no_data: "Belum tercatat",
+};
+const WEEKDAYS_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
 const barEaseOut = Easing.bezier(...MotionCurves.out);
 
@@ -331,7 +342,7 @@ export default function AnalyticsScreen() {
         <Surface>
           <CardHead
             title="Ringkasan mingguan (7 hari)"
-            subtitle={`${weeklyDigest.startDate} – ${weeklyDigest.endDate}`}
+            subtitle={formatShortDateRangeId(weeklyDigest.startDate, weeklyDigest.endDate)}
             right={
               <StatusPill
                 tone={weeklyDigest.loggedDaysCount > 0 ? "ok" : "neutral"}
@@ -860,7 +871,9 @@ export default function AnalyticsScreen() {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{ minWidth: "100%", paddingTop: 18, paddingBottom: 4 }}
                 >
-                  <View className="flex-row items-end gap-2.5 h-48 pb-7 pt-2 relative flex-1 justify-between">
+                  <View className="flex-row items-end h-48 pb-7 pt-2 relative flex-1 justify-between"
+                    style={{ gap: dailyTrends.length === 7 ? 6 : 10 }}
+                  >
                     {/* Vialo .bars__grid dashed horizontal reference lines */}
                     {[0.25, 0.5, 0.75, 1].map((step) => (
                       <View
@@ -941,7 +954,9 @@ export default function AnalyticsScreen() {
                                 isSelected ? "text-primary-dark" : "text-muted"
                               }`}
                             >
-                              {pt.dayLabel.split(" ")[0]}
+                              {dailyTrends.length === 7
+                                ? WEEKDAYS_ID[new Date(pt.date).getUTCDay()]
+                                : pt.date.slice(-2)}
                             </AppText>
                           </View>
                         </PressableScale>
@@ -952,32 +967,30 @@ export default function AnalyticsScreen() {
                 </View>
 
                 {/* Legend */}
-                <View className="flex-row items-center justify-between flex-wrap gap-3 pt-4 mt-2 border-t border-[#e6eae7]">
-                  <View className="flex-row items-center gap-4 flex-wrap">
-                    <View className="flex-row items-center gap-1.5">
-                      <View className="w-2.5 h-2.5 rounded-[3px] bg-[#0e7a52]" />
-                      <AppText weight="medium" className="text-xs text-[#56605a]">
-                        Sesuai target (±15%)
-                      </AppText>
-                    </View>
-                    <View className="flex-row items-center gap-1.5">
-                      <View className="w-2.5 h-2.5 rounded-[3px] bg-[#285c9c]" />
-                      <AppText weight="medium" className="text-xs text-[#56605a]">
-                        Di bawah target
-                      </AppText>
-                    </View>
-                    <View className="flex-row items-center gap-1.5">
-                      <View className="w-2.5 h-2.5 rounded-[3px] bg-[#f3b23c]" />
-                      <AppText weight="medium" className="text-xs text-[#56605a]">
-                        Di atas target
-                      </AppText>
-                    </View>
-                    <View className="flex-row items-center gap-1.5">
-                      <View className="w-2.5 h-2.5 rounded-[3px] bg-[#dfe6e1]" />
-                      <AppText weight="medium" className="text-xs text-[#56605a]">
-                        Belum tercatat
-                      </AppText>
-                    </View>
+                <View className="w-full flex-row flex-wrap gap-x-4 gap-y-2 pt-4 mt-2 border-t border-[#e6eae7]">
+                  <View className="flex-row items-center gap-1.5">
+                    <View className="w-2.5 h-2.5 rounded-[3px] bg-[#0e7a52] flex-shrink-0" />
+                    <AppText weight="medium" className="text-xs text-[#56605a]">
+                      Sesuai target (±15%)
+                    </AppText>
+                  </View>
+                  <View className="flex-row items-center gap-1.5">
+                    <View className="w-2.5 h-2.5 rounded-[3px] bg-[#285c9c] flex-shrink-0" />
+                    <AppText weight="medium" className="text-xs text-[#56605a]">
+                      Di bawah target
+                    </AppText>
+                  </View>
+                  <View className="flex-row items-center gap-1.5">
+                    <View className="w-2.5 h-2.5 rounded-[3px] bg-[#f3b23c] flex-shrink-0" />
+                    <AppText weight="medium" className="text-xs text-[#56605a]">
+                      Di atas target
+                    </AppText>
+                  </View>
+                  <View className="flex-row items-center gap-1.5">
+                    <View className="w-2.5 h-2.5 rounded-[3px] bg-[#dfe6e1] flex-shrink-0" />
+                    <AppText weight="medium" className="text-xs text-[#56605a]">
+                      Belum tercatat
+                    </AppText>
                   </View>
                 </View>
               </Surface>
@@ -988,16 +1001,20 @@ export default function AnalyticsScreen() {
               <FadeInView key={selectedPoint.date} duration={220} translateY={4}>
                 <Surface>
                   <CardHead
-                    title={`${selectedPoint.dayLabel} (${selectedPoint.date})`}
+                    title={formatShortDateRangeId(selectedPoint.date, selectedPoint.date)}
                     right={(() => {
-                      const badge = getAdherenceBadge(selectedPoint.adherenceStatus);
+                      const badgeLabel =
+                        ADHERENCE_LABELS_ID[selectedPoint.adherenceStatus] ??
+                        getAdherenceBadge(selectedPoint.adherenceStatus).label;
                       const tone =
                         selectedPoint.adherenceStatus === "on_target"
                           ? "ok"
                           : selectedPoint.adherenceStatus === "over_target"
                           ? "warn"
+                          : selectedPoint.adherenceStatus === "no_data"
+                          ? "neutral"
                           : "info";
-                      return <StatusPill tone={tone} label={badge.label} />;
+                      return <StatusPill tone={tone} label={badgeLabel} />;
                     })()}
                   />
 
@@ -1307,7 +1324,7 @@ export default function AnalyticsScreen() {
                         : range === "30d"
                         ? "30 hari"
                         : analyticsData?.startDate && analyticsData?.endDate
-                        ? `${analyticsData.startDate} s/d ${analyticsData.endDate}`
+                        ? formatShortDateRangeId(analyticsData.startDate, analyticsData.endDate)
                         : "rentang khusus"
                     }`}
                     right={

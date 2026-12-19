@@ -55,7 +55,7 @@ const BUDGETS = [
 const tnum = { fontVariant: ["tabular-nums" as const] };
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
-const GRID_COLUMN_WRAPPER_STYLE = { marginHorizontal: -8 } as const;
+const GRID_COLUMN_WRAPPER_STYLE = { marginHorizontal: -8, alignItems: "stretch" } as const;
 const mealKeyExtractor = (item: FoodItem) => item.id;
 
 const MealListItem: React.FC<{
@@ -103,7 +103,7 @@ const MealListItem: React.FC<{
     }
 
     return (
-      <View style={{ flex: 1 / numColumns }} className="mb-4 px-2">
+      <View style={{ flex: 1 / numColumns, alignSelf: "stretch" }} className="mb-4 px-2">
         <MealCard
           layout="stack"
           title={meal.title}
@@ -354,7 +354,7 @@ export default function MealsScreen() {
       <SearchField
         value={searchQuery}
         onChangeText={setSearchQuery}
-        placeholder="Cari menu, misal tempe atau oatmeal"
+        placeholder="Cari menu"
         accessibilityLabel="Cari menu makanan"
       />
 
@@ -428,6 +428,11 @@ export default function MealsScreen() {
             label={favorites.length > 0 ? `Favorit (${favorites.length})` : "Favorit"}
             selected={favoritesOnly}
             onPress={() => setFavoritesOnly((prev) => !prev)}
+          />
+          <FilterChip
+            label="Foto makanan"
+            selected={false}
+            onPress={() => router.push({ pathname: "/(app)/assistant", params: { mode: "photo", mealTime: selectedSlot } })}
           />
           <View className="w-px h-5 bg-line-2 mx-1" />
           {BUDGETS.map((b) => (

@@ -37,7 +37,7 @@ const ILLUSTRATED_CATEGORIES = [
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
-const GRID_COLUMN_WRAPPER_STYLE = { marginHorizontal: -8 } as const;
+const GRID_COLUMN_WRAPPER_STYLE = { marginHorizontal: -8, alignItems: "stretch" } as const;
 const recipeKeyExtractor = (item: FoodItem) => item.id;
 
 const RecipeListItem: React.FC<{
@@ -70,7 +70,7 @@ const RecipeListItem: React.FC<{
 
     return (
       <View
-        style={numColumns > 1 ? { flex: 1 / numColumns } : undefined}
+        style={numColumns > 1 ? { flex: 1 / numColumns, alignSelf: "stretch" } : undefined}
         className={isMobileStack ? "w-full mb-3.5" : "px-2 mb-4"}
       >
         <RecipeCard
@@ -216,7 +216,7 @@ export default function RecipesScreen() {
       <SearchField
         value={searchQuery}
         onChangeText={setSearchQuery}
-        placeholder="Cari resep, misal salad, sup, atau salmon"
+        placeholder="Cari resep"
         accessibilityLabel="Cari resep sehat"
       />
 

@@ -4,10 +4,11 @@ import {
   ScrollView,
   TextInput,
   Platform,
-  KeyboardAvoidingView,
   Image,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "./AppText";
 import { ModalSheet } from "./ModalSheet";
 import { PressableScale } from "./PressableScale";
@@ -125,6 +126,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
   onRecipeCreated,
 }) => {
   const addCustomRecipe = useCustomRecipesStore((state) => state.addCustomRecipe);
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const pinFooter = windowHeight >= 620;
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<FoodItem["category"]>("Lunch");
@@ -140,6 +144,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
   const [urlDraft, setUrlDraft] = useState<string>("");
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
+  const [previewImgFailed, setPreviewImgFailed] = useState(false);
 
   // Ingredient input fields (user simply types ingredient name & grams)
   const [ingNameInput, setIngNameInput] = useState("");
@@ -406,9 +411,14 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     onClose();
   };
 
+  useEffect(() => {
+    setPreviewImgFailed(false);
+  }, [imageUrl, category]);
+
   const trimmedPreviewUri = imageUrl.trim();
   const isSafePreviewUri =
     Boolean(trimmedPreviewUri) &&
+    !previewImgFailed &&
     (isSafeImageUrl(trimmedPreviewUri) || isLocalUploadedUri(trimmedPreviewUri));
   const previewImageSource = useMemo(
     () => (isSafePreviewUri ? { uri: trimmedPreviewUri } : getMealLogImage(category)),
@@ -419,20 +429,33 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     [imageUrl]
   );
 
+  const bottomPadding = Platform.OS === "web" ? 20 : Math.max(insets.bottom, 20);
+
+  const footerActions = (
+    <View className="flex-row gap-2.5">
+      <PillButton label="Batal" onPress={onClose} className="flex-1" />
+      <PillButton
+        label={isSaving ? "Menyimpan..." : "Simpan"}
+        disabled={isSaving || isPickingPhoto}
+        variant="primary"
+        icon="check"
+        onPress={handleSaveRecipe}
+        className="flex-1"
+      />
+    </View>
+  );
+
   return (
     <ModalSheet
       visible={visible}
       onClose={onClose}
       variant="sheet"
       accessibilityLabel="Tambah Resep"
-      contentClassName="w-full max-w-[520px] max-h-[90%] bg-card rounded-t-[28px] sm:rounded-[28px] border border-line overflow-hidden"
+      contentClassName="w-full max-w-[520px] bg-card rounded-t-[28px] sm:rounded-[28px] border border-line overflow-hidden"
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="w-full max-h-full"
-      >
+      <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
         {/* Minimalist Header */}
-        <View className="flex-row items-center justify-between px-5 pt-2.5 pb-3 border-b border-line">
+        <View className="flex-row items-center justify-between px-5 pt-2.5 pb-3 border-b border-line flex-shrink-0">
           <AppText
             weight="semibold"
             className="text-[19px] text-ink"
@@ -444,10 +467,15 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
         </View>
 
         <ScrollView
+          style={{ flexShrink: 1, minHeight: 0 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ padding: 18, paddingBottom: 24 }}
-            >
+          contentContainerStyle={{
+            paddingHorizontal: 18,
+            paddingTop: 18,
+            paddingBottom: pinFooter ? 20 : bottomPadding + 12,
+          }}
+        >
               {errorMsg && (
                 <View className="p-3 mb-4 rounded-2xl bg-bad-soft border border-bad/20">
                   <AppText weight="semibold" className="text-[12.5px] text-bad text-center">
@@ -464,6 +492,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                     style={FULL_IMAGE_STYLE}
                     resizeMode="cover"
                     fadeDuration={ANDROID_ZERO_FADE}
+                    onError={() => {
+                      if (trimmedPreviewUri) setPreviewImgFailed(true);
+                    }}
                   />
 
                   {/* Calorie Badge on Image */}
@@ -1066,19 +1097,18 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
               </View>
 
               {/* Minimalist Save Action */}
-              <View className="flex-row gap-2.5">
-                <PillButton label="Batal" onPress={onClose} className="flex-1" />
-                <PillButton
-                  label={isSaving ? "Menyimpan..." : "Simpan"}
-                  disabled={isSaving || isPickingPhoto}
-                  variant="primary"
-                  icon="check"
-                  onPress={handleSaveRecipe}
-                  className="flex-1"
-                />
-              </View>
+              {!pinFooter && footerActions}
         </ScrollView>
-      </KeyboardAvoidingView>
+
+        {pinFooter && (
+          <View
+            style={{ paddingBottom: bottomPadding }}
+            className="px-5 pt-3 border-t border-line bg-card flex-shrink-0"
+          >
+            {footerActions}
+          </View>
+        )}
+      </View>
     </ModalSheet>
   );
 });

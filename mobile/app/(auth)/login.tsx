@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { View, Image, Platform } from "react-native";
+import { View, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import {
   AppText,
@@ -23,6 +23,8 @@ const WORDMARK_STYLE = { width: 132, height: 42 } as const;
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { height } = useWindowDimensions();
+  const shortScreen = height < 640;
   const login = useAuthStore((state) => state.login);
   const sessionNotice = useAuthStore((state) => state.sessionNotice);
   const clearSessionNotice = useAuthStore((state) => state.clearSessionNotice);
@@ -101,9 +103,20 @@ export default function LoginScreen() {
     }
   };
 
+  const wordmark = (
+    <Image
+      source={BrandImages.wordmarkPng}
+      style={WORDMARK_STYLE}
+      resizeMode="contain"
+      fadeDuration={ANDROID_ZERO_FADE}
+      accessibilityLabel="Better Life Logo"
+    />
+  );
+
   return (
     <FlowScreen
       onBack={handleBack}
+      topRight={shortScreen ? wordmark : undefined}
       footer={
         <View className="gap-2.5">
           <Button
@@ -126,16 +139,7 @@ export default function LoginScreen() {
       }
     >
       <FadeInView index={0}>
-        <View className="flex-row items-center gap-2.5 mb-4">
-          <Image
-            source={BrandImages.wordmarkPng}
-            style={WORDMARK_STYLE}
-            resizeMode="contain"
-            fadeDuration={ANDROID_ZERO_FADE}
-            accessibilityLabel="Better Life Logo"
-          />
-        </View>
-
+        {!shortScreen && <View className="mb-4">{wordmark}</View>}
         <FlowTitle
           title="Masuk ke akun Anda"
         />
@@ -144,7 +148,7 @@ export default function LoginScreen() {
       <FormAlert message={generalError || sessionNotice || ""} />
 
       <FadeInView index={1}>
-        <View className="gap-4">
+        <View className={shortScreen ? "gap-2.5" : "gap-4"}>
           <TextField
             label="Email atau Username"
             icon="user"
@@ -187,7 +191,7 @@ export default function LoginScreen() {
 
         {supportsGoogleSignIn() && (
           <>
-            <Divider label="ATAU" className="my-5" />
+            <Divider label="ATAU" className={shortScreen ? "my-3" : "my-5"} />
 
             <PressableScale
               onPress={() => setShowGoogleModal(true)}
@@ -197,7 +201,7 @@ export default function LoginScreen() {
                 borderWidth: 1,
                 borderColor: "#d5dbd7",
               }}
-              className="w-full h-[52px] flex-row items-center justify-center rounded-full gap-x-3 mt-1"
+              className={`w-full ${shortScreen ? "h-[48px]" : "h-[52px]"} flex-row items-center justify-center rounded-full gap-x-3 mt-0.5`}
               accessibilityRole="button"
               accessibilityLabel="Masuk dengan Google"
             >

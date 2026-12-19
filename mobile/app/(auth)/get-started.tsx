@@ -17,6 +17,7 @@ export default function GetStartedScreen() {
   const router = useRouter();
   const { height } = useWindowDimensions();
   const compact = height < 720;
+  const shortScreen = height < 640;
 
   return (
     <FlowScreen
@@ -39,7 +40,7 @@ export default function GetStartedScreen() {
       }
     >
       <FadeInView index={0}>
-        <View className="flex-row items-center justify-between mb-5">
+        <View className={`flex-row items-center justify-between ${shortScreen ? "mb-2.5" : "mb-5"}`}>
           <Image
             source={BrandImages.wordmarkPng}
             style={WORDMARK_STYLE}
@@ -56,7 +57,7 @@ export default function GetStartedScreen() {
       <FadeInView index={1}>
         <View
           className="w-full self-center rounded-[22px] overflow-hidden"
-          style={{ maxWidth: compact ? 248 : 336, aspectRatio: 4 / 3 }}
+          style={{ maxWidth: shortScreen ? 188 : compact ? 248 : 336, aspectRatio: 4 / 3 }}
         >
           <Image
             source={BrandImages.onboardingPng}
@@ -73,23 +74,27 @@ export default function GetStartedScreen() {
       <FadeInView index={2}>
         <AppText
           weight="semibold"
-          className="text-ink mt-7"
-          style={{ fontSize: compact ? 28 : 32, lineHeight: compact ? 33 : 37, letterSpacing: -0.9 }}
+          className={`text-ink ${shortScreen ? "mt-3.5" : "mt-7"}`}
+          style={{
+            fontSize: shortScreen ? 24 : compact ? 28 : 32,
+            lineHeight: shortScreen ? 29 : compact ? 33 : 37,
+            letterSpacing: -0.9,
+          }}
           accessibilityRole="header"
         >
           Makan lebih terarah setiap hari.
         </AppText>
-        <AppText weight="medium" className="text-[15px] text-muted mt-2.5" style={{ lineHeight: 21 }}>
+        <AppText weight="medium" className={`text-[15px] text-muted ${shortScreen ? "mt-1.5" : "mt-2.5"}`} style={{ lineHeight: 21 }}>
           Hitung target, catat asupan, dan pilih menu sesuai kebutuhan.
         </AppText>
       </FadeInView>
 
       <FadeInView index={3}>
-        <View className="mt-6">
+        <View className={shortScreen ? "mt-3" : "mt-6"}>
           {FACTS.map((f, i) => (
             <View
               key={f.icon}
-              className={`flex-row items-center gap-3.5 py-3 ${i < FACTS.length - 1 ? "border-b border-line" : ""}`}
+              className={`flex-row items-center gap-3.5 ${shortScreen ? "py-2" : "py-3"} ${i < FACTS.length - 1 ? "border-b border-line" : ""}`}
             >
               <View className="w-9 h-9 rounded-full bg-primary-light items-center justify-center">
                 <LineIcon name={f.icon} size={18} color="#0b6b47" />

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Keyboard,
   Modal,
   PanResponder,
   Platform,
@@ -8,7 +9,9 @@ import {
   StyleSheet,
   View,
   ViewStyle,
+  useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Easing,
   cancelAnimation,
@@ -77,7 +80,11 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
   children,
 }) => {
   const reduceMotion = Boolean(useReducedMotion());
+  const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [mounted, setMounted] = useState(visible);
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  const [layoutHeight, setLayoutHeight] = useState(0);
   const mountedRef = useRef(visible);
 
   const backdropProgress = useSharedValue(visible ? 1 : 0);
@@ -181,6 +188,28 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
     };
   }, [visible, dismissible]);
 
+  useEffect(() => {
+    if (!visible || Platform.OS === "web") {
+      setKeyboardTop(null);
+      return;
+    }
+
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardTop(e.endCoordinates.screenY);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardTop(null);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
+
   const finishDragDismiss = () => {
     onCloseRef.current();
   };
@@ -277,6 +306,40 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
       ? "justify-center items-center p-5"
       : "justify-end sm:justify-center sm:items-center sm:p-6";
 
+  // Explicit pixel maxHeight ensures nested ScrollViews receive a firm constraint
+  // across Web, Android, and iOS while reserving space for safe areas and the keyboard.
+  // Android can already resize the modal for the IME. Reserve only the part
+  // overlapping its measured bounds to avoid subtracting the keyboard twice.
+  const panelHeight = layoutHeight || windowHeight;
+  const keyboardHeight = keyboardTop == null ? 0 : Math.max(0, panelHeight - keyboardTop);
+  const topReserve = variant === "dialog" ? Math.max(insets.top, 20) : Math.max(insets.top, 16);
+  const bottomReserve =
+    keyboardHeight > 0
+      ? keyboardHeight
+      : variant === "dialog"
+      ? Math.max(insets.bottom, 20)
+      : 0;
+  const maxPanelHeight = Math.max(
+    0,
+    Math.floor(
+      Math.min(
+        panelHeight - topReserve - bottomReserve - (variant === "dialog" ? 16 : 8),
+        panelHeight * (variant === "dialog" ? 0.9 : 0.92)
+      )
+    )
+  );
+
+  const resolvedPanelStyle: StyleProp<ViewStyle> = [
+    {
+      display: "flex",
+      flexDirection: "column",
+      flexShrink: 1,
+      minHeight: 0,
+      maxHeight: maxPanelHeight,
+    },
+    contentStyle,
+  ];
+
   return (
     <Modal
       visible={mounted}
@@ -288,8 +351,10 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
       }}
     >
       <AnimatedView
+        onLayout={event => setLayoutHeight(event.nativeEvent.layout.height)}
         animatedStyle={backdropAnimatedStyle}
         className={`flex-1 bg-[#264d3d]/40 ${alignmentClasses} ${backdropClassName}`.trim()}
+        style={keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
       >
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -302,14 +367,14 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
         <AnimatedView
           animatedStyle={panelAnimatedStyle}
           className={contentClassName}
-          style={contentStyle}
+          style={resolvedPanelStyle}
           accessibilityViewIsModal
           accessibilityLabel={accessibilityLabel}
         >
           {resolvedShowHandle ? (
             <View
               {...(panResponder ? panResponder.panHandlers : undefined)}
-              className="items-center pt-3 pb-2.5 sm:hidden"
+              className="items-center pt-3 pb-2.5 sm:hidden flex-shrink-0"
             >
               <View style={SHEET_HANDLE_STYLE} />
             </View>

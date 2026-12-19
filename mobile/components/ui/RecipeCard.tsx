@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   TouchableOpacityProps,
@@ -61,9 +61,17 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   onPress,
   className,
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl, imageSource, category, svgName]);
+
   const effectiveImageSource = useMemo(
-    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealLogImage(category || svgName)),
-    [imageSource, imageUrl, category, svgName]
+    () =>
+      imageSource ||
+      (imageUrl && !imgFailed ? { uri: imageUrl } : getMealLogImage(category || svgName)),
+    [imageSource, imageUrl, imgFailed, category, svgName]
   );
 
   const hasMacros =
@@ -73,19 +81,24 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
     <PressableScale
       onPress={onPress}
       pressedScale={0.985}
-      className={`bg-card rounded-[20px] border border-line overflow-hidden ${className || ""}`}
+      className={`flex-1 bg-card rounded-[20px] border border-line overflow-hidden ${className || ""}`}
       style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${calories} kalori, ${prepTimeMinutes} menit${
         isLocked ? ", resep premium terkunci" : ""
       }`}
     >
-      <View className="h-[154px] w-full bg-card-2 items-center justify-center">
+      <View className="h-[154px] w-full bg-card-2 items-center justify-center flex-shrink-0">
         <Image
           source={effectiveImageSource}
           style={FULL_IMAGE_STYLE}
           resizeMode="cover"
           fadeDuration={ANDROID_ZERO_FADE}
+          onError={() => {
+            if (imageUrl && !imageSource) {
+              setImgFailed(true);
+            }
+          }}
         />
 
         {(isCustom || isPremium) && (
@@ -114,26 +127,28 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
         )}
       </View>
 
-      <View className="px-4 pt-3 pb-3.5">
-        <AppText weight="semibold" numberOfLines={1} className="text-[12px] text-muted">
-          {mealLabel(category)} · {prepTimeMinutes} mnt · {DIFFICULTY_LABELS[difficulty] ?? difficulty}
-        </AppText>
-        <AppText
-          weight="semibold"
-          numberOfLines={2}
-          className="text-[16px] text-ink leading-5 mt-1"
-        >
-          {title}
-        </AppText>
-        {Boolean(description) && (
-          <AppText
-            weight="regular"
-            numberOfLines={1}
-            className="text-[12.5px] text-muted mt-0.5"
-          >
-            {description}
+      <View className="flex-1 justify-between px-4 pt-3 pb-3.5">
+        <View>
+          <AppText weight="semibold" numberOfLines={1} className="text-[12px] text-muted">
+            {mealLabel(category)} · {prepTimeMinutes} mnt · {DIFFICULTY_LABELS[difficulty] ?? difficulty}
           </AppText>
-        )}
+          <AppText
+            weight="semibold"
+            numberOfLines={2}
+            className="text-[16px] text-ink leading-5 mt-1"
+          >
+            {title}
+          </AppText>
+          {Boolean(description) && (
+            <AppText
+              weight="regular"
+              numberOfLines={1}
+              className="text-[12.5px] text-muted mt-0.5"
+            >
+              {description}
+            </AppText>
+          )}
+        </View>
         <View className="flex-row items-center justify-between mt-2.5 pt-2 border-t border-line">
           <View className="flex-row items-center gap-2 flex-1 min-w-0 mr-2">
             <AppText

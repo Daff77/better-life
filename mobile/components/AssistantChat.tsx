@@ -447,7 +447,7 @@ export function AssistantChat({ request }: Props) {
         variant="dialog"
         showHandle={false}
         accessibilityLabel="Riwayat chat"
-        contentClassName="w-full max-w-[520px] max-h-[80%] bg-card rounded-[24px] p-5"
+        contentClassName="w-full max-w-[520px] bg-card rounded-[24px] p-5"
         contentStyle={{ gap: 12 }}
       >
         <View
@@ -471,6 +471,7 @@ export function AssistantChat({ request }: Props) {
         </View>
         <FlatList
           data={threads}
+          style={{ flexShrink: 1, minHeight: 0 }}
           keyExtractor={(thread) => thread.id}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={

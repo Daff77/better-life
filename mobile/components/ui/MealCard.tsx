@@ -1,10 +1,11 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Image,
   ImageSourcePropType,
   ActivityIndicator,
   Platform,
+  useWindowDimensions,
 } from "react-native";
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
@@ -59,9 +60,19 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   className,
 }) => {
   const displayTitle = title || mealType;
+  const { width } = useWindowDimensions();
+  const stackRowMeta = layout === "row" && width < 420;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl, imageSource, mealType]);
+
   const effectiveImageSource = useMemo(
-    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealLogImage(mealType)),
-    [imageSource, imageUrl, mealType]
+    () =>
+      imageSource ||
+      (imageUrl && !imgFailed ? { uri: imageUrl } : getMealLogImage(mealType)),
+    [imageSource, imageUrl, imgFailed, mealType]
   );
 
   const meta = [mealLabel(mealType), prepTimeMinutes ? `${prepTimeMinutes} mnt` : null]
@@ -76,6 +87,11 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       style={FULL_IMAGE_STYLE}
       resizeMode="cover"
       fadeDuration={ANDROID_ZERO_FADE}
+      onError={() => {
+        if (imageUrl && !imageSource) {
+          setImgFailed(true);
+        }
+      }}
     />
   );
 
@@ -117,6 +133,52 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   ) : null;
 
   if (layout === "row") {
+    if (stackRowMeta) {
+      return (
+        <View
+          className={`w-full bg-card rounded-[18px] border border-line p-2.5 gap-2.5 ${className || ""}`}
+          style={{ boxShadow: SURFACE_SHADOW } as any}
+        >
+          <PressableScale
+            onPress={onPress}
+            pressedScale={0.985}
+            className="w-full flex-row items-center min-w-0"
+            accessibilityRole="button"
+            accessibilityLabel={`${displayTitle}, ${calories} kalori`}
+          >
+            <View className="w-16 h-16 rounded-[13px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
+              {artwork}
+            </View>
+            <View className="flex-1 min-w-0 ml-3">
+              <AppText weight="medium" numberOfLines={1} className="text-[11.5px] text-muted">
+                {meta}
+              </AppText>
+              <AppText weight="semibold" numberOfLines={2} className="text-[14.5px] text-ink leading-[19px] mt-0.5">
+                {displayTitle}
+              </AppText>
+            </View>
+          </PressableScale>
+
+          <View className="flex-row items-center justify-between gap-2 pt-2 border-t border-line">
+            <View className="flex-1 min-w-0">
+              <AppText weight="bold" className="text-[13px] text-primary-text" style={tnum}>
+                {calories} kcal
+              </AppText>
+              {estimatedCostIdr !== undefined && (
+                <AppText weight="medium" className="text-[12px] text-muted" style={tnum}>
+                  Rp {estimatedCostIdr.toLocaleString("id-ID")}
+                </AppText>
+              )}
+            </View>
+            <View className="flex-row items-center gap-2 flex-shrink-0">
+              {favoriteButton}
+              {logButton}
+            </View>
+          </View>
+        </View>
+      );
+    }
+
     return (
       <View
         className={`w-full flex-row items-center bg-card rounded-[18px] border border-line p-2.5 pr-3 ${className || ""}`}
@@ -161,12 +223,13 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
 
   return (
     <View
-      className={`w-full bg-card rounded-[18px] overflow-hidden border border-line ${className || ""}`}
+      className={`w-full flex-1 justify-between bg-card rounded-[18px] overflow-hidden border border-line ${className || ""}`}
       style={{ boxShadow: SURFACE_SHADOW } as any}
     >
       <PressableScale
         onPress={onPress}
         pressedScale={0.985}
+        className="flex-1"
         accessibilityRole="button"
         accessibilityLabel={`${displayTitle}, ${calories} kalori`}
       >

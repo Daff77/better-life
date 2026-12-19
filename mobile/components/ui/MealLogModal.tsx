@@ -3,12 +3,13 @@ import {
   View,
   Image,
   Pressable,
-  KeyboardAvoidingView,
   ScrollView,
   TextInput,
   Platform,
   ViewStyle,
+  useWindowDimensions,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   Easing,
@@ -29,6 +30,7 @@ import { getMealLogImage } from "@/constants/Assets";
 import { Colors } from "@/constants/DesignTokens";
 import { mealLabel } from "@/constants/MealLabels";
 import type { FoodItem } from "@/data/mockRecipes";
+import { favoriteToFoodItem, useFavoritesStore } from "@/stores/useFavoritesStore";
 import { useRecipes } from "@/hooks/useRecipesQuery";
 import { JournalCategory, JournalEntry } from "@/lib/schemas";
 import { useJournalStore } from "@/stores/useJournalStore";
@@ -218,7 +220,16 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   onSuccess,
 }) => {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { height: windowHeight } = useWindowDimensions();
+  const pinFooter = windowHeight >= 620;
   const [quantity, setQuantity] = useState<number>(1);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const favorites = useFavoritesStore(state => state.favorites);
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+  const markImageFailed = (uri: string) => {
+    setFailedUrls(prev => prev[uri] ? prev : { ...prev, [uri]: true });
+  };
   const reduced = useReducedMotion();
   const quantityOffset = useSharedValue(0);
   const quantityStyle = useAnimatedStyle(() => ({
@@ -248,12 +259,14 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   }, [visible, meal]);
 
   useEffect(() => {
+    if (!visible) setFailedUrls(prev => Object.keys(prev).length ? {} : prev);
     if (visible && meal) {
       setQuantity(1);
       setIsSubmitting(false);
       setConfirmation(null);
       setErrorMessage(null);
       setIsCustomMode(false);
+      setFavoritesOnly(false);
 
       const initialCategory: JournalCategory =
         meal.category === "Breakfast" ||
@@ -286,6 +299,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   const { data: recipes } = useRecipes();
   const menuOptions = useMemo(() => {
     if (!meal) return [];
+    if (favoritesOnly) return favorites.map(fav =>
+      recipes.find(recipe => recipe.id === fav.itemId) ?? favoriteToFoodItem(fav)
+    );
     const key = isDrinkSlot ? "Drink" : selectedMealType || "Breakfast";
     const presets = QUICK_MENU_PRESETS[key] ?? [];
     const list = [...presets, ...recipes.filter((recipe) => recipe.category === key)];
@@ -294,21 +310,21 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
       return [meal, ...list];
     }
     return list;
-  }, [meal, isDrinkSlot, selectedMealType, isSlotTrigger, recipes]);
+  }, [meal, isDrinkSlot, selectedMealType, isSlotTrigger, recipes, favoritesOnly, favorites]);
 
   const menuImageSources = useMemo(
     () =>
       menuOptions.map((item) =>
-        item.imageUrl
+        item.imageUrl && !failedUrls[item.imageUrl]
           ? { uri: item.imageUrl }
           : getMealLogImage(item.svgIcon === "Drinks" ? "Drinks" : item.category)
       ),
-    [menuOptions]
+    [menuOptions, failedUrls]
   );
 
   const heroImageSource = useMemo(() => {
     if (!currentMeal) return getMealLogImage("Breakfast");
-    if (!isCustomMode && currentMeal.imageUrl) {
+    if (!isCustomMode && currentMeal.imageUrl && !failedUrls[currentMeal.imageUrl]) {
       return { uri: currentMeal.imageUrl };
     }
     return getMealLogImage(
@@ -318,12 +334,26 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     );
   }, [
     isCustomMode,
+    failedUrls,
     currentMeal?.imageUrl,
     currentMeal?.svgIcon,
     currentMeal?.category,
     isDrinkSlot,
     selectedMealType,
   ]);
+
+  const perServingGrams = useMemo(() => {
+    if (isCustomMode || !currentMeal?.ingredients?.length) return null;
+    let sum = 0;
+    for (const ing of currentMeal.ingredients) {
+      const m = /^(\d+(?:[.,]\d+)?)\s*g(?:ram)?$/i.exec((ing.amount || "").trim());
+      if (!m) return null;
+      const val = Number(m[1].replace(",", "."));
+      if (!Number.isFinite(val) || val <= 0) return null;
+      sum += val;
+    }
+    return sum > 0 ? Math.round(sum) : null;
+  }, [isCustomMode, currentMeal?.ingredients]);
 
   if (!meal || !currentMeal) return null;
 
@@ -339,6 +369,10 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     : currentMeal.calories || 0;
 
   const totalCalories = Math.round(baseCalories * quantity);
+
+  const portionSummaryText = perServingGrams
+    ? `${quantity} × ${perServingGrams} g = ${Math.round(perServingGrams * quantity)} g`
+    : `${quantity} × 1 porsi`;
 
   // Scale macros proportionally when custom calories are edited
   const calorieRatio =
@@ -387,8 +421,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
   const handleMealTimeChange = (type: JournalCategory) => {
     setSelectedMealType(type);
+    if (favoritesOnly) return;
     // If opened from a Home slot card and not in custom mode, update preset to match the chosen meal time
-    if (isSlotTrigger && !isDrinkSlot && !isCustomMode) {
+    if (isSlotTrigger && !isDrinkSlot && !isCustomMode && activeMeal === QUICK_MENU_PRESETS[selectedMealType || "Breakfast"]?.[0]) {
       const nextList = QUICK_MENU_PRESETS[type] || [];
       if (nextList.length > 0) {
         setActiveMeal(nextList[0]);
@@ -454,32 +489,53 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     }
   };
 
+  const bottomPadding = Platform.OS === "web" ? 20 : Math.max(insets.bottom, 16);
+
+  const submitButton = (
+    <PillButton
+      label={isSubmitting ? "Menyimpan..." : "Simpan"}
+      variant="primary"
+      icon="check"
+      disabled={!isFormValid}
+      onPress={handleLog}
+      className="w-full"
+      accessibilityLabel="Simpan"
+    />
+  );
+
   return (
     <ModalSheet
       visible={visible}
       onClose={onClose}
       variant="sheet"
       accessibilityLabel="Catat makan"
-      contentClassName="w-full max-w-[480px] max-h-[92%] bg-card rounded-t-[26px] sm:rounded-[26px] border-t sm:border border-line overflow-hidden"
+      contentClassName="w-full max-w-[480px] bg-card rounded-t-[26px] sm:rounded-[26px] border-t sm:border border-line overflow-hidden"
       contentStyle={SURFACE_SHADOW ? ({ boxShadow: SURFACE_SHADOW } as ViewStyle) : undefined}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="w-full max-h-full"
-      >
-        <View
-          style={{ paddingBottom: Platform.OS === "web" ? 20 : Math.max(insets.bottom, 16) }}
-          className="w-full px-5 pt-2"
-        >
-          {/* Header */}
-          <View className="flex-row justify-between items-center pb-3 border-b border-line">
-            <AppText weight="semibold" className="text-[19px] text-ink" style={{ letterSpacing: -0.3 }}>
-              {journalDate === today ? "Catat makan" : `Catat makan · ${journalDate}`}
-            </AppText>
-            <RingButton icon="close" accessibilityLabel="Tutup" onPress={onClose} />
-          </View>
+      <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
+        {/* Header */}
+        <View className="flex-row justify-between items-center px-5 pt-2 pb-3 border-b border-line flex-shrink-0 gap-2">
+          <AppText
+            weight="semibold"
+            numberOfLines={2}
+            className="text-[19px] text-ink flex-1 min-w-0"
+            style={{ letterSpacing: -0.3 }}
+          >
+            {journalDate === today ? "Catat makan" : `Catat makan · ${journalDate}`}
+          </AppText>
+          <RingButton icon="close" accessibilityLabel="Tutup" onPress={onClose} />
+        </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" className="flex-shrink">
+        <ScrollView
+          style={{ flexShrink: 1, minHeight: 0 }}
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            paddingTop: 14,
+            paddingBottom: pinFooter && !confirmation ? 16 : bottomPadding,
+          }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
               {confirmation ? (
                 <View accessibilityLiveRegion="polite" className="my-5 p-6 rounded-[20px] bg-primary-light items-center justify-center">
                   <View className="w-12 h-12 rounded-full bg-primary items-center justify-center mb-3">
@@ -493,7 +549,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                   </AppText>
                 </View>
               ) : (
-                <View className="pt-3.5 gap-3.5">
+                <View className="gap-3.5">
                   {errorMessage && (
                     <View className="p-3 bg-bad-soft rounded-2xl">
                       <AppText weight="semibold" className="text-xs text-bad text-center">
@@ -502,17 +558,34 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                     </View>
                   )}
 
-                  {/* Quick Menu Selector Strip: Resolves "apa yang dicatat / mana nama makanannya" */}
+                  {isSlotTrigger && (
+                    <View className="flex-row flex-wrap gap-2">
+                      <PillButton label="Cari" icon="search" accessibilityLabel="Cari makanan lain"
+                        onPress={() => {
+                          onClose();
+                          router.push("/(app)/(tabs)/meals");
+                        }} />
+                      <PillButton label="Favorit" variant={favoritesOnly ? "soft" : "plain"}
+                        accessibilityLabel="Favorit" onPress={() => setFavoritesOnly(prev => !prev)} />
+                      <PillButton label="Foto" icon="camera" accessibilityLabel="Estimasi dari foto makanan"
+                        onPress={() => {
+                          onClose();
+                          router.push({ pathname: "/(app)/assistant", params: {
+                            mode: "photo", mealTime: selectedMealType ?? "Lunch", date: journalDate,
+                          } });
+                        }} />
+                    </View>
+                  )}
                   <View>
-                    <View className="flex-row items-center justify-between mb-2">
-                      <AppText weight="semibold" className="text-[13px] text-ink">
-                        {isDrinkSlot ? "Pilih minuman" : `Pilihan menu ${mealLabel(selectedMealType || "Breakfast").toLowerCase()}`}
+                    <View className="flex-row items-center justify-between gap-1 mb-2">
+                      <AppText weight="semibold" className="flex-1 min-w-0 text-[13px] text-ink">
+                        {favoritesOnly ? "Menu favorit" : isDrinkSlot ? "Pilih minuman" : `Menu ${mealLabel(selectedMealType || "Breakfast").toLowerCase()}`}
                       </AppText>
                       <Pressable
                         onPress={handleEnableCustomMode}
                         className="min-h-[44px] px-2 flex-row items-center justify-center gap-1"
                         accessibilityRole="button"
-                        accessibilityLabel="Ketik nama makanan sendiri"
+                        accessibilityLabel={isCustomMode ? "Pilih dari daftar" : "Ketik nama makanan sendiri"}
                       >
                         <LineIcon name="edit" size={12} color="#0e7a52" strokeWidth={2} />
                         <AppText weight="semibold" className="text-[12px] text-primary-text">
@@ -520,6 +593,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                         </AppText>
                       </Pressable>
                     </View>
+                    {favoritesOnly && !menuOptions.length && (
+                      <AppText className="text-muted text-sm">Belum ada favorit. Ketuk hati pada menu untuk menyimpannya.</AppText>
+                    )}
 
                     <ScrollView
                       horizontal
@@ -548,6 +624,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                                 style={FULL_IMAGE_STYLE}
                                 resizeMode="cover"
                                 fadeDuration={ANDROID_ZERO_FADE}
+                                onError={() => {
+                                  if (item.imageUrl) {
+                                    markImageFailed(item.imageUrl);
+                                  }
+                                }}
                               />
                             </View>
                             <View>
@@ -575,7 +656,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                     </ScrollView>
                   </View>
 
-                  {/* 1. Hero Meal & Live Nutrition Card (Preserving exact design from screenshot) */}
+                  {/* Selected food and nutrition for the chosen quantity. */}
                   <View className="rounded-[18px] bg-card-2 border border-line p-3.5">
                     <View className="flex-row items-center">
                       <View className="w-14 h-14 rounded-[14px] bg-card items-center justify-center mr-3 overflow-hidden flex-shrink-0 border border-line">
@@ -584,6 +665,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           style={FULL_IMAGE_STYLE}
                           resizeMode="cover"
                           fadeDuration={ANDROID_ZERO_FADE}
+                          onError={() => {
+                            if (!isCustomMode && currentMeal.imageUrl) {
+                              markImageFailed(currentMeal.imageUrl);
+                            }
+                          }}
                         />
                       </View>
 
@@ -595,7 +681,6 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                         />
                         <AppText
                           weight="semibold"
-                          numberOfLines={2}
                           className="text-[15.5px] text-ink leading-5 mt-1"
                         >
                           {resolvedTitle}
@@ -682,54 +767,61 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                   </View>
 
                   {/* 2. Single Unified Portion Control */}
-                  <View className="flex-row justify-between items-center rounded-[18px] bg-card border border-line px-3.5 py-2.5">
-                    <AppText weight="semibold" className="text-[14.5px] text-ink">
-                      Porsi
-                    </AppText>
-
-                    <View className="flex-row items-center bg-card-2 border border-line rounded-full p-1 gap-1 flex-shrink-0">
-                      <MealPressable
-                        onPress={() => adjustPortion(-0.5)}
-                        pressedScale={0.93}
-                        disabled={quantity <= 0.5 || isSubmitting}
-                        className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
-                        accessibilityRole="button"
-                        accessibilityLabel="Kurangi porsi"
-                      >
-                        <LineIcon
-                          name="minus"
-                          size={15}
-                          color={quantity <= 0.5 ? "#9aa39e" : "#121a16"}
-                          strokeWidth={2.2}
-                        />
-                      </MealPressable>
-
-                      <View className="w-14 items-center justify-center px-1">
-                        <Animated.View style={quantityStyle}>
-                          <AppText weight="bold" className="text-[15px] text-ink" style={tnum} accessibilityLiveRegion="polite">
-                            {quantity}x
-                          </AppText>
-                        </Animated.View>
-                        <AppText weight="medium" className="text-[10px] text-muted -mt-0.5">
-                          porsi
+                  <View className="rounded-[18px] bg-card border border-line px-3.5 py-2.5 gap-2">
+                    <View className="flex-row justify-between items-center gap-2">
+                      <View className="flex-1 min-w-0">
+                        <AppText weight="semibold" className="text-[14.5px] text-ink">
+                          Porsi
+                        </AppText>
+                        <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={tnum}>
+                          {portionSummaryText}
                         </AppText>
                       </View>
 
-                      <MealPressable
-                        onPress={() => adjustPortion(0.5)}
-                        pressedScale={0.93}
-                        disabled={quantity >= 10 || isSubmitting}
-                        className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
-                        accessibilityRole="button"
-                        accessibilityLabel="Tambah porsi"
-                      >
-                        <LineIcon
-                          name="plus"
-                          size={15}
-                          color={quantity >= 10 ? "#9aa39e" : "#121a16"}
-                          strokeWidth={2.2}
-                        />
-                      </MealPressable>
+                      <View className="flex-row items-center bg-card-2 border border-line rounded-full p-1 gap-1 flex-shrink-0">
+                        <MealPressable
+                          onPress={() => adjustPortion(-0.5)}
+                          pressedScale={0.93}
+                          disabled={quantity <= 0.5 || isSubmitting}
+                          className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
+                          accessibilityRole="button"
+                          accessibilityLabel="Kurangi porsi"
+                        >
+                          <LineIcon
+                            name="minus"
+                            size={15}
+                            color={quantity <= 0.5 ? "#9aa39e" : "#121a16"}
+                            strokeWidth={2.2}
+                          />
+                        </MealPressable>
+
+                        <View className="w-14 items-center justify-center px-1">
+                          <Animated.View style={quantityStyle}>
+                            <AppText weight="bold" className="text-[15px] text-ink" style={tnum} accessibilityLiveRegion="polite">
+                              {quantity}x
+                            </AppText>
+                          </Animated.View>
+                          <AppText weight="medium" className="text-[10px] text-muted -mt-0.5">
+                            porsi
+                          </AppText>
+                        </View>
+
+                        <MealPressable
+                          onPress={() => adjustPortion(0.5)}
+                          pressedScale={0.93}
+                          disabled={quantity >= 10 || isSubmitting}
+                          className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
+                          accessibilityRole="button"
+                          accessibilityLabel="Tambah porsi"
+                        >
+                          <LineIcon
+                            name="plus"
+                            size={15}
+                            color={quantity >= 10 ? "#9aa39e" : "#121a16"}
+                            strokeWidth={2.2}
+                          />
+                        </MealPressable>
+                      </View>
                     </View>
                   </View>
 
@@ -767,7 +859,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                                 </View>
                                 <AppText
                                   weight="semibold"
-                                  numberOfLines={1}
+                                  numberOfLines={2}
                                   className={`text-[13px] flex-1 ${isSelected ? "text-primary-dark" : "text-ink"}`}
                                 >
                                   {mealLabel(type)}
@@ -783,23 +875,20 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                     </View>
                   </View>
 
-                  {/* 4. Focused Primary Submit Action */}
-                  <View className="pt-1">
-                    <PillButton
-                      label={isSubmitting ? "Menyimpan..." : "Simpan"}
-                      variant="primary"
-                      icon="check"
-                      disabled={!isFormValid}
-                      onPress={handleLog}
-                      className="w-full"
-                      accessibilityLabel="Simpan"
-                    />
-                  </View>
+                  {!pinFooter && <View className="pt-1">{submitButton}</View>}
                 </View>
               )}
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
+        </ScrollView>
+
+        {pinFooter && !confirmation && (
+          <View
+            style={{ paddingBottom: bottomPadding }}
+            className="px-5 pt-3 border-t border-line bg-card flex-shrink-0"
+          >
+            {submitButton}
+          </View>
+        )}
+      </View>
     </ModalSheet>
   );
 });

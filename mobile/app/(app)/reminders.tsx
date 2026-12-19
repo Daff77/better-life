@@ -9,6 +9,7 @@ import {
   NativeScrollEvent,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
@@ -208,13 +209,13 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
         </View>
         <AppText
           weight="semibold"
-          numberOfLines={1}
-          className={`text-[14px] mt-0.5 ${active ? "text-ink" : "text-muted"}`}
+          numberOfLines={2}
+          className={`text-[14px] leading-[19px] mt-0.5 ${active ? "text-ink" : "text-muted"}`}
         >
           {label}
         </AppText>
         {subtitle && (
-          <AppText weight="medium" numberOfLines={1} className="text-[12px] text-muted mt-0.5">
+          <AppText weight="medium" numberOfLines={2} className="text-[12px] text-muted mt-0.5">
             {subtitle}
           </AppText>
         )}
@@ -235,6 +236,7 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
 
 export default function RemindersScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const {
     masterEnabled,
     waterReminderEnabled,
@@ -380,7 +382,7 @@ export default function RemindersScreen() {
                   <AppText weight="semibold" className="text-[15px] text-ink">
                     Semua pengingat
                   </AppText>
-                  <AppText weight="medium" numberOfLines={1} className="text-[12.5px] text-muted mt-0.5">
+                  <AppText weight="medium" numberOfLines={2} className="text-[12.5px] text-muted mt-0.5">
                     {masterEnabled
                       ? "Ketuk jam untuk mengubah waktu"
                       : "Semua notifikasi dibatalkan sementara"}
@@ -615,7 +617,15 @@ export default function RemindersScreen() {
         contentClassName="w-full max-w-md bg-card rounded-t-[28px] sm:rounded-[28px] border border-line overflow-hidden"
       >
         {editingTarget && (
-          <View className="w-full p-5 sm:p-6 pt-2">
+          <ScrollView
+            style={{ flexShrink: 1, minHeight: 0 }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: 20,
+              paddingTop: 8,
+              paddingBottom: Platform.OS === "web" ? 20 : Math.max(insets.bottom, 20),
+            }}
+          >
             <View className="items-center mb-4">
               {(() => {
                 const phase = getDayPhase(preview);
@@ -698,7 +708,7 @@ export default function RemindersScreen() {
                 className="flex-1"
               />
             </View>
-          </View>
+          </ScrollView>
         )}
       </ModalSheet>
     </ScreenWrapper>
