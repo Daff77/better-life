@@ -103,12 +103,6 @@ export default function LoginScreen() {
   return (
     <FlowScreen
       onBack={handleBack}
-      topRight={
-        <TextLink
-          label="Buat akun"
-          onPress={() => router.push("/(auth)/signup")}
-        />
-      }
       footer={
         <View className="gap-2.5">
           <Button
@@ -124,7 +118,7 @@ export default function LoginScreen() {
             </AppText>
             <TextLink
               label="Daftar sekarang"
-              onPress={() => router.push("/(auth)/signup")}
+              onPress={() => router.replace("/(auth)/signup")}
             />
           </View>
         </View>

@@ -104,7 +104,7 @@ export default function CommunityArticlesScreen() {
   return (
     <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
       <Header
-        onBack={() => router.back()}
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/profile")}
         title="Artikel & Tips Sehat"
       />
 

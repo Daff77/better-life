@@ -10,9 +10,41 @@ config.watchFolders = [sharedDir];
 const { transformer, resolver, server } = config;
 const defaultResolveRequest = resolver.resolveRequest;
 
+const baseMinifierConfig = transformer.minifierConfig || {};
+const defaultGetTransformOptions = transformer.getTransformOptions;
+
 config.transformer = {
   ...transformer,
   babelTransformerPath: require.resolve("react-native-svg-transformer"),
+  getTransformOptions: async (entryPoints, options, getDependenciesOf) => {
+    const baseOptions = defaultGetTransformOptions
+      ? await defaultGetTransformOptions(entryPoints, options, getDependenciesOf)
+      : {};
+    return {
+      ...baseOptions,
+      transform: {
+        ...(baseOptions.transform || {}),
+        experimentalImportSupport:
+          baseOptions.transform?.experimentalImportSupport ?? true,
+        // Keep inlineRequires disabled: Expo's @expo/metro-config skips side-effect
+        // tracking without graph optimization and increases Hermes .hbc size (~+140 KiB).
+        inlineRequires: false,
+      },
+    };
+  },
+  minifierConfig: {
+    ...baseMinifierConfig,
+    output: {
+      ...(baseMinifierConfig.output || {}),
+      comments: false,
+    },
+    compress: {
+      ...(baseMinifierConfig.compress || {}),
+      reduce_funcs: false,
+      passes: 2,
+      pure_funcs: ["console.log", "console.debug", "console.info"],
+    },
+  },
 };
 config.resolver = {
   ...resolver,

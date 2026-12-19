@@ -22,9 +22,9 @@ import {
 import { useRecipes } from "@/hooks/useRecipesQuery";
 import {
   useJournalStore,
-  getTodayDateKey,
   computeJournalAggregates,
 } from "@/stores/useJournalStore";
+import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 import { useFavoritesStore, favoriteToFoodItem } from "@/stores/useFavoritesStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
@@ -147,13 +147,14 @@ export default function MealsScreen() {
     };
   }, []);
 
-  const todayDate = getTodayDateKey();
+  const { date: todayDate } = useActivityIdentity();
+  const journalDate = useJournalStore((state) => state.activeDate) || todayDate;
   const journals = useJournalStore((state) => state.journals);
   const recentConsumedHistory = useJournalStore((state) => state.recentConsumedHistory);
   const getRecentLoggedMeals = useJournalStore((state) => state.getRecentLoggedMeals);
   const addJournalEntry = useJournalStore((state) => state.addEntry);
-  const todayJournal = journals[todayDate];
-  const aggregates = useMemo(() => computeJournalAggregates(todayJournal), [todayJournal]);
+  const selectedJournal = journals[journalDate];
+  const aggregates = useMemo(() => computeJournalAggregates(selectedJournal), [selectedJournal]);
   const target = aggregates.targetCalories || 2253;
 
   const favorites = useFavoritesStore((state) => state.favorites);
@@ -196,35 +197,35 @@ export default function MealsScreen() {
       });
   }, [searchQuery]);
 
+  const recipeIds = useMemo(() => new Set(recipes.map((r) => r.id)), [recipes]);
   const filteredMeals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const budget = BUDGETS.find((b) => b.id === budgetId) ?? BUDGETS[0];
 
-    const catalogIds = new Set(recipes.map((r) => r.id));
+    const ingredientIds = new Set(ingredientAsMeals.map((meal) => meal.id));
     const extraFavorites = favorites
-      .filter((f) => !catalogIds.has(f.itemId))
+      .filter((f) => !recipeIds.has(f.itemId) && !ingredientIds.has(f.itemId))
       .map((f) => favoriteToFoodItem(f));
     const combinedCatalog = [...extraFavorites, ...recipes];
 
-    const baseMatches = combinedCatalog.filter((m) => {
+    const matchesFilters = (m: FoodItem) => {
       if (favoritesOnly && !favoriteIdSet.has(m.id)) return false;
+      if (selectedSlot !== "Semua" && m.category !== selectedSlot) return false;
+      return (m.estimatedCostIdr ?? 0) <= budget.max;
+    };
+    const baseMatches = combinedCatalog.filter((m) => {
       const matchSearch =
         !q ||
         m.title.toLowerCase().includes(q) ||
         m.description.toLowerCase().includes(q) ||
         mealLabel(m.category).toLowerCase().includes(q);
-      const matchSlot = selectedSlot === "Semua" || m.category.toLowerCase() === selectedSlot.toLowerCase();
-      const cost = m.estimatedCostIdr ?? 0;
-      const matchBudget = budget.max === Infinity || cost === 0 || cost <= budget.max;
-      return matchSearch && matchSlot && matchBudget;
+      return matchSearch && matchesFilters(m);
     });
 
-    const filteredIngredients = favoritesOnly
-      ? ingredientAsMeals.filter((m) => favoriteIdSet.has(m.id))
-      : ingredientAsMeals;
+    const filteredIngredients = ingredientAsMeals.filter(matchesFilters);
 
     return [...baseMatches, ...filteredIngredients];
-  }, [recipes, favorites, favoriteIdSet, favoritesOnly, searchQuery, selectedSlot, budgetId, ingredientAsMeals]);
+  }, [recipes, recipeIds, favorites, favoriteIdSet, favoritesOnly, searchQuery, selectedSlot, budgetId, ingredientAsMeals]);
 
   const resetFilters = useCallback(() => {
     setSearchQuery("");
@@ -267,8 +268,9 @@ export default function MealsScreen() {
           fatGrams: recent.fatGrams,
           fiberGrams: recent.fiberGrams,
           estimatedCostIdr: recent.estimatedCostIdr ?? 0,
-        });
-        setQuickNotice(`${entry.title} (+${entry.calories} kcal) dicatat ulang ke jurnal hari ini.`);
+        }, journalDate);
+        const label = journalDate === todayDate ? "hari ini" : journalDate;
+        setQuickNotice(`${entry.title} (+${entry.calories} kcal) dicatat ulang ke jurnal ${label}.`);
       } catch {
         setQuickNotice("Belum bisa menyimpan ke jurnal. Silakan coba lagi.");
       }
@@ -278,7 +280,7 @@ export default function MealsScreen() {
         quickNoticeTimerRef.current = null;
       }, 3500);
     },
-    [addJournalEntry]
+    [addJournalEntry, journalDate, todayDate]
   );
 
   const renderMealItem = useCallback(
@@ -290,16 +292,17 @@ export default function MealsScreen() {
         isFavorite={favoriteIdSet.has(meal.id)}
         onToggleFavorite={handleToggleFavorite}
         onOpenLogModal={handleOpenLogModal}
-        onOpenDetail={handleOpenDetail}
+        onOpenDetail={recipeIds.has(meal.id) ? handleOpenDetail : () => handleOpenLogModal(meal)}
       />
     ),
-    [useRowCards, numColumns, favoriteIdSet, handleToggleFavorite, handleOpenLogModal, handleOpenDetail]
+    [useRowCards, numColumns, favoriteIdSet, handleToggleFavorite, handleOpenLogModal, handleOpenDetail, recipeIds]
   );
 
   const listHeader = useMemo(() => (
     <View>
       <PageHead
         title="Catat makan"
+        subtitle={journalDate === todayDate ? undefined : `Jurnal ${journalDate}`}
         right={
           <View className="flex-row items-center gap-2 flex-wrap justify-end">
             <StatusPill
@@ -503,6 +506,8 @@ export default function MealsScreen() {
     </View>
   ), [
     aggregates.remainingCalories,
+    journalDate,
+    todayDate,
     aggregates.totalConsumed,
     target,
     quickNotice,

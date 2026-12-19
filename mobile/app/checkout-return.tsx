@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Linking, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Linking, Platform, View } from "react-native";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { AppText } from "@/components/ui";
 import { AppButton } from "@/components/ui/AppButton";
@@ -12,6 +12,9 @@ export default function CheckoutReturn() {
   const paid = checkout === "success" && typeof session_id === "string" &&
     /^cs_[A-Za-z0-9_]{1,240}$/.test(session_id);
   const params = paid ? { checkout: "success", session_id } : { checkout: "cancelled" };
+  if (Platform.OS !== "web") {
+    return <Redirect href={{ pathname: "/(app)/upgrade", params }} />;
+  }
   const nativeUrl = paid
     ? `betterlife://upgrade?checkout=success&session_id=${encodeURIComponent(session_id)}`
     : "betterlife://upgrade?checkout=cancelled";

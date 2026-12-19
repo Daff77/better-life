@@ -43,6 +43,8 @@ export default function UpgradeScreen() {
     cancelAtPeriodEnd,
     paymentReadiness,
     pendingSessionId,
+    checkoutUrl,
+    planId,
     isLoading,
     isUpgrading,
     fetchStatus,
@@ -65,6 +67,18 @@ export default function UpgradeScreen() {
     /^cs_[A-Za-z0-9_]{1,240}$/.test(session_id) ? session_id : null;
   const sessionToVerify = returnedSessionId ?? (checkout === "cancelled" ? null : pendingSessionId);
   const statusInfo = getStatusDisplayLabel(status, cancelAtPeriodEnd);
+  const canChoosePlan = !isPremium && paymentReadiness.canCheckout;
+
+  const openCheckout = async (url: string) => {
+    setErrorMessage(null);
+    try {
+      await Linking.openURL(url);
+      setSuccessMessage("Selesaikan pembayaran di Stripe, lalu ketuk Verifikasi Pembayaran.");
+    } catch {
+      setSuccessMessage(null);
+      setErrorMessage("Halaman Stripe gagal dibuka. Ketuk Buka kembali untuk mencoba lagi.");
+    }
+  };
 
   const handleUpgrade = async () => {
     setErrorMessage(null);
@@ -88,14 +102,7 @@ export default function UpgradeScreen() {
     }
 
     if (result.checkoutUrl) {
-      setSuccessMessage(
-        "Sesi pembayaran Stripe telah dibuat. Selesaikan pembayaran pada halaman Stripe lalu ketuk Verifikasi Pembayaran."
-      );
-      try {
-        await Linking.openURL(result.checkoutUrl);
-      } catch {
-        // User can still copy or inspect status
-      }
+      await openCheckout(result.checkoutUrl);
       return;
     }
 
@@ -113,7 +120,7 @@ export default function UpgradeScreen() {
     if (!sessionToVerify) return;
     setErrorMessage(null);
     setSuccessMessage(null);
-    const res = await verifyCheckoutSession(sessionToVerify, selectedPlan);
+    const res = await verifyCheckoutSession(sessionToVerify, planId ?? selectedPlan);
     if (res.success) {
       setSuccessMessage(res.message || "Pembayaran berhasil diverifikasi dan akses Premium aktif.");
     } else {
@@ -190,7 +197,7 @@ export default function UpgradeScreen() {
   return (
     <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
       <Header
-        onBack={() => router.back()}
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/profile")}
         title="Better Life Premium"
         rightComponent={
           <PillButton
@@ -264,7 +271,7 @@ export default function UpgradeScreen() {
                 )}
               </View>
 
-              {isPremium && !cancelAtPeriodEnd && (
+              {isPremium && planId !== "lifetime" && !cancelAtPeriodEnd && (
                 <View className="mt-3.5 pt-3.5 border-t border-[#e6eae7] flex-row items-center justify-between flex-wrap gap-2">
                   <AppText weight="regular" className="text-xs text-[#56605a] flex-1">
                     Perpanjangan otomatis aktif. Anda dapat membatalkan kapan saja tanpa kehilangan sisa hari berbayar.
@@ -281,7 +288,7 @@ export default function UpgradeScreen() {
             </Surface>
           </FadeInView>
 
-          {!paymentReadiness.canCheckout && (
+          {!isPremium && !isLoading && !paymentReadiness.canCheckout && (
             <FadeInView duration={220} translateY={4}>
               <Surface className="py-3 px-4 bg-card-2 border-line">
                 <AppText weight="medium" className="text-xs text-muted">
@@ -340,6 +347,15 @@ export default function UpgradeScreen() {
                     Setelah menyelesaikan pembayaran di jendela checkout, ketuk tombol verifikasi untuk memperbarui status keanggotaan.
                   </AppText>
                 </View>
+                {checkoutUrl && sessionToVerify === pendingSessionId && (
+                  <PillButton
+                    label="Buka kembali"
+                    variant="soft"
+                    size="sm"
+                    onPress={() => void openCheckout(checkoutUrl)}
+                    disabled={isUpgrading}
+                  />
+                )}
                 <PillButton
                   label={isUpgrading ? "Memverifikasi..." : "Verifikasi Pembayaran"}
                   variant="primary"
@@ -351,7 +367,8 @@ export default function UpgradeScreen() {
             </Surface>
           )}
 
-          {/* Plan Selector Cards */}
+          {canChoosePlan && (
+          <>
           <FadeInView index={1}>
             <View className="flex-col sm:flex-row gap-3.5">
               {/* Annual Plan */}
@@ -529,29 +546,28 @@ export default function UpgradeScreen() {
                   <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
                   {paymentReadiness.stripeConfigured
                     ? "Pembayaran diproses melalui Stripe Checkout."
-                    : paymentReadiness.sandboxEnabled
-                    ? "Mode uji coba lokal aktif."
-                    : "Pembayaran online belum tersedia saat ini."}
+                    : "Mode uji coba lokal aktif."}
                 </AppText>
               </View>
               <PillButton
                 label={
                   isUpgrading
                     ? "Memproses..."
-                    : !paymentReadiness.canCheckout
-                    ? "Pembayaran Belum Tersedia"
                     : paymentReadiness.stripeConfigured
                     ? `Lanjut ke Checkout`
                     : `Uji di Sandbox`
                 }
-                variant={paymentReadiness.canCheckout ? "primary" : "soft"}
-                icon={<LineIcon name="crown" size={15} color={paymentReadiness.canCheckout ? "#ffffff" : "#121a16"} />}
+                variant="primary"
+                icon={<LineIcon name="crown" size={15} color="#ffffff" />}
                 onPress={handleUpgrade}
-                disabled={isUpgrading || !paymentReadiness.canCheckout}
+                disabled={isUpgrading || isLoading}
                 accessibilityLabel={`Checkout ${SUBSCRIPTION_PLANS[selectedPlan].name}`}
               />
             </Surface>
           </FadeInView>
+
+          </>
+          )}
 
           {/* Feature Comparison Matrix */}
           <FadeInView index={3}>

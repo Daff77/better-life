@@ -32,7 +32,8 @@ export default function AssistantScreen() {
   const [category, setCategory] = useState<JournalCategory>("Lunch");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [savedDate, setSavedDate] = useState<string | null>(null);
+  const saved = savedDate !== null;
   const locked = useRef(false);
   const mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
@@ -74,25 +75,26 @@ export default function AssistantScreen() {
     if (!asset.base64 || asset.base64.length > 5500000) throw new Error("Foto terlalu besar. Gunakan foto di bawah 4 MB.");
     const mime = asset.mimeType || "image/jpeg";
     if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error("Gunakan foto JPEG, PNG, atau WebP.");
-    setImage(`data:${mime};base64,${asset.base64}`); setEstimate(null); setSaved(false);
+    setImage(`data:${mime};base64,${asset.base64}`); setEstimate(null); setSavedDate(null);
   });
   const analyze = () => run(async () => {
     if (!isPremium) return;
     const data = await request("photo", { image, description });
-    setEstimate(data.estimate); setPortion("1"); setSaved(false);
+    setEstimate(data.estimate); setPortion("1"); setSavedDate(null);
   });
   const save = () => run(async () => {
     const multiplier = Number(portion.replace(",", "."));
     if (!estimate || saved) return;
     if (!Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 20) throw new Error("Jumlah porsi harus lebih dari 0 dan maksimal 20.");
-    await useJournalStore.getState().addEntry({ title: estimate.title, category, baseCalories: estimate.calories, quantity: multiplier, proteinGrams: estimate.proteinGrams * multiplier, carbsGrams: estimate.carbsGrams * multiplier, fatGrams: estimate.fatGrams * multiplier }, getTodayDateKey());
-    setSaved(true);
+    const date = getTodayDateKey();
+    await useJournalStore.getState().addEntry({ title: estimate.title.trim(), category, baseCalories: estimate.calories, quantity: multiplier, proteinGrams: estimate.proteinGrams * multiplier, carbsGrams: estimate.carbsGrams * multiplier, fatGrams: estimate.fatGrams * multiplier }, date);
+    setSavedDate(date);
   });
 
   if (mode === "chat") return <ScreenWrapper maxWidth="narrow" edges={["top", "left", "right", "bottom"]} style={{ backgroundColor: "#edf1ee" }}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#d5dbd7" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Kembali" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Kembali" onPress={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} /></Pressable>
         <View style={{ flex: 1, minWidth: 0 }}><AppText weight="bold" numberOfLines={1} style={{ fontSize: 21 }}>Asisten AI</AppText><AppText numberOfLines={1} style={{ fontSize: 12, color: "#56605a" }}>Nutrisi & kebiasaan sehat</AppText></View>
         <Pressable accessibilityRole="button" accessibilityLabel="Foto makanan Premium" onPress={() => setMode("photo")} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={AssistantColors.primary.DEFAULT} /><AppText style={{ fontSize: 12, color: AssistantColors.primary.DEFAULT }}>Premium</AppText></Pressable>
       </View>
@@ -102,18 +104,11 @@ export default function AssistantScreen() {
 
   return <ScreenWrapper maxWidth="narrow" style={{ backgroundColor: "#edf1ee" }}>
     <Header
-      title="Asisten AI"
-      onBack={() => {
-        if (router.canGoBack()) router.back();
-        else router.replace("/(app)/(tabs)");
-      }}
+      title="Estimasi foto makanan"
+      onBack={() => { setMode("chat"); setError(""); }}
     />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 12, gap: 16, paddingBottom: 40 }}>
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <AppButton style={{ flex: 1 }} title="Tanya nutrisi" variant="outline" onPress={() => { setMode("chat"); setError(""); }} />
-          <AppButton style={{ flex: 1 }} title="Foto · Premium" variant={mode === "photo" ? "primary" : "outline"} onPress={() => { setMode("photo"); setError(""); }} />
-        </View>
         <AppText style={{ color: "#56605a", fontSize: 13 }}>Foto dan keterangan dikirim ke OpenAI untuk estimasi. Better Life tidak menyimpan foto di riwayat chat. Hindari informasi pribadi.</AppText>
         {!isPremium ? <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}><AppText weight="bold" style={{ fontSize: 20 }}>Estimasi foto untuk Premium</AppText><AppText>Kenali makanan dari foto lalu simpan ke jurnal.</AppText><AppButton title="Lihat paket Premium" onPress={() => router.push("/(app)/upgrade")} /></View> : <>
           <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
@@ -135,7 +130,10 @@ export default function AssistantScreen() {
             <AppText weight="bold">Waktu makan</AppText>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{categories.map((value, i) => <AppButton key={value} style={{ width: "48%" }} title={labels[i]} variant={category === value ? "primary" : "outline"} disabled={saved || busy} onPress={() => setCategory(value)} />)}</View>
             <AppButton title={saved ? "Sudah ditambahkan ke jurnal hari ini" : "Tambahkan ke jurnal hari ini"} disabled={saved || !estimate.title.trim() || estimate.calories <= 0} loading={busy} onPress={save} />
-            {saved && <AppButton title="Lihat jurnal" variant="outline" onPress={() => router.push("/(app)/(tabs)/meals")} />}
+            {savedDate && <AppButton title="Lihat jurnal" variant="outline" onPress={() => {
+              useJournalStore.getState().setActiveDate(savedDate);
+              router.navigate("/(app)/(tabs)");
+            }} />}
           </View>}
         </>}
         {!!error && <View accessibilityRole="alert"><AppText style={{ color: "#b3301b" }}>{error}</AppText></View>}

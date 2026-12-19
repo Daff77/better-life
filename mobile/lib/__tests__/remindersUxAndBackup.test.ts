@@ -401,6 +401,26 @@ test("Stage 5, Stage 6 & Stage 7: per-account reminders, OS notification schedul
     assert.equal(useSubscriptionStore.getState().paymentReadiness.canCheckout, false);
     assert.equal(useSubscriptionStore.getState().paymentReadiness.stripeConfigured, false);
 
+    const { subscriptionApi } = require("../api/subscriptionApi");
+    const { setAccountScope } = require("../accountScope");
+    const verifyMock = mock.method(subscriptionApi, "verify", async () => {
+      setAccountScope("another@example.com");
+      useSubscriptionStore.getState().resetState();
+      return {
+        success: true,
+        subscription: { tier: "premium", status: "premium_active", isPremium: true },
+      };
+    });
+    try {
+      const result = await useSubscriptionStore.getState().verifyCheckoutSession("cs_test", "annual");
+      assert.equal(verifyMock.mock.callCount(), 1);
+      assert.equal(result.success, false);
+      assert.equal(useSubscriptionStore.getState().isPremium, false);
+    } finally {
+      verifyMock.mock.restore();
+      setAccountScope(undefined);
+    }
+
     setNotificationAdapterForTests(null);
   } finally {
     setNotificationAdapterForTests_safe();

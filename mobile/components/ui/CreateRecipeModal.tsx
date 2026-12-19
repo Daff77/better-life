@@ -154,6 +154,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     "Masak bahan utama hingga matang merata dan sajikan hangat.",
   ]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -331,6 +332,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
   };
 
   const handleSaveRecipe = async () => {
+    if (isSaving || isPickingPhoto) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setErrorMsg("Masukkan nama resep terlebih dahulu.");
@@ -373,10 +375,11 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
         fiberGrams: calculatedTotal.fiberGrams,
       },
       ingredients: validIngredients.map(({ ingredient, grams }) => {
-        const calc = calculateIngredientNutrition(ingredient, grams);
+        const gramsPerServing = grams / Math.max(1, servings);
+        const calc = calculateIngredientNutrition(ingredient, gramsPerServing);
         return {
           name: `${ingredient.name} (${calc.calories} kcal · P ${calc.proteinGrams}g)`,
-          amount: `${Math.round(grams / Math.max(1, servings))} g`,
+          amount: `${Math.round(gramsPerServing)} g`,
         };
       }),
       instructions:
@@ -387,7 +390,15 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
       allergens: calculatedTotal.allergens,
     };
 
-    await addCustomRecipe(newRecipe);
+    setIsSaving(true);
+    try {
+      await addCustomRecipe(newRecipe);
+    } catch {
+      setErrorMsg("Resep belum tersimpan di perangkat. Coba lagi.");
+      return;
+    } finally {
+      setIsSaving(false);
+    }
     setTitle("");
     handleResetPhoto();
     setShowUrlInput(false);
@@ -1058,7 +1069,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
               <View className="flex-row gap-2.5">
                 <PillButton label="Batal" onPress={onClose} className="flex-1" />
                 <PillButton
-                  label="Simpan"
+                  label={isSaving ? "Menyimpan..." : "Simpan"}
+                  disabled={isSaving || isPickingPhoto}
                   variant="primary"
                   icon="check"
                   onPress={handleSaveRecipe}

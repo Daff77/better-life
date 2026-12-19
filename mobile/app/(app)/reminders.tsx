@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
+  Linking,
+  Platform,
   View,
   ScrollView,
   NativeSyntheticEvent,
@@ -86,13 +89,13 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
     const y = e.nativeEvent.contentOffset.y;
     const idx = Math.max(0, Math.min(maxIndex, Math.round(y / ITEM_HEIGHT)));
     setLiveIndex((prev) => (prev === idx ? prev : idx));
+    onChange(idx);
 
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
       if (Math.abs(y - idx * ITEM_HEIGHT) > 1) {
         scrollRef.current?.scrollTo({ y: idx * ITEM_HEIGHT, animated: true });
       }
-      onChange(idx);
     }, 110);
   };
 
@@ -253,9 +256,14 @@ export default function RemindersScreen() {
   const [selectedHour, setSelectedHour] = useState(7);
   const [selectedMinute, setSelectedMinute] = useState(0);
   const [isRequestingPerm, setIsRequestingPerm] = useState(false);
+  const [permissionError, setPermissionError] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshNotificationStatus();
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshNotificationStatus();
+    });
+    return () => listener.remove();
   }, [refreshNotificationStatus]);
 
   const adaptiveInsight = useMemo(
@@ -298,8 +306,15 @@ export default function RemindersScreen() {
 
   const handleRequestPermission = async () => {
     setIsRequestingPerm(true);
+    setPermissionError(null);
     try {
-      await requestPermission();
+      if (permissionStatus === "denied") {
+        await Linking.openSettings();
+      } else {
+        await requestPermission();
+      }
+    } catch {
+      setPermissionError("Buka pengaturan perangkat dan izinkan notifikasi Better Life.");
     } finally {
       setIsRequestingPerm(false);
     }
@@ -326,7 +341,7 @@ export default function RemindersScreen() {
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas" testID="reminders-screen">
       <Header
-        onBack={() => router.back()}
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/profile")}
         title="Pengingat"
         rightComponent={
           <StatusPill
@@ -374,18 +389,20 @@ export default function RemindersScreen() {
                 </View>
                 {permissionStatus !== "granted" && (
                   <AppText weight="regular" className="text-[12px] text-muted leading-relaxed">
-                    {platformSupport.detail}
+                    {permissionStatus === "denied" && Platform.OS === "web"
+                      ? "Izinkan notifikasi di pengaturan situs browser, lalu muat ulang halaman ini."
+                      : permissionError || platformSupport.detail}
                   </AppText>
                 )}
 
-                {permissionStatus !== "granted" && permissionStatus !== "unsupported" && (
+                {(permissionStatus === "undetermined" || (permissionStatus === "denied" && Platform.OS !== "web")) && (
                   <View className="self-start mt-1">
                     <PillButton
                       label={
                         isRequestingPerm
                           ? "Meminta izin..."
                           : permissionStatus === "denied"
-                          ? "Coba minta izin lagi"
+                          ? "Buka pengaturan"
                           : "Izinkan Notifikasi"
                       }
                       size="sm"
@@ -450,7 +467,7 @@ export default function RemindersScreen() {
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
               <CardHead
                 title="Air minum"
-                caption={`Target 8 gelas · ${waterStartHour} sampai ${waterEndHour} WIB`}
+                caption={`Target 8 gelas · ${waterStartHour} sampai ${waterEndHour} waktu setempat`}
                 className="mb-1"
               />
 

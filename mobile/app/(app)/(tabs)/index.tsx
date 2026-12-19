@@ -61,10 +61,11 @@ import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { MOCK_RECIPES, FoodItem } from "@/data/mockRecipes";
 import { JournalEntry } from "@/lib/schemas";
 import { shiftCalendarDateKey } from "@better-life/shared";
-import { confirmDestructive } from "@/lib/confirm";
+import { confirmDestructive, showAlert } from "@/lib/confirm";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 
 const MACRO = Colors.macros;
+const reportJournalError = () => showAlert("Jurnal belum diperbarui", "Silakan coba lagi.");
 
 const MEAL_SLOTS: ReadonlyArray<{
   id: "Breakfast" | "Lunch" | "Dinner" | "Snack";
@@ -173,6 +174,8 @@ export default function HomeScreen() {
   const activeDate = useJournalStore((state) => state.activeDate);
   const setActiveDate = useJournalStore((state) => state.setActiveDate);
   const isHydrated = useJournalStore((state) => state.isHydrated);
+  const storageError = useJournalStore((state) => state.storageError);
+  const [retryingJournal, setRetryingJournal] = useState(false);
   const loadedDates = useJournalStore((state) => state.loadedDates);
   const loadJournalDate = useJournalStore((state) => state.loadJournalDate);
   const selectedDate = activeDate || todayDate;
@@ -218,13 +221,12 @@ export default function HomeScreen() {
     }
   }, [isHydrated, selectedDate, journals, loadedDates, loadJournalDate]);
 
+  const currentTarget = journals[todayDate]?.targetCalories;
   useEffect(() => {
-    if (personalization.targetCalories && personalization.targetCalories > 0) {
-      if (todayJournal && todayJournal.targetCalories !== personalization.targetCalories) {
-        useJournalStore.getState().setTargetCalories(personalization.targetCalories, todayDate);
-      }
+    if (!storageError && currentTarget !== undefined && personalization.targetCalories > 0 && currentTarget !== personalization.targetCalories) {
+      void useJournalStore.getState().setTargetCalories(personalization.targetCalories, todayDate).catch(reportJournalError);
     }
-  }, [personalization.targetCalories, todayDate, todayJournal?.targetCalories]);
+  }, [personalization.targetCalories, todayDate, currentTarget, storageError]);
 
   useRefetchWeeklySummaryOnNutritionChange(
     refetchWeeklySummary,
@@ -340,6 +342,8 @@ export default function HomeScreen() {
           selectedDate
         );
       setEditingEntry(null);
+    } catch {
+      reportJournalError();
     } finally {
       setIsSavingEdit(false);
     }
@@ -351,7 +355,7 @@ export default function HomeScreen() {
       `Hapus "${title}" dari jurnal ${isViewingToday ? "hari ini" : selectedDateLabel}?`,
       "Hapus",
       () => {
-        void useJournalStore.getState().removeEntry(entryId, selectedDate).catch(() => {});
+        void useJournalStore.getState().removeEntry(entryId, selectedDate).catch(reportJournalError);
       }
     );
   };
@@ -362,7 +366,7 @@ export default function HomeScreen() {
       `Semua catatan pada ${isViewingToday ? "hari ini" : selectedDateLabel} akan dikosongkan.`,
       "Kosongkan",
       () => {
-        void useJournalStore.getState().clearDay(selectedDate).catch(() => {});
+        void useJournalStore.getState().clearDay(selectedDate).catch(reportJournalError);
       }
     );
   };
@@ -443,7 +447,7 @@ export default function HomeScreen() {
 
   /* --------------------------------------------------- Adaptive Callout */
   const renderAdaptiveBanner = () => {
-    if (!adaptiveInsight) return null;
+    if (!adaptiveInsight || !isViewingToday) return null;
     return (
       <ColorBlock tone="amber">
         <View className="flex-row items-center justify-between flex-wrap gap-3">
@@ -505,7 +509,7 @@ export default function HomeScreen() {
       <Surface>
         <CardHead
           title="Energi & makro"
-          caption="Komposisi kalori dari makanan hari ini"
+          caption={isViewingToday ? "Komposisi kalori dari makanan hari ini" : `Komposisi kalori pada ${selectedDateLabel}`}
           right={
             <RingButton accessibilityLabel="Buka tren nutrisi" onPress={() => router.push("/(app)/analytics")} />
           }
@@ -687,7 +691,7 @@ export default function HomeScreen() {
             </AppText>
             <View className="flex-row items-center gap-2">
               <PressableScale
-                onPress={() => void undoLastAction().catch(() => {})}
+                onPress={() => void undoLastAction().catch(reportJournalError)}
                 className="min-h-[44px] px-3.5 rounded-full bg-primary items-center justify-center"
                 accessibilityRole="button"
                 accessibilityLabel="Urungkan penghapusan jurnal"
@@ -1079,6 +1083,26 @@ export default function HomeScreen() {
         contentContainerStyle={{ paddingTop: hasDesktopNav ? 8 : 16, paddingBottom: hasDesktopNav ? 56 : 120 }}
       >
         <FadeInView index={0}>{head}</FadeInView>
+
+        {storageError && (
+          <Surface className="gap-2 mb-3">
+            <AppText accessibilityRole="alert" className="text-bad">
+              Jurnal belum bisa dimuat atau disimpan. Data yang tampil mungkin belum lengkap.
+            </AppText>
+            <PillButton
+              label={retryingJournal ? "Memuat jurnal..." : "Muat ulang jurnal"}
+              disabled={retryingJournal}
+              onPress={async () => {
+                setRetryingJournal(true);
+                try {
+                  await useJournalStore.getState().retryHydration();
+                } finally {
+                  setRetryingJournal(false);
+                }
+              }}
+            />
+          </Surface>
+        )}
 
         {adaptiveInsight && (
           <FadeInView index={1} className="mb-3.5">

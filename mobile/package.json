@@ -7,7 +7,6 @@
     "@react-native-google-signin/google-signin": "^17.0.0",
     "@tanstack/react-query": "^5.102.8",
     "expo": "~58.0.23",
-    "expo-auth-session": "~58.0.19",
     "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.13",
     "expo-crypto": "~58.0.8",
@@ -73,7 +72,10 @@
     "build": "expo export -p web",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc -p lib/__tests__/tsconfig.json --noEmit",
-    "test": "tsx --test \"lib/**/*.test.ts\""
+    "test": "tsx --test \"lib/**/*.test.ts\"",
+    "measure:export": "node scripts/measure-export.mjs",
+    "analyze:android": "node scripts/analyze-android-archive.mjs",
+    "profile:adb": "node scripts/adb-profile.mjs"
   },
   "expo": {
     "doctor": {

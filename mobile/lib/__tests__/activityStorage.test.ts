@@ -98,6 +98,9 @@ test("daily activity storage isolates accounts, survives repeated reads, seriali
       return Response.json(serverState);
     });
     try {
+      assert.equal((await activityApi.getLocalActivityStats("account-id", "2026-11-15")).steps, 0);
+      assert.equal(await activityApi.getSensorSteps("account-id", "2026-11-15"), 0);
+      assert.equal(fetchMock.mock.callCount(), 0, "Empty local reads must stay offline");
       const remote = await activityApi.getActivityStats("account-id", "2026-11-18");
       assert.equal(remote.steps, 4321);
       assert.equal(remote.exerciseCalories, 173);
@@ -125,6 +128,31 @@ test("daily activity storage isolates accounts, survives repeated reads, seriali
       const mergedAfterWater = await activityApi.getActivityStats("account-id", "2026-11-18");
       assert.equal(mergedAfterWater.steps, 5400);
       assert.equal(mergedAfterWater.waterGlasses, 3);
+      serverState = { ...serverState, steps: 6500, sensorSteps: 6500, waterGlasses: 18 };
+      await activityApi.getActivityStats("account-id", "2026-11-18");
+      serverState = { ...serverState, steps: 5400, sensorSteps: 5100 };
+      const stale = await activityApi.getActivityStats("account-id", "2026-11-18");
+      assert.equal(stale.steps, 6500);
+      assert.equal(stale.exerciseCalories, 260);
+      assert.equal((await activityApi.addWater("account-id", "2026-11-18")).waterGlasses, 19);
+      await activityApi.flushPendingSync();
+      assert.equal(serverState.waterGlasses, 19);
+
+      signIn = false;
+      const offlineDate = "2026-11-19";
+      const capped = await activityApi.addWater("account-id", offlineDate, 35);
+      assert.equal(capped.waterGlasses, 32);
+      await activityApi.setSensorSteps("account-id", offlineDate, 200);
+      serverState = { ...serverState, waterGlasses: 0 };
+      signIn = true;
+      await activityApi.flushPendingSync();
+      const replay = requests.filter((r) =>
+        r.url.includes("/activity/water") && r.body?.date === offlineDate
+      );
+      assert.deepEqual(replay.map((r) => r.body.glasses), [16, 16]);
+      assert.equal(serverState.waterGlasses, 32);
+      await activityApi.flushPendingSync();
+      assert.equal(serverState.waterGlasses, 32, "A completed replay must not run twice");
     } finally {
       fetchMock.mock.restore();
     }

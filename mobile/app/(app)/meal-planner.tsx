@@ -32,7 +32,6 @@ import { useMealPlannerStore } from "@/stores/useMealPlannerStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { getMealIllustration } from "@/constants/Assets";
 import {
-  MealSlot,
   DIETARY_RESTRICTION_OPTIONS,
   COMMON_ALLERGENS,
   DEFAULT_MEAL_SLOTS,
@@ -77,7 +76,6 @@ export default function MealPlannerScreen() {
     substitutionModal,
     setSelectedDayIndex,
     setPreferenceModalOpen,
-    updatePreferences,
     loadSavedPlan,
     generatePlan,
     savePlan,
@@ -103,9 +101,9 @@ export default function MealPlannerScreen() {
   const [selectedAllergies, setSelectedAllergies] = useState<string[]>(
     preferences.allergies || []
   );
-  const [selectedSlots] = useState<MealSlot[]>(
-    preferences.preferredMealSlots || DEFAULT_MEAL_SLOTS
-  );
+  const selectedSlots = preferences.preferredMealSlots?.length
+    ? preferences.preferredMealSlots
+    : DEFAULT_MEAL_SLOTS;
   const [pantryInput, setPantryInput] = useState<string>(
     (preferences.availableIngredients || []).join(", ")
   );
@@ -126,7 +124,7 @@ export default function MealPlannerScreen() {
     setSelectedRestrictions(preferences.dietaryRestrictions || []);
     setSelectedAllergies(preferences.allergies || []);
     setPantryInput((preferences.availableIngredients || []).join(", "));
-  }, [preferences]);
+  }, [preferences, preferenceModalOpen]);
 
   const showPlannerFeedback = (tone: "ok" | "bad", text: string) => {
     setPlannerNotice({ tone, text });
@@ -134,14 +132,23 @@ export default function MealPlannerScreen() {
   };
 
   const handleGenerateSubmit = async () => {
-    const cals = Math.min(6000, Math.max(800, parseInt(calorieInput, 10) || 2000));
-    const budget = Math.max(0, Number(budgetInput.trim() || 50000));
+    const cals = Number(calorieInput.trim());
+    const budget = Number(budgetInput.trim());
+    if (!Number.isInteger(cals) || cals < 800 || cals > 6000) {
+      showPlannerFeedback("bad", "Masukkan target kalori antara 800 dan 6.000 kkal.");
+      return;
+    }
+    if (!budgetInput.trim() || !Number.isSafeInteger(budget) || budget < 0) {
+      showPlannerFeedback("bad", "Masukkan anggaran dalam rupiah tanpa tanda pemisah.");
+      return;
+    }
     const pantry = pantryInput
       .split(",")
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
 
-    updatePreferences({
+    const draft = {
+      ...preferences,
       dailyCalorieTarget: cals,
       dailyBudgetIdr: budget,
       dietaryRestrictions: selectedRestrictions,
@@ -149,10 +156,10 @@ export default function MealPlannerScreen() {
       preferredMealSlots: selectedSlots,
       availableIngredients: pantry,
       mealsPerDay: selectedSlots.length,
-    });
+    };
 
     try {
-      await generatePlan();
+      await generatePlan(draft);
       showPlannerFeedback(
         "ok",
         useMealPlannerStore.getState().hasUnsavedChanges
@@ -353,7 +360,8 @@ export default function MealPlannerScreen() {
             variant="ghost"
             icon={<LineIcon name="sliders" size={14} color="#121a16" />}
             onPress={() => setPreferenceModalOpen(true)}
-            accessibilityLabel="Preferences"
+            disabled={isLoading || isGenerating}
+            accessibilityLabel="Preferensi rencana makan"
           />
         }
       />
@@ -438,15 +446,15 @@ export default function MealPlannerScreen() {
                   { value: "shopping", label: `Daftar Belanja (${totalShoppingItems})` },
                 ]}
               />
-              <PillButton
-                label={isSaving ? "Menyimpan..." : hasUnsavedChanges ? "Simpan perubahan" : "Tersimpan"}
+              {hasUnsavedChanges ? <PillButton
+                label={isSaving ? "Menyimpan..." : "Simpan perubahan"}
                 size="sm"
-                variant={hasUnsavedChanges ? "primary" : "soft"}
-                icon={<LineIcon name="check" size={14} color={hasUnsavedChanges ? "#ffffff" : "#121a16"} />}
+                variant="primary"
+                icon={<LineIcon name="check" size={14} color="#ffffff" />}
                 onPress={handleSavePlan}
                 disabled={isSaving}
-                accessibilityLabel="Save plan"
-              />
+                accessibilityLabel="Simpan rencana makan"
+              /> : <StatusPill tone="ok" label="Tersimpan" />}
             </View>
 
             {activeTab === "schedule" ? (
@@ -862,7 +870,10 @@ export default function MealPlannerScreen() {
               </RingButton>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} className="flex-1 pr-1">
+            {plannerNotice?.tone === "bad" && (
+              <AppText accessibilityRole="alert" className="text-bad mb-2">{plannerNotice.text}</AppText>
+            )}
+            <ScrollView showsVerticalScrollIndicator={false} className="flex-shrink pr-1">
               {/* Daily Calorie Target */}
               <View className="mb-4">
                 <AppText weight="semibold" className="text-xs text-[#121a16] mb-1.5">
@@ -1026,6 +1037,9 @@ export default function MealPlannerScreen() {
               </RingButton>
             </View>
 
+            {plannerNotice?.tone === "bad" && (
+              <AppText accessibilityRole="alert" className="text-bad mb-2">{plannerNotice.text}</AppText>
+            )}
             {substitutionModal.isLoading ? (
               <View className="py-12 items-center justify-center">
                 <ActivityIndicator size="large" color="#0e7a52" />
@@ -1040,7 +1054,7 @@ export default function MealPlannerScreen() {
                 </AppText>
               </View>
             ) : (
-              <ScrollView showsVerticalScrollIndicator={false} className="flex-1">
+              <ScrollView showsVerticalScrollIndicator={false} className="flex-shrink">
                 {substitutionModal.candidates.map((cand, idx) => (
                   <ListRow
                     key={idx}
@@ -1053,7 +1067,10 @@ export default function MealPlannerScreen() {
                         label="Pilih"
                         size="sm"
                         variant="primary"
-                        onPress={() => replaceMeal(cand.recipe.id)}
+                        disabled={isLoading}
+                        onPress={() => void replaceMeal(cand.recipe.id).catch((error) => {
+                          showPlannerFeedback("bad", error.message || "Gagal mengganti menu.");
+                        })}
                       />
                     }
                   />

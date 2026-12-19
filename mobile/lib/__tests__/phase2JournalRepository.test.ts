@@ -579,7 +579,7 @@ describe("Phase 2 Journal Repository & SQLite Migration Suite", () => {
             {
               id: "t-1",
               title: "Sate Ayam " + "x".repeat(2400),
-              category: "Dinner",
+              category: "Dinner" as const,
               calories: 450,
               quantity: 1,
               proteinGrams: 35,
@@ -643,6 +643,27 @@ describe("Phase 2 Journal Repository & SQLite Migration Suite", () => {
       assert.equal(corruptInfo.retryable, false);
       assert.equal(h.secureStoreMap.get(corruptKey), "{not-valid-json");
       assert.equal((await h.repoMod.journalRepository.getMigrationStatus()).status, "failed");
+    } finally {
+      h.restore();
+    }
+  });
+
+  it("retains the source when only part of a journal can be imported", async () => {
+    const h = setupHarness({ os: "android" });
+    try {
+      h.accountScopeMod.setAccountScope("partial@betterlife.test");
+      const key = h.accountScopeMod.accountStorageKey("betterlife_journals_v1");
+      const valid = { id: "meal", title: "Lunch" };
+      for (const entries of [[valid, null], [valid, valid]]) {
+        const raw = JSON.stringify({
+          "2026-11-10": { entries: [valid] },
+          "2026-11-11": { entries },
+        });
+        await h.journalStorageMod.setStorageItem(key, raw);
+        await assert.rejects(h.repoMod.journalRepository.ensureReady(), { code: "MIGRATION_INVALID_DATA" });
+        assert.equal(h.secureStoreMap.get(key), raw);
+        assert.equal(h.rawDb.prepare("SELECT * FROM journal_days").all().length, 0);
+      }
     } finally {
       h.restore();
     }

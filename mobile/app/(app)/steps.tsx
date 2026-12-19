@@ -18,14 +18,21 @@ function trackingDescription(
   if (Platform.OS === "web")
     return "Sensor langkah tersedia di aplikasi ponsel. Isi total langkah secara manual.";
   if (status === "tracking") {
-    if (historyAvailable)
-      return "Sensor aktif. Riwayat langkah Health Connect dapat tertunda.";
+    if (historyAvailable) {
+      return Platform.OS === "ios"
+        ? "Sensor aktif. Riwayat hari ini dibaca dari Gerak & Kebugaran saat aplikasi dibuka."
+        : "Sensor aktif. Hitungan diperbarui otomatis setiap beberapa detik. Riwayat Health Connect bisa terlambat.";
+    }
     return "Sensor aktif selama aplikasi terbuka.";
   }
+  if (status === "history-only")
+    return "Langkah dibaca dari Health Connect saat aplikasi dibuka. Perbarui untuk membaca data terbaru.";
   if (status === "build-required")
     return "Pelacakan otomatis memerlukan build aplikasi Android.";
   if (status === "unavailable")
-    return "Sensor tidak tersedia. Catat total harian secara manual.";
+    return Platform.OS === "android"
+      ? "Sensor tidak tersedia. Izinkan akses ke riwayat Health Connect atau isi total harian manual."
+      : "Sensor tidak tersedia. Catat total harian secara manual.";
   if (status === "denied" || status === "blocked")
     return "Izinkan akses aktivitas fisik untuk menghitung langkah otomatis.";
   return (
@@ -41,6 +48,7 @@ function ManualStepsForm({ disabled }: { disabled: boolean }) {
   const [validation, setValidation] = useState<string | null>(null);
 
   const save = async () => {
+    if (disabled || mutation.isPending) return;
     setMessage(null);
     const trimmed = input.trim();
     const numeric = Number(trimmed);
@@ -79,7 +87,7 @@ function ManualStepsForm({ disabled }: { disabled: boolean }) {
           setMessage(null);
         }}
         error={validation ?? undefined}
-        editable={!mutation.isPending}
+        editable={!disabled && !mutation.isPending}
         onSubmitEditing={() => void save()}
       />
       <Button
@@ -102,14 +110,16 @@ export default function StepsScreen() {
   const router = useRouter();
   const activity = useActivityStats();
   const { account, date } = useActivityIdentity();
-  const { status, historyAvailable, error, requestTracking, stopTracking } =
+  const { status, enabled, historyAvailable, error, requestTracking, stopTracking } =
     useStepTrackerStore();
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const steps = activity.data?.steps ?? 0;
   const goal = activity.data?.stepGoal ?? 6000;
   const busy = status === "checking";
   const unsupported =
-    status === "unavailable" || status === "build-required" || Platform.OS === "web";
+    (status === "unavailable" && Platform.OS !== "android") ||
+    status === "build-required" || Platform.OS === "web";
+  const active = status === "tracking" || status === "history-only";
   const description = trackingDescription(status, historyAvailable, error);
 
   const handleBack = () => {
@@ -174,7 +184,7 @@ export default function StepsScreen() {
         </Surface>
         <Surface style={{ gap: 12 }}>
           <AppText weight="semibold" className="text-[18px] text-ink">
-            {status === "tracking" ? "Pelacakan aktif" : "Pelacakan otomatis"}
+            {active ? "Pelacakan aktif" : "Pelacakan otomatis"}
           </AppText>
           <AppText className="text-muted leading-5" accessibilityLiveRegion="polite">
             {busy ? "Memeriksa izin dan sensor…" : description}
@@ -184,9 +194,11 @@ export default function StepsScreen() {
               title={
                 status === "blocked"
                   ? "Buka pengaturan izin"
-                  : status === "tracking"
-                    ? "Perbarui langkah"
-                    : "Aktifkan pelacakan langkah"
+                  : status === "unavailable"
+                    ? "Coba Health Connect lagi"
+                    : active
+                      ? "Perbarui langkah"
+                      : "Aktifkan pelacakan langkah"
               }
               loading={busy}
               onPress={() => {
@@ -206,11 +218,13 @@ export default function StepsScreen() {
               {settingsError}
             </AppText>
           )}
-          {status === "tracking" && (
+          {enabled && !busy && Platform.OS !== "web" && (
             <Button title="Hentikan pelacakan" variant="ghost" onPress={stopTracking} />
           )}
           <AppText className="text-[12px] text-muted leading-4">
-            Data langkah tersimpan per hari dan tidak menulis balik ke Health Connect.
+            {Platform.OS === "android"
+              ? "Saat aplikasi ditutup, langkah yang terlewat hanya bisa dipulihkan dari riwayat Health Connect."
+              : "Data langkah tersimpan per hari."}
           </AppText>
         </Surface>
         <Surface>

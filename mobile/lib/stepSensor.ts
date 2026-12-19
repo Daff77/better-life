@@ -3,17 +3,22 @@ import Constants from "expo-constants";
 import { Pedometer } from "expo-sensors";
 
 export type StepAccess =
-  "ready" | "denied" | "blocked" | "unavailable" | "build-required";
+  "ready" | "denied" | "blocked" | "unavailable" | "build-required" | "history-only";
 
 export async function stepAccess(request: boolean): Promise<StepAccess> {
   if (Platform.OS === "web") return "unavailable";
   if (Platform.OS === "android" && Constants.executionEnvironment === "storeClient")
     return "build-required";
-  const permission = request
+  if (!(await Pedometer.isAvailableAsync())) {
+    // Health Connect can still provide steps from a paired wearable.
+    return Platform.OS === "android" ? "history-only" : "unavailable";
+  }
+  const existing = await Pedometer.getPermissionsAsync();
+  const permission = request && !existing.granted && existing.canAskAgain
     ? await Pedometer.requestPermissionsAsync()
-    : await Pedometer.getPermissionsAsync();
+    : existing;
   if (!permission.granted) return permission.canAskAgain ? "denied" : "blocked";
-  return (await Pedometer.isAvailableAsync()) ? "ready" : "unavailable";
+  return "ready";
 }
 
 export async function readStepHistory(
@@ -28,11 +33,13 @@ export async function readStepHistory(
   const health =
     require("react-native-health-connect") as typeof import("react-native-health-connect");
   if (!(await health.initialize())) return null;
-  const permissions = request
-    ? await health.requestPermission([{ accessType: "read", recordType: "Steps" }])
-    : await health.getGrantedPermissions();
-  if (!permissions.some((p) => p.accessType === "read" && p.recordType === "Steps"))
-    return null;
+  const canReadSteps = (p: { accessType: string; recordType: string }) =>
+    p.accessType === "read" && p.recordType === "Steps";
+  if (!(await health.getGrantedPermissions()).some(canReadSteps)) {
+    if (!request) return null;
+    const granted = await health.requestPermission([{ accessType: "read", recordType: "Steps" }]);
+    if (!granted.some(canReadSteps)) return null;
+  }
   const result = await health.aggregateRecord({
     recordType: "Steps",
     timeRangeFilter: {
@@ -45,11 +52,13 @@ export async function readStepHistory(
 }
 
 export function watchSteps(callback: (steps: number) => void) {
-  let lastSteps = -1;
+  let lastSteps = 0;
+  // Expo Sensors 58 maps the Android counter's initial snapshot to 1 on each
+  // subscription. Exclude that offset so a refresh while stationary adds zero.
+  const offset = Platform.OS === "android" ? 1 : 0;
   return Pedometer.watchStepCount((result) => {
-    if (!Number.isFinite(result?.steps)) return;
-    const steps = Math.max(0, Math.round(result.steps));
-    if (steps === lastSteps) return;
+    const steps = result?.steps - offset;
+    if (!Number.isSafeInteger(steps) || steps <= lastSteps) return;
     lastSteps = steps;
     callback(steps);
   });

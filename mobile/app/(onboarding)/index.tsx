@@ -1,4 +1,4 @@
-import { ageOn } from "@better-life/shared";
+import { ageOn, birthDateKey } from "@better-life/shared";
 import React, { useState, useMemo } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
@@ -60,9 +60,7 @@ const TOTAL_STEPS = 8;
 export default function OnboardingScreen() {
   const router = useRouter();
   const personalization = useOnboardingStore((state) => state.personalization);
-  const updatePersonalization = useOnboardingStore((state) => state.updatePersonalization);
   const savePersonalization = useOnboardingStore((state) => state.savePersonalization);
-  const calculateCalories = useOnboardingStore((state) => state.calculateCalories);
 
   // Steps 1..7 are input steps; Step 8 is the Personalized Results screen (/(onboarding)/plan)
   const [currentStep, setCurrentStep] = useState(1);
@@ -87,7 +85,10 @@ export default function OnboardingScreen() {
 
   // Step 4: Birth Date
   const [birthDay, setBirthDay] = useState(personalization.birthDate.day.toString());
-  const [birthMonth, setBirthMonth] = useState(personalization.birthDate.month || "June");
+  const [birthMonth, setBirthMonth] = useState(() => {
+    const date = birthDateKey(personalization.birthDate);
+    return date ? MONTHS_LIST[Number(date.slice(5, 7)) - 1] : "June";
+  });
   const [birthYear, setBirthYear] = useState(personalization.birthDate.year.toString());
   const [showMonthPicker, setShowMonthPicker] = useState(false);
 
@@ -104,8 +105,8 @@ export default function OnboardingScreen() {
 
   // Live BMI calculation for Step 2
   const bmiInfo = useMemo(() => {
-    const w = parseFloat(weight);
-    const h = parseFloat(height);
+    const w = Number(weight);
+    const h = Number(height);
     if (isNaN(w) || isNaN(h) || w < 30 || h < 100) return null;
     const bmi = w / Math.pow(h / 100, 2);
     const rounded = Math.round(bmi * 10) / 10;
@@ -122,12 +123,7 @@ export default function OnboardingScreen() {
   }, [weight, height]);
 
   // Live Age calculation for Step 4
-  const calculatedAge = useMemo(() => {
-    const y = parseInt(birthYear, 10);
-    const currentYear = new Date().getFullYear();
-    if (isNaN(y) || y < 1920 || y > currentYear) return null;
-    return currentYear - y;
-  }, [birthYear]);
+  const calculatedAge = ageOn({ day: Number(birthDay), month: birthMonth, year: Number(birthYear) });
 
   const validateCurrentStep = (): boolean => {
     setStepError(null);
@@ -139,15 +135,15 @@ export default function OnboardingScreen() {
         }
         return true;
       case 2: {
-        const w = parseFloat(weight);
-        const tw = parseFloat(targetWeight);
-        const h = parseFloat(height);
-        if (isNaN(w) || w < 30 || w > 250) {
-          setStepError("Masukkan berat badan yang valid antara 30 hingga 250 kg.");
+        const w = Number(weight);
+        const tw = Number(targetWeight);
+        const h = Number(height);
+        if (isNaN(w) || w < 30 || w > 300) {
+          setStepError("Masukkan berat badan yang valid antara 30 hingga 300 kg.");
           return false;
         }
-        if (isNaN(tw) || tw < 30 || tw > 250) {
-          setStepError("Masukkan target berat badan yang valid antara 30 hingga 250 kg.");
+        if (isNaN(tw) || tw < 30 || tw > 300) {
+          setStepError("Masukkan target berat badan yang valid antara 30 hingga 300 kg.");
           return false;
         }
         if (isNaN(h) || h < 100 || h > 250) {
@@ -202,55 +198,47 @@ export default function OnboardingScreen() {
     }
   };
 
-  const persistCurrentFields = () => {
-    const parsedW = parseFloat(weight) || 65;
-    const payload = {
-      goal,
-      weight: parsedW,
-      targetWeight: parseFloat(targetWeight) || parsedW,
-      height: parseFloat(height) || 170,
-      gender,
-      birthDate: {
-        day: parseInt(birthDay, 10) || 15,
-        month: birthMonth || "June",
-        year: parseInt(birthYear, 10) || 2000,
-      },
-      cookingSkill,
-      dietType,
-      allergies,
-    };
-    updatePersonalization(payload);
-    return payload;
-  };
-
   const handleNext = async () => {
-    if (isSaving) return;
-    if (!validateCurrentStep()) return;
-
-    const payload = persistCurrentFields();
-
+    if (isSaving || !validateCurrentStep()) return;
     if (currentStep < 7) {
       setStepDir(1);
       setCurrentStep(currentStep + 1);
       return;
     }
 
-    // Step 7 completed -> Calculate & save personalized plan, then open Step 8 (Results)
+    const payload = {
+      goal,
+      weight: Number(weight),
+      targetWeight: Number(targetWeight),
+      height: Number(height),
+      gender,
+      birthDate: {
+        day: Number(birthDay),
+        month: birthMonth,
+        year: Number(birthYear),
+      },
+      cookingSkill,
+      dietType,
+      allergies,
+    };
     setIsSaving(true);
     try {
-      calculateCalories();
-      await savePersonalization(payload);
-      setIsSaving(false);
+      const result = await savePersonalization(payload);
+      if (!result.success) {
+        setStepError(result.error || "Gagal menyimpan personalisasi. Coba lagi.");
+        return;
+      }
       router.push("/(onboarding)/plan");
     } catch {
+      setStepError("Gagal menyimpan personalisasi. Coba lagi.");
+    } finally {
       setIsSaving(false);
-      router.push("/(onboarding)/plan");
     }
   };
 
   const handleBack = () => {
+    if (isSaving) return;
     setStepError(null);
-    persistCurrentFields();
     if (currentStep > 1) {
       setStepDir(-1);
       setCurrentStep(currentStep - 1);
@@ -399,7 +387,7 @@ export default function OnboardingScreen() {
                     suffix="kg"
                     value={weight}
                     onChangeText={(val) => {
-                      setWeight(val.replace(/[^0-9.]/g, ""));
+                      setWeight(val.replace(",", ".").replace(/[^0-9.]/g, ""));
                       if (stepError) setStepError(null);
                     }}
                     keyboardType="numeric"
@@ -454,7 +442,7 @@ export default function OnboardingScreen() {
                     suffix="kg"
                     value={targetWeight}
                     onChangeText={(val) => {
-                      setTargetWeight(val.replace(/[^0-9.]/g, ""));
+                      setTargetWeight(val.replace(",", ".").replace(/[^0-9.]/g, ""));
                       if (stepError) setStepError(null);
                     }}
                     keyboardType="numeric"
@@ -509,7 +497,7 @@ export default function OnboardingScreen() {
                     suffix="cm"
                     value={height}
                     onChangeText={(val) => {
-                      setHeight(val.replace(/[^0-9.]/g, ""));
+                      setHeight(val.replace(",", ".").replace(/[^0-9.]/g, ""));
                       if (stepError) setStepError(null);
                     }}
                     keyboardType="numeric"

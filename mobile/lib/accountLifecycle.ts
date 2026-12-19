@@ -57,6 +57,7 @@ export async function activateAccount(email?: string) {
   const todayKey = getTodayDateKey();
   const todayJournal = useJournalStore.getState().journals?.[todayKey];
   if (
+    !useJournalStore.getState().storageError &&
     profileTarget &&
     profileTarget !== defaultTarget &&
     todayJournal &&

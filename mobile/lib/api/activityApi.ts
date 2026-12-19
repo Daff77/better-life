@@ -6,6 +6,7 @@ import {
   activityDateKey,
   DailyActivity,
   emptyActivity,
+  MAX_WATER_GLASSES,
   updateStepSource,
 } from "@/lib/activityDomain";
 
@@ -248,26 +249,28 @@ function parseLocalDay(raw: string | null): DailyActivity {
 }
 
 function hydrateDayFromRemote(remote: any, fallback?: DailyActivity): DailyActivity {
-  const steps = Math.max(0, Math.round(Number(remote?.steps ?? fallback?.stats.steps ?? 0)));
   const sensorSteps = Math.max(
-    0,
-    Math.round(Number(remote?.sensorSteps ?? fallback?.sensorSteps ?? 0))
+    fallback?.sensorSteps ?? 0,
+    Math.round(Number(remote?.sensorSteps ?? 0))
   );
   const manualSteps = Math.max(
     0,
     Math.round(Number(remote?.manualSteps ?? fallback?.manualSteps ?? 0))
   );
+  const reportedSteps = Math.round(Number(remote?.steps ?? 0));
+  const steps = Math.max(sensorSteps, manualSteps, reportedSteps);
   const waterGlasses = Math.max(
     0,
-    Math.min(32, Math.round(Number(remote?.waterGlasses ?? fallback?.stats.waterGlasses ?? 0)))
+    Math.min(MAX_WATER_GLASSES, Math.round(Number(remote?.waterGlasses ?? fallback?.stats.waterGlasses ?? 0)))
   );
   return {
     stats: ActivityStatsSchema.parse({
       steps,
       stepGoal: remote?.stepGoal ?? fallback?.stats.stepGoal ?? 6000,
-      exerciseCalories: remote?.exerciseCalories ?? Math.round(steps * 0.04),
-      exerciseDurationMinutes:
-        remote?.exerciseDurationMinutes ?? Math.round(steps / 100),
+      exerciseCalories: steps === reportedSteps && remote?.exerciseCalories != null
+        ? remote.exerciseCalories : Math.round(steps * 0.04),
+      exerciseDurationMinutes: steps === reportedSteps && remote?.exerciseDurationMinutes != null
+        ? remote.exerciseDurationMinutes : Math.round(steps / 100),
       waterGlasses,
       waterGoal: remote?.waterGoal ?? fallback?.stats.waterGoal ?? 8,
     }),
@@ -298,7 +301,7 @@ function applyPendingPatch(base: DailyActivity, patch?: PendingActivityPatch | n
         ...(patch.waterGoal !== undefined ? { waterGoal: patch.waterGoal } : {}),
         waterGlasses: Math.max(
           0,
-          Math.min(16, next.stats.waterGlasses + (patch.waterDelta ?? 0))
+          Math.min(MAX_WATER_GLASSES, next.stats.waterGlasses + (patch.waterDelta ?? 0))
         ),
       }),
     };
@@ -333,25 +336,24 @@ async function load(account: string, date: string, refreshFromServer = false): P
     const session = await activitySession(account);
     const raw = await readWithLegacyAccount(account, date, session?.legacyEmail);
     const localDay = parseLocalDay(raw);
-    const pending = await readPendingPatch(account, date);
-    const legacyDates = await readPendingSyncDates(account);
+    const pending = refreshFromServer && await readPendingPatch(account, date);
+    const legacyDates = refreshFromServer ? await readPendingSyncDates(account) : [];
     const hasPending = Boolean(pending) || legacyDates.includes(date);
     return {
       session,
-      raw,
       localDay,
       hasPending,
       seqBefore: currentActivityWriteSeq(account, date),
     };
   });
 
-  const { session, raw, localDay, hasPending, seqBefore } = preflight;
+  const { session, localDay, hasPending, seqBefore } = preflight;
   const shouldFetch =
     Boolean(session) &&
     session!.revision === accountRevision() &&
     typeof fetch === "function" &&
     !hasPending &&
-    (!raw || refreshFromServer);
+    refreshFromServer;
 
   if (!shouldFetch || !session) {
     return localDay;
@@ -584,8 +586,13 @@ async function syncActivityToServer(
     }
 
     // 2. Sync water delta atomically via POST /api/activity/water so concurrent step edits are preserved
-    if (patch?.waterDelta && patch.waterDelta !== 0) {
-      const sentDelta = patch.waterDelta;
+    let remainingWater = patch?.waterDelta ?? 0;
+    if (!Number.isSafeInteger(remainingWater) || Math.abs(remainingWater) > MAX_WATER_GLASSES) return;
+    while (remainingWater !== 0) {
+      if (expectedRev !== accountRevision()) return;
+      // The API accepts at most 16 glasses per request, including offline replay.
+      const sentDelta = Math.max(-16, Math.min(16, remainingWater));
+      remainingWater -= sentDelta;
       const res = await fetchApiWithTimeout(
         `${API_BASE_URL}/activity/water`,
         {
@@ -755,7 +762,7 @@ export const activityApi = {
     }),
   addWater: (account: string, date: string, glasses = 1) =>
     update(account, date, (current) => {
-      const nextWater = Math.max(0, Math.min(16, current.stats.waterGlasses + glasses));
+      const nextWater = Math.max(0, Math.min(MAX_WATER_GLASSES, current.stats.waterGlasses + glasses));
       const actualDelta = nextWater - current.stats.waterGlasses;
       const day: DailyActivity = {
         ...current,

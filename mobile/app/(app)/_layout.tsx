@@ -2,10 +2,23 @@ import React from "react";
 import { View, Platform, ActivityIndicator } from "react-native";
 import { Redirect, Stack } from "expo-router";
 import { useStepTracking } from "@/hooks/useStepTracking";
+import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useJournalStore } from "@/stores/useJournalStore";
 
 function AuthenticatedStepTracking() {
   useStepTracking();
+  const { account, date } = useActivityIdentity();
+  const previous = React.useRef({ account, date });
+  React.useEffect(() => {
+    const last = previous.current;
+    previous.current = { account, date };
+    const journal = useJournalStore.getState();
+    // Follow midnight only when the user was viewing today's journal.
+    if (last.account === account && last.date !== date && journal.activeDate === last.date) {
+      journal.setActiveDate(date);
+    }
+  }, [account, date]);
   return null;
 }
 

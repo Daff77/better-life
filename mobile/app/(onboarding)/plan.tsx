@@ -8,6 +8,7 @@ import {
   FadeInView,
   FlowScreen,
   FlowTitle,
+  FormAlert,
   Surface,
   CardHead,
   ColorBlock,
@@ -35,17 +36,19 @@ export default function PersonalizedPlanScreen() {
   const personalization = useOnboardingStore((state) => state.personalization);
   const completeOnboarding = useOnboardingStore((state) => state.completeOnboarding);
   const [isCompleting, setIsCompleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleStartJourney = async () => {
     if (isCompleting) return;
+    setError(null);
     setIsCompleting(true);
     try {
       await completeOnboarding();
-      setIsCompleting(false);
       router.replace("/(app)/(tabs)");
-    } catch {
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menyimpan rencana. Silakan coba lagi.");
+    } finally {
       setIsCompleting(false);
-      router.replace("/(app)/(tabs)");
     }
   };
 
@@ -90,6 +93,7 @@ export default function PersonalizedPlanScreen() {
         />
       }
     >
+      <FormAlert message={error} />
       <FadeInView index={0}>
         <FlowTitle
           eyebrow="Langkah 8 dari 8 · Hasil Personalisasi"

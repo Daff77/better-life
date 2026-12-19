@@ -198,12 +198,6 @@ export default function SignupScreen() {
     <FlowScreen
       onBack={handleBack}
       step={{ current: step, total: TOTAL_SIGNUP_STEPS }}
-      topRight={
-        <TextLink
-          label="Masuk"
-          onPress={() => router.push("/(auth)/login")}
-        />
-      }
       footer={
         <View className="gap-2.5">
           <Button
@@ -219,7 +213,7 @@ export default function SignupScreen() {
             </AppText>
             <TextLink
               label="Masuk di sini"
-              onPress={() => router.push("/(auth)/login")}
+              onPress={() => router.replace("/(auth)/login")}
             />
           </View>
         </View>

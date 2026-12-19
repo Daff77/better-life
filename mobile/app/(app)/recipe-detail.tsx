@@ -43,7 +43,7 @@ import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
 import { useFavoritesStore } from "@/stores/useFavoritesStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { Entitlement } from "@/lib/subscriptionDomain";
-import { confirmDestructive } from "@/lib/confirm";
+import { confirmDestructive, showAlert } from "@/lib/confirm";
 import {
   checkRecipeAllergies,
   checkRecipeDietaryRestrictions,
@@ -114,7 +114,7 @@ export default function RecipeDetailScreen() {
   const [activeTab, setActiveTab] = useState<"instructions" | "ingredients">("instructions");
   const [isLogModalVisible, setIsLogModalVisible] = useState<boolean>(false);
 
-  const recipe = queriedRecipe || MOCK_RECIPES.find((r) => r.id === id) || (id ? null : MOCK_RECIPES[0]);
+  const recipe = queriedRecipe || MOCK_RECIPES.find((r) => r.id === id);
   const isCustomRecipe = Boolean(recipe?.id.startsWith("custom-recipe-"));
   const isLocked = Boolean((recipe as any)?.isPremium && !hasEntitlement(Entitlement.PREMIUM_RECIPES));
   const requiresConnection = Boolean(recipe?.isLocked && !isLocked);
@@ -317,8 +317,12 @@ export default function RecipeDetailScreen() {
                     `Hapus resep "${recipe.title}" dari koleksi Anda?`,
                     "Hapus",
                     async () => {
-                      await removeCustomRecipe(recipe.id);
-                      router.replace("/(app)/(tabs)/recipes");
+                      try {
+                        await removeCustomRecipe(recipe.id);
+                        router.replace("/(app)/(tabs)/recipes");
+                      } catch {
+                        showAlert("Resep belum dihapus", "Silakan coba lagi.");
+                      }
                     }
                   );
                 }}

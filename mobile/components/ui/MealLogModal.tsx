@@ -22,6 +22,7 @@ import { mealLabel } from "@/constants/MealLabels";
 import { FoodItem, MOCK_RECIPES } from "@/data/mockRecipes";
 import { JournalCategory, JournalEntry } from "@/lib/schemas";
 import { useJournalStore } from "@/stores/useJournalStore";
+import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 
 export interface MealLogModalProps {
   visible: boolean;
@@ -226,7 +227,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isSlotTrigger = !!meal?.id?.startsWith("custom-");
+  const { date: today } = useActivityIdentity();
+  const journalDate = useJournalStore((state) => state.activeDate) || today;
+  const isSlotTrigger = /^custom-(breakfast|lunch|dinner|snack|drink)$/.test(meal?.id ?? "");
   const isDrinkSlot = meal?.id === "custom-drink" || meal?.category === "Drink" || meal?.svgIcon === "Drinks";
 
   useEffect(() => {
@@ -247,9 +250,8 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
       setSelectedMealType(initialCategory);
 
-      // If opened from a generic slot card on Home ("custom-*"), pick the first real preset menu
-      // so the user immediately sees a concrete food/drink name instead of a vague label.
-      if (meal.id.startsWith("custom-")) {
+      // Only generic dashboard shortcuts should select a preset. Saved custom recipes have their own nutrition.
+      if (isSlotTrigger) {
         const presetKey = meal.id === "custom-drink" ? "Drink" : initialCategory;
         const presets = QUICK_MENU_PRESETS[presetKey] || QUICK_MENU_PRESETS.Breakfast;
         const firstPreset = presets[0] || meal;
@@ -262,7 +264,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
         setCustomCaloriesInput(String(meal.calories));
       }
     }
-  }, [visible, meal]);
+  }, [visible, meal, isSlotTrigger]);
 
   const currentMeal = activeMeal || meal;
 
@@ -271,11 +273,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     const key = isDrinkSlot ? "Drink" : selectedMealType || "Breakfast";
     const list = QUICK_MENU_PRESETS[key] || QUICK_MENU_PRESETS.Breakfast;
     // If opened from a specific recipe not in the top presets, put it first
-    if (!meal.id.startsWith("custom-") && !list.some((item) => item.id === meal.id)) {
+    if (!isSlotTrigger && !list.some((item) => item.id === meal.id)) {
       return [meal, ...list];
     }
     return list;
-  }, [meal, isDrinkSlot, selectedMealType]);
+  }, [meal, isDrinkSlot, selectedMealType, isSlotTrigger]);
 
   const menuImageSources = useMemo(
     () =>
@@ -309,14 +311,14 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   if (!meal || !currentMeal) return null;
 
   const resolvedTitle = isCustomMode
-    ? customTitle.trim() || "Makanan kustom"
+    ? customTitle.trim()
     : currentMeal.title;
 
   const parsedCustomKcal = parseInt(customCaloriesInput.replace(/[^0-9]/g, ""), 10);
   const baseCalories = isCustomMode
     ? Number.isFinite(parsedCustomKcal) && parsedCustomKcal > 0
       ? parsedCustomKcal
-      : currentMeal.calories || 250
+      : 0
     : currentMeal.calories || 0;
 
   const totalCalories = Math.round(baseCalories * quantity);
@@ -415,7 +417,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
         fatGrams: scaledFat,
         fiberGrams: scaledFiber,
         estimatedCostIdr: scaledCostIdr,
-      });
+      }, journalDate);
 
       setConfirmation({
         entry,
@@ -456,7 +458,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
           {/* Header */}
           <View className="flex-row justify-between items-center pb-3 border-b border-line">
             <AppText weight="semibold" className="text-[19px] text-ink" style={{ letterSpacing: -0.3 }}>
-              Catat makan
+              {journalDate === today ? "Catat makan" : `Catat makan · ${journalDate}`}
             </AppText>
             <RingButton icon="close" accessibilityLabel="Tutup" onPress={onClose} />
           </View>

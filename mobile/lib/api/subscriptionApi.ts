@@ -83,7 +83,7 @@ export const subscriptionApi = {
           },
         });
         if (res.status === 401 && revision === accountRevision()) {
-          await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+          await notifyUnauthorizedSession(revision);
           return { ...emptySubscriptionState };
         }
         if (res.ok) {
@@ -115,6 +115,7 @@ export const subscriptionApi = {
       throw new Error("Silakan masuk ke akun terlebih dahulu sebelum melakukan pembayaran.");
     }
 
+    const revision = accountRevision();
     const res = await fetchApi(`${API_BASE_URL}/subscription/checkout`, {
       method: "POST",
       headers: {
@@ -130,7 +131,7 @@ export const subscriptionApi = {
     });
 
     if (res.status === 401) {
-      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      await notifyUnauthorizedSession(revision);
       throw new Error("Sesi telah berakhir. Silakan masuk kembali.");
     }
 
@@ -141,7 +142,7 @@ export const subscriptionApi = {
       );
     }
 
-    localSubscriptionState = data.subscription;
+    if (revision === accountRevision()) localSubscriptionState = data.subscription;
     return data;
   },
 
@@ -155,6 +156,7 @@ export const subscriptionApi = {
       throw new Error("Silakan masuk ke akun terlebih dahulu untuk memverifikasi transaksi.");
     }
 
+    const revision = accountRevision();
     const res = await fetchApi(`${API_BASE_URL}/subscription/verify`, {
       method: "POST",
       headers: {
@@ -165,7 +167,7 @@ export const subscriptionApi = {
     });
 
     if (res.status === 401) {
-      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      await notifyUnauthorizedSession(revision);
       throw new Error("Sesi telah berakhir. Silakan masuk kembali.");
     }
 
@@ -174,7 +176,7 @@ export const subscriptionApi = {
       throw new Error(data.message || "Transaksi belum terverifikasi oleh penyedia pembayaran.");
     }
 
-    localSubscriptionState = data.subscription;
+    if (revision === accountRevision()) localSubscriptionState = data.subscription;
     return data;
   },
 
@@ -186,6 +188,7 @@ export const subscriptionApi = {
       throw new Error("Pembatalan langganan memerlukan koneksi ke server akun.");
     }
 
+    const revision = accountRevision();
     const res = await fetchApi(`${API_BASE_URL}/subscription/cancel`, {
       method: "POST",
       headers: {
@@ -196,7 +199,7 @@ export const subscriptionApi = {
     });
 
     if (res.status === 401) {
-      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      await notifyUnauthorizedSession(revision);
       throw new Error("Sesi telah berakhir. Silakan masuk kembali.");
     }
 
@@ -205,7 +208,7 @@ export const subscriptionApi = {
       throw new Error(data.message || "Gagal membatalkan perpanjangan otomatis.");
     }
 
-    localSubscriptionState = data.subscription;
+    if (revision === accountRevision()) localSubscriptionState = data.subscription;
     return data;
   },
 
@@ -217,6 +220,7 @@ export const subscriptionApi = {
       throw new Error("Pemulihan langganan memerlukan sesi akun yang aktif.");
     }
 
+    const revision = accountRevision();
     const res = await fetchApi(`${API_BASE_URL}/subscription/restore`, {
       method: "POST",
       headers: {
@@ -227,7 +231,7 @@ export const subscriptionApi = {
     });
 
     if (res.status === 401) {
-      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      await notifyUnauthorizedSession(revision);
       throw new Error("Sesi telah berakhir. Silakan masuk kembali.");
     }
 
@@ -236,7 +240,7 @@ export const subscriptionApi = {
       throw new Error(data.message || "Gagal memulihkan riwayat langganan dari server.");
     }
 
-    if (data.restored && data.statusResponse) {
+    if (revision === accountRevision() && data.restored && data.statusResponse) {
       localSubscriptionState = data.statusResponse;
     }
     return data;

@@ -24,7 +24,7 @@ import { mealLabel } from "@/constants/MealLabels";
 import { MealIllustrations } from "@/constants/Assets";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
-import { confirmDestructive } from "@/lib/confirm";
+import { confirmDestructive, showAlert } from "@/lib/confirm";
 
 const ILLUSTRATED_CATEGORIES = [
   { id: "Breakfast", label: "Sarapan", subtitle: "Menu pagi", image: MealIllustrations.Breakfast },
@@ -139,7 +139,7 @@ export default function RecipesScreen() {
         `Hapus resep "${recipe.title}" dari koleksi Anda?`,
         "Hapus",
         () => {
-          removeCustomRecipe(recipe.id);
+          void removeCustomRecipe(recipe.id).catch(() => showAlert("Resep belum dihapus", "Silakan coba lagi."));
         }
       );
     },

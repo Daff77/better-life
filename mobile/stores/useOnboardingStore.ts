@@ -102,7 +102,6 @@ interface OnboardingState {
   personalization: PersonalizationMetrics;
 
   initializePersonalization: (syncLocal?: boolean) => Promise<void>;
-  updatePersonalization: (data: Partial<PersonalizationMetrics>) => void;
   savePersonalization: (data: Partial<PersonalizationMetrics>) => Promise<{
     success: boolean;
     error?: string;
@@ -210,13 +209,6 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
     }
   },
 
-  updatePersonalization: (data: Partial<PersonalizationMetrics>) =>
-    set((state) => {
-      const updated = { ...state.personalization, ...data };
-      PersonalizationSchema.safeParse(updated);
-      return { personalization: updated };
-    }),
-
   savePersonalization: async (data: Partial<PersonalizationMetrics>) => {
     const revision = accountRevision();
     const current = get().personalization;
@@ -242,9 +234,9 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       return { success: false, error: "Please select a valid fitness/nutrition goal." };
     }
 
-    const age = ageOn(merged.birthDate) ?? 25;
-    if (age <= 0 || isNaN(age) || age < 14 || age > 100) {
-      return { success: false, error: "Age must be between 14 and 100." };
+    const age = ageOn(merged.birthDate);
+    if (age === null || age < 14 || age > 100) {
+      return { success: false, error: "Periksa tanggal lahir. Usia harus antara 14 dan 100 tahun." };
     }
 
     const parseResult = PersonalizationSchema.safeParse(merged);
@@ -268,14 +260,20 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       ...plan,
     };
 
-    set({ personalization: updatedMetrics });
-
-    await sessionStorage.savePersonalization(updatedMetrics);
+    try {
+      await sessionStorage.savePersonalization(updatedMetrics);
+    } catch {
+      return { success: false, error: "Profil gagal disimpan di perangkat. Silakan coba lagi." };
+    }
     if (revision !== accountRevision()) {
       return { success: false, error: "Akun telah berubah. Silakan ulangi." };
     }
 
+    set({ personalization: updatedMetrics });
     await pushPersonalizationToServer(updatedMetrics, revision);
+    if (revision !== accountRevision()) {
+      return { success: false, error: "Akun telah berubah. Silakan ulangi." };
+    }
 
     try {
       const { useJournalStore, getTodayDateKey } = require("@/stores/useJournalStore");
@@ -291,19 +289,16 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
 
   completeOnboarding: async () => {
     const revision = accountRevision();
-    const current = get().personalization;
-    set(() => ({
-      onboardingCompleted: true,
-    }));
-    await get().savePersonalization(current);
-    if (revision !== accountRevision()) return;
-    await useAuthStore.getState().setOnboardingCompleted(true);
-    try {
-      const { useJournalStore, getTodayDateKey } = require("@/stores/useJournalStore");
-      await useJournalStore.getState().setTargetCalories(current.targetCalories, getTodayDateKey());
-    } catch {
-      // non-fatal
+    // The final form step already saved the plan and today's journal target.
+    const saved = await sessionStorage.getPersonalization();
+    if (!saved || revision !== accountRevision()) {
+      throw new Error("Kembali ke formulir dan simpan personalisasi Anda.");
     }
+    await useAuthStore.getState().setOnboardingCompleted(true);
+    if (revision !== accountRevision() || !useAuthStore.getState().onboardingCompleted) {
+      throw new Error("Sesi telah berubah. Silakan masuk kembali.");
+    }
+    set({ onboardingCompleted: true });
   },
 
   calculateCalories: () => {

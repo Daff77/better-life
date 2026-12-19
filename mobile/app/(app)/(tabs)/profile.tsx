@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { ageOn } from "@better-life/shared";
 import {
   View,
   ScrollView,
@@ -7,6 +8,7 @@ import {
   TextInput,
   StyleSheet,
   Platform,
+  Share,
   KeyboardAvoidingView,
   useWindowDimensions,
 } from "react-native";
@@ -32,12 +34,10 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import {
   useOnboardingStore,
   calculatePersonalizedPlan,
-  DEFAULT_PERSONALIZATION,
 } from "@/stores/useOnboardingStore";
 import { useJournalStore, getTodayDateKey } from "@/stores/useJournalStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { journalRepository } from "@/lib/journalRepository";
-import { sessionStorage } from "@/lib/sessionStorage";
 import { clearJournalSyncQueueForCurrentAccount } from "@/lib/journalSync";
 import { executeClearAllJournals } from "@/lib/journalReset";
 import { mealsApi } from "@/lib/api/mealsApi";
@@ -74,8 +74,7 @@ export default function ProfileScreen() {
   const logout = useAuthStore((state) => state.logout);
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
-  const currentYear = new Date().getFullYear();
-  const userAge = Math.max(14, currentYear - (personalization.birthDate?.year || 2000));
+  const userAge = ageOn(personalization.birthDate) ?? 25;
 
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [infoModalType, setInfoModalType] = useState<"help" | "about" | null>(null);
@@ -103,23 +102,9 @@ export default function ProfileScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  useEffect(() => {
-    if (editModalVisible) {
-      setEditGoal(personalization.goal);
-      setEditWeight(personalization.weight.toString());
-      setEditTargetWeight((personalization.targetWeight ?? personalization.weight).toString());
-      setEditHeight(personalization.height.toString());
-      setEditAge(userAge.toString());
-      setEditGender(personalization.gender);
-      setFormError(null);
-      setIsSaving(false);
-      setSaveSuccess(false);
-    }
-  }, [editModalVisible, personalization, userAge]);
-
-  const parsedPreviewWeight = parseFloat(editWeight);
-  const parsedPreviewHeight = parseFloat(editHeight);
-  const parsedPreviewAge = parseInt(editAge, 10);
+  const parsedPreviewWeight = Number(editWeight.replace(",", "."));
+  const parsedPreviewHeight = Number(editHeight.replace(",", "."));
+  const parsedPreviewAge = Number(editAge);
   const previewWeight =
     Number.isFinite(parsedPreviewWeight) && parsedPreviewWeight > 0
       ? parsedPreviewWeight
@@ -139,18 +124,27 @@ export default function ProfileScreen() {
   });
 
   const handleOpenEdit = () => {
+    setEditGoal(personalization.goal);
+    setEditWeight(personalization.weight.toString());
+    setEditTargetWeight((personalization.targetWeight ?? personalization.weight).toString());
+    setEditHeight(personalization.height.toString());
+    setEditAge(userAge.toString());
+    setEditGender(personalization.gender);
+    setFormError(null);
+    setIsSaving(false);
+    setSaveSuccess(false);
     setEditModalVisible(true);
   };
 
   const handleSaveProfile = async () => {
     if (isSaving) return;
 
-    const weightNum = parseFloat(editWeight);
-    const targetWeightNum = parseFloat(editTargetWeight);
-    const heightNum = parseFloat(editHeight);
-    const ageNum = parseInt(editAge, 10);
+    const weightNum = parsedPreviewWeight;
+    const targetWeightNum = Number(editTargetWeight.replace(",", "."));
+    const heightNum = parsedPreviewHeight;
+    const ageNum = parsedPreviewAge;
 
-    if (isNaN(ageNum) || ageNum < 14 || ageNum > 100) {
+    if (!Number.isInteger(ageNum) || ageNum < 14 || ageNum > 100) {
       setFormError("Usia harus di antara 14 hingga 100 tahun.");
       return;
     }
@@ -173,12 +167,15 @@ export default function ProfileScreen() {
     setIsSaving(true);
     setFormError(null);
 
-    const birthYear = currentYear - ageNum;
     const updatedBirthDate = {
-      day: personalization.birthDate?.day || 15,
-      month: personalization.birthDate?.month || "June",
-      year: birthYear,
+      ...personalization.birthDate,
+      year: personalization.birthDate.year + userAge - ageNum,
     };
+    if (ageOn(updatedBirthDate) !== ageNum) {
+      setFormError("Ubah tanggal lahir melalui Kalibrasi ulang personalisasi.");
+      setIsSaving(false);
+      return;
+    }
 
     const res = await savePersonalization({
       weight: weightNum,
@@ -300,6 +297,18 @@ export default function ProfileScreen() {
         tone: "err",
         text: err?.message || "Gagal memulihkan cadangan.",
       });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleShareBackup = async () => {
+    if (backupBusy || !backupJsonText.trim()) return;
+    setBackupBusy(true);
+    try {
+      await Share.share({ title: "Cadangan Better Life", message: backupJsonText });
+    } catch {
+      setBackupNotice({ tone: "err", text: "Gagal membagikan cadangan. Salin teks JSON di bawah." });
     } finally {
       setBackupBusy(false);
     }
@@ -951,6 +960,14 @@ export default function ProfileScreen() {
                         label="Pilih File JSON"
                         variant="ghost"
                         onPress={handlePickBackupFileWeb}
+                        disabled={backupBusy}
+                      />
+                    )}
+                    {Platform.OS !== "web" && backupJsonText.trim().length > 0 && (
+                      <PillButton
+                        label="Bagikan teks JSON"
+                        variant="ghost"
+                        onPress={handleShareBackup}
                         disabled={backupBusy}
                       />
                     )}

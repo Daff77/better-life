@@ -310,7 +310,7 @@ describe("Phase 1 Activity, Weekly Summary & Sensor Performance", () => {
 
       let todayKey = "2026-12-18";
       let appState: string | null = "active";
-      let sensorCallback: ((steps: number) => void) | null = null;
+      let sensorCallback: (steps: number) => void = () => assert.fail("Sensor not subscribed");
       let removedListener = false;
       const savedWrites: Array<{ account: string; date: string; total: number; flushServerSync?: boolean }> = [];
       const flushSyncCalls: string[] = [];

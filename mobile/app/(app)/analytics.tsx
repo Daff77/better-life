@@ -3,7 +3,7 @@ import {
   View,
   ScrollView,
   ActivityIndicator,
-  Alert,
+  Share,
   Platform,
   TextInput,
 } from "react-native";
@@ -49,8 +49,11 @@ import {
   getAdherenceBadge,
   buildAccessibleDayDescription,
 } from "@/lib/analyticsDomain";
-import { formatLocalDateKey, shiftCalendarDateKey } from "@better-life/shared";
+import { shiftCalendarDateKey } from "@better-life/shared";
+import { accountRevision } from "@/lib/accountScope";
+import { showAlert } from "@/lib/confirm";
 import {
+  useActivityIdentity,
   useRefetchWeeklySummaryOnNutritionChange,
   useWeeklySummary,
 } from "@/hooks/useActivityQuery";
@@ -151,20 +154,22 @@ export default function AnalyticsScreen() {
   const personalization = useOnboardingStore((state) => state.personalization);
   const savePersonalization = useOnboardingStore((state) => state.savePersonalization);
   const journals = useJournalStore((state) => state.journals);
-  const activeDate = useJournalStore((state) => state.activeDate);
+  const { date: todayLocalKey } = useActivityIdentity();
   const recentConsumedHistory = useJournalStore((state) => state.recentConsumedHistory);
   const isHydrated = useJournalStore((state) => state.isHydrated);
   const loadedDates = useJournalStore((state) => state.loadedDates);
   const loadJournalDate = useJournalStore((state) => state.loadJournalDate);
 
   useEffect(() => {
-    if (isHydrated && activeDate && !journals[activeDate] && !loadedDates[activeDate]) {
-      void loadJournalDate(activeDate);
+    if (isHydrated && !journals[todayLocalKey] && !loadedDates[todayLocalKey]) {
+      void loadJournalDate(todayLocalKey);
     }
-  }, [isHydrated, activeDate, journals, loadedDates, loadJournalDate]);
+  }, [isHydrated, todayLocalKey, journals, loadedDates, loadJournalDate]);
 
   const {
     range,
+    startDate,
+    endDate,
     analyticsData,
     selectedPoint,
     isLoading,
@@ -181,11 +186,10 @@ export default function AnalyticsScreen() {
   const weeklyDigest = weeklySummaryQuery.data ?? null;
   const refetchWeeklySummary = weeklySummaryQuery.refetch;
 
-  const todayLocalKey = formatLocalDateKey();
   const [customStartInput, setCustomStartInput] = useState<string>(
-    shiftCalendarDateKey(todayLocalKey, -6)
+    startDate ?? shiftCalendarDateKey(todayLocalKey, -6)
   );
-  const [customEndInput, setCustomEndInput] = useState<string>(todayLocalKey);
+  const [customEndInput, setCustomEndInput] = useState<string>(endDate ?? todayLocalKey);
 
   useRefetchWeeklySummaryOnNutritionChange(
     refetchWeeklySummary,
@@ -199,8 +203,9 @@ export default function AnalyticsScreen() {
   const isAtTargetWeight = Math.abs(weightDelta) <= 0.5;
 
   const handleAdjustWeight = async (deltaKg: number) => {
-    const nextWeight = Math.max(30, Math.min(250, Math.round((currentWeight + deltaKg) * 10) / 10));
-    await savePersonalization({ weight: nextWeight });
+    const nextWeight = Math.max(30, Math.min(300, Math.round((currentWeight + deltaKg) * 10) / 10));
+    const result = await savePersonalization({ weight: nextWeight });
+    if (!result.success) showAlert("Berat belum tersimpan", result.error || "Silakan coba lagi.");
   };
 
   // Collect recent consumed meal history across repository history with in-memory fallback
@@ -220,7 +225,7 @@ export default function AnalyticsScreen() {
       : fallbackFromJournals;
 
   const todayAggregates = computeJournalAggregates(
-    journals[activeDate],
+    journals[todayLocalKey],
     personalization.targetCalories || 2000
   );
 
@@ -263,6 +268,7 @@ export default function AnalyticsScreen() {
               <View className="flex-row items-center gap-2">
                 <PressableScale
                   onPress={() => handleAdjustWeight(-0.5)}
+                  disabled={currentWeight <= 30}
                   className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                   accessibilityRole="button"
                   accessibilityLabel="Kurangi berat 0.5 kg"
@@ -271,6 +277,7 @@ export default function AnalyticsScreen() {
                 </PressableScale>
                 <PressableScale
                   onPress={() => handleAdjustWeight(0.5)}
+                  disabled={currentWeight >= 300}
                   className="w-11 h-11 rounded-full bg-primary-light items-center justify-center"
                   accessibilityRole="button"
                   accessibilityLabel="Tambah berat 0.5 kg"
@@ -438,21 +445,27 @@ export default function AnalyticsScreen() {
     if (isPremium) {
       fetchAnalytics();
     }
-  }, [range, isPremium, fetchAnalytics]);
+  }, [todayLocalKey, isPremium, fetchAnalytics]);
 
   const handleExport = async (format: "csv" | "json") => {
+    const revision = accountRevision();
     try {
       setExporting(true);
+      setExportNotice(null);
       const res = await exportReport(format);
+      if (revision !== accountRevision()) return;
+      const isCsv = format === "csv";
+      const content = isCsv && typeof res === "string" ? res : JSON.stringify(res, null, 2);
+      if (Platform.OS !== "web") {
+        await Share.share({ title: "Laporan nutrisi Better Life", message: content });
+        return;
+      }
       const msg =
         format === "csv"
           ? "Laporan nutrisi berhasil diekspor dalam format CSV."
           : "Laporan nutrisi berhasil diekspor dalam format JSON.";
 
       if (Platform.OS === "web" && typeof document !== "undefined") {
-        const isCsv = format === "csv";
-        const content =
-          isCsv && typeof res === "string" ? res : JSON.stringify(res, null, 2);
         const mime = isCsv
           ? "text/csv;charset=utf-8;"
           : "application/json;charset=utf-8;";
@@ -613,13 +626,13 @@ export default function AnalyticsScreen() {
             ]}
           />
           <PillButton
-            label={exporting ? "Mengekspor..." : "Ekspor CSV"}
+            label={exporting ? "Menyiapkan..." : Platform.OS === "web" ? "Ekspor CSV" : "Bagikan CSV"}
             size="sm"
             variant="ghost"
             icon={<LineIcon name="download" size={14} color="#121a16" />}
             onPress={() => handleExport("csv")}
             disabled={exporting}
-            accessibilityLabel="Ekspor data nutrisi sebagai CSV"
+            accessibilityLabel={Platform.OS === "web" ? "Ekspor data nutrisi sebagai CSV" : "Bagikan data nutrisi sebagai teks CSV"}
           />
         </View>
 

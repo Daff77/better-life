@@ -16,6 +16,9 @@
   "exclude": [
     "node_modules",
     "dist",
+    "web-build",
+    "android",
+    "ios",
     "lib/__tests__/**/*"
   ]
 }

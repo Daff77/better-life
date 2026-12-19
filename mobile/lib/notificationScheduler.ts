@@ -182,6 +182,22 @@ function msUntilNextOccurrence(spec: ScheduledNotificationSpec, now = new Date()
   return Math.max(1000, target.getTime() - now.getTime());
 }
 
+function scheduleWebReminder(spec: ScheduledNotificationSpec) {
+  const timer = setTimeout(() => {
+    if (!activeWebTimers.delete(timer) || globalThis.Notification?.permission !== "granted") return;
+    try {
+      new globalThis.Notification(spec.title, {
+        body: spec.body,
+        tag: `betterlife-${spec.key}`,
+      });
+    } catch {
+      // Browsers can suppress individual notifications even when permission is granted.
+    }
+    scheduleWebReminder(spec);
+  }, msUntilNextOccurrence(spec));
+  activeWebTimers.add(timer);
+}
+
 /* -------------------------------------------------- Default Runtime Adapter */
 
 let handlerConfigured = false;
@@ -283,7 +299,7 @@ const defaultAdapter: NotificationAdapter = {
     if (!Notifications) return "unsupported";
     try {
       const settings = await Notifications.getPermissionsAsync();
-      if (settings.granted || settings.ios?.status === Notifications.IosAuthorizationStatus?.PROVISIONAL) {
+      if (settings.granted || (settings.ios?.status != null && settings.ios.status === Notifications.IosAuthorizationStatus?.PROVISIONAL)) {
         return "granted";
       }
       if (settings.canAskAgain === false || settings.status === "denied") {
@@ -323,7 +339,7 @@ const defaultAdapter: NotificationAdapter = {
         });
       }
       const res = await Notifications.requestPermissionsAsync();
-      if (res.granted || res.ios?.status === Notifications.IosAuthorizationStatus?.PROVISIONAL) {
+      if (res.granted || (res.ios?.status != null && res.ios.status === Notifications.IosAuthorizationStatus?.PROVISIONAL)) {
         return "granted";
       }
       return res.status === "denied" ? "denied" : "undetermined";
@@ -353,30 +369,8 @@ const defaultAdapter: NotificationAdapter = {
       if (typeof globalThis === "undefined" || !("Notification" in globalThis)) return 0;
       if (globalThis.Notification.permission !== "granted") return 0;
 
-      let count = 0;
-      const now = new Date();
-      for (const spec of specs) {
-        const delayMs = msUntilNextOccurrence(spec, now);
-        // Only arm timers within 24h window to avoid 32-bit timeout overflow
-        if (delayMs <= 24 * 60 * 60 * 1000) {
-          const timer = setTimeout(() => {
-            activeWebTimers.delete(timer);
-            try {
-              if (globalThis.Notification.permission === "granted") {
-                new globalThis.Notification(spec.title, {
-                  body: spec.body,
-                  tag: `betterlife-${spec.key}`,
-                });
-              }
-            } catch {
-              // Ignore browser notification restrictions
-            }
-          }, delayMs);
-          activeWebTimers.add(timer);
-          count++;
-        }
-      }
-      return count;
+      for (const spec of specs) scheduleWebReminder(spec);
+      return specs.length;
     }
 
     const Notifications = loadExpoNotifications();

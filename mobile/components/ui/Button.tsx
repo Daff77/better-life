@@ -101,6 +101,7 @@ export const Button: React.FC<ButtonProps> = ({
       style={[variant === "primary" ? Shadows.button : undefined, style]}
       disabled={disabled || loading}
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled: !!(disabled || loading), busy: loading }}
       {...props}
     >

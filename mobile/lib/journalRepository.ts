@@ -445,11 +445,18 @@ function parseLegacyJournalPayload(raw: string): DailyJournal[] {
     return [];
   }
 
+  // Cleanup deletes the entire legacy blob after commit. Reject a partial import
+  // so an unreadable day or duplicate entry cannot silently disappear.
+  const invalidData = () => new RepositoryError(
+    "MIGRATION_INVALID_DATA",
+    "Legacy journal contains an unreadable or duplicate record.",
+    { retryable: false }
+  );
   const daysByDate = new Map<string, DailyJournal>();
   for (const rawKey of rawKeys) {
     const rawDay = record[rawKey];
     if (!rawDay || typeof rawDay !== "object" || Array.isArray(rawDay)) {
-      continue;
+      throw invalidData();
     }
     const dayObj = rawDay as Record<string, unknown>;
     const dateKey = isValidDateKey(dayObj.date)
@@ -457,23 +464,21 @@ function parseLegacyJournalPayload(raw: string): DailyJournal[] {
       : isValidDateKey(rawKey)
         ? rawKey
         : null;
-    if (!dateKey) {
-      continue;
-    }
-    if (dayObj.entries !== undefined && !Array.isArray(dayObj.entries)) {
-      continue;
+    if (!dateKey || daysByDate.has(dateKey) || !Array.isArray(dayObj.entries)) {
+      throw invalidData();
     }
 
     const targetRaw = finiteNonNeg(dayObj.targetCalories);
     const targetCalories =
       targetRaw !== undefined ? Math.max(0, Math.round(targetRaw)) : DEFAULT_TARGET_CALORIES;
-    const rawEntries = Array.isArray(dayObj.entries) ? dayObj.entries : [];
+    const rawEntries = dayObj.entries;
     const entries: JournalEntry[] = [];
+    const ids = new Set<string>();
     for (let i = 0; i < rawEntries.length; i++) {
       const normalized = normalizeLegacyEntry(rawEntries[i], dateKey, i);
-      if (normalized) {
-        entries.push(normalized);
-      }
+      if (!normalized || ids.has(normalized.id)) throw invalidData();
+      ids.add(normalized.id);
+      entries.push(normalized);
     }
 
     daysByDate.set(dateKey, {
@@ -481,14 +486,6 @@ function parseLegacyJournalPayload(raw: string): DailyJournal[] {
       targetCalories,
       entries,
     });
-  }
-
-  if (daysByDate.size === 0) {
-    throw new RepositoryError(
-      "MIGRATION_INVALID_DATA",
-      "Legacy journal payload contained no valid journal days.",
-      { retryable: false }
-    );
   }
 
   return Array.from(daysByDate.values()).sort((a, b) => a.date.localeCompare(b.date));

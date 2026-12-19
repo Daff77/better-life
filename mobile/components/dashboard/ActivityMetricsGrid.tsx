@@ -12,6 +12,7 @@ import {
 } from "@/components/ui";
 import { useActivityStats, useAddWaterMutation } from "@/hooks/useActivityQuery";
 import { ActivityStats } from "@/lib/schemas";
+import { MAX_WATER_GLASSES } from "@/lib/activityDomain";
 import { useStepTrackerStore } from "@/stores/useStepTrackerStore";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("id-ID");
@@ -51,6 +52,7 @@ interface CircularMetricCardProps {
   icon: LineIconName;
   isUltraCompact: boolean;
   hasAddAction?: boolean;
+  disabled?: boolean;
   actionLabel?: string;
   onPress: () => void;
 }
@@ -67,6 +69,7 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
     icon,
     isUltraCompact,
     hasAddAction,
+    disabled,
     actionLabel,
     onPress,
   }) => {
@@ -77,6 +80,7 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
     return (
       <PressableScale
         onPress={onPress}
+        disabled={disabled}
         pressedScale={0.98}
         className={`flex-1 min-w-0 bg-card border border-line rounded-[20px] ${
           isUltraCompact ? "p-3" : "p-3.5"
@@ -272,6 +276,7 @@ const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
   const waterPct = Math.min(100, Math.round((waterGlasses / Math.max(1, waterGoal)) * 100));
 
   const isPending = addWaterMutation.isPending;
+  const atLimit = waterGlasses >= MAX_WATER_GLASSES;
   const mutateWater = addWaterMutation.mutate;
   const handlePress = useCallback(() => {
     if (!isPending) {
@@ -282,7 +287,7 @@ const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
   return (
     <CircularMetricCard
       title="Air minum"
-      caption={`Target ${waterGoal} gelas`}
+      caption={atLimit ? "Batas catatan harian" : addWaterMutation.isError ? "Gagal menyimpan, coba lagi" : `Target ${waterGoal} gelas`}
       numericValue={waterGlasses}
       unit="gelas"
       progress={waterPct}
@@ -290,7 +295,8 @@ const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
       trackColor="#dfeaf2"
       icon="droplet"
       isUltraCompact={isUltraCompact}
-      hasAddAction
+      hasAddAction={!atLimit}
+      disabled={atLimit || isPending}
       actionLabel="Tambah 1 gelas air"
       onPress={handlePress}
     />

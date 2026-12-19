@@ -1,16 +1,10 @@
 module.exports = function (api) {
   api.cache(true);
   return {
-    presets: [
-      ["babel-preset-expo", { jsxImportSource: "nativewind" }],
-    ],
-    plugins: [
-      "react-native-reanimated/plugin",
-    ],
+    // babel-preset-expo (SDK 58) automatically injects react-native-worklets/plugin
+    // (which react-native-reanimated/plugin re-exports); omit duplicate plugin entry.
+    presets: [["babel-preset-expo", { jsxImportSource: "nativewind" }]],
     compact: true,
-    generatorOpts: {
-      compact: true,
-    },
   };
 };
 
