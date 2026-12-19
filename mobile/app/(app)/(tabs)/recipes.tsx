@@ -22,6 +22,7 @@ import { Entitlement } from "@/lib/subscriptionDomain";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
 import { MealIllustrations } from "@/constants/Assets";
+import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
@@ -315,9 +316,7 @@ export default function RecipesScreen() {
     </Surface>
   ) : (
     <Surface className="items-center py-10 px-6">
-      <View className="w-12 h-12 rounded-full bg-primary-light items-center justify-center mb-3">
-        <LineIcon name="book" size={20} color="#0e7a52" />
-      </View>
+      <Mascot pose="bowl" size={84} marginBottom={12} />
       <AppText weight="semibold" className="text-base text-ink text-center">
         Resep tidak ditemukan
       </AppText>

@@ -515,11 +515,14 @@ export const BrandImages = {
   onboardingPng: require("../assets/images/get started 1.png"),
 };
 
-/**
- * Clean cropped illustrations extracted from the 5 meal SVG assets
- * (breakfast.svg, lunch.svg, dinner.svg, snacks.svg, drinks.svg)
- * with all bottom caption bars and text labels removed.
- */
+export const MascotImages = {
+  wave: require("../assets/images/mascot/mascot-wave.png"),
+  water: require("../assets/images/mascot/mascot-water.png"),
+  celebrate: require("../assets/images/mascot/mascot-celebrate.png"),
+  bowl: require("../assets/images/mascot/mascot-bowl.png"),
+} as const;
+
+// Category artwork: breakfast.png, lunch.png, dinner.png, snacks.png and drinks.jpg.
 export const MealIllustrations = {
   Breakfast: require("../assets/images/meals/breakfast.png"),
   Lunch: require("../assets/images/meals/lunch.png"),

@@ -2,19 +2,7 @@ import React from "react";
 import { View, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { AppText, Button, FadeInView, FlowScreen, LineIcon, LineIconName } from "@/components/ui";
-import { BrandImages, MealIllustrations } from "@/constants/Assets";
-
-/*
- * Welcome. One idea per band: brand, a picture of a whole day of eating,
- * the promise in one line, three concrete facts, then two clear doors.
- */
-
-const MOSAIC = [
-  MealIllustrations.Breakfast,
-  MealIllustrations.Lunch,
-  MealIllustrations.Dinner,
-  MealIllustrations.Snacks,
-];
+import { BrandImages } from "@/constants/Assets";
 
 const FACTS: Array<{ icon: LineIconName; text: string }> = [
   { icon: "target", text: "Target kalori sesuai profil tubuh" },
@@ -24,13 +12,11 @@ const FACTS: Array<{ icon: LineIconName; text: string }> = [
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const WORDMARK_STYLE = { width: 132, height: 42 } as const;
-const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
 export default function GetStartedScreen() {
   const router = useRouter();
   const { height } = useWindowDimensions();
   const compact = height < 720;
-  const tile = compact ? 92 : 118;
 
   return (
     <FlowScreen
@@ -68,17 +54,19 @@ export default function GetStartedScreen() {
       </FadeInView>
 
       <FadeInView index={1}>
-        <View className="flex-row flex-wrap justify-between gap-y-1.5 rounded-[24px] overflow-hidden" accessibilityElementsHidden>
-          {MOSAIC.map((src, i) => (
-            <View key={i} style={{ width: "48.8%", height: tile }} className="bg-card-2">
-              <Image
-                source={src}
-                style={FULL_IMAGE_STYLE}
-                resizeMode="cover"
-                fadeDuration={ANDROID_ZERO_FADE}
-              />
-            </View>
-          ))}
+        <View
+          className="w-full self-center rounded-[22px] overflow-hidden"
+          style={{ maxWidth: compact ? 248 : 336, aspectRatio: 4 / 3 }}
+        >
+          <Image
+            source={BrandImages.onboardingPng}
+            style={{ width: "100%", height: "100%" }}
+            resizeMode="contain"
+            fadeDuration={ANDROID_ZERO_FADE}
+            accessible={false}
+            accessibilityElementsHidden
+            aria-hidden
+          />
         </View>
       </FadeInView>
 

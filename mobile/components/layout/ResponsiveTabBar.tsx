@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, useWindowDimensions, Platform, ViewStyle } from "react-native";
+import { Image, View, useWindowDimensions, Platform, ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
 import Animated, {
   cancelAnimation,
@@ -15,6 +15,7 @@ import { LineIcon, LineIconName } from "@/components/ui/LineIcon";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { FLOAT_SHADOW, SURFACE_SHADOW } from "@/components/ui/Surface";
 import { AnimationEasings, MotionDurations } from "@/constants/AnimationTokens";
+import { BrandImages } from "@/constants/Assets";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { useAuthStore } from "@/stores/useAuthStore";
 
@@ -216,9 +217,15 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
               accessibilityRole="link"
               accessibilityLabel="Better Life, beranda"
             >
-              <View className="w-10 h-10 rounded-[13px] bg-primary items-center justify-center">
-                <LineIcon name="leaf" size={21} color="#ffffff" strokeWidth={2} />
-              </View>
+              <Image
+                source={BrandImages.logoPng}
+                style={{ width: 40, height: 40 }}
+                resizeMode="contain"
+                fadeDuration={Platform.OS === "android" ? 0 : undefined}
+                accessible={false}
+                accessibilityElementsHidden
+                aria-hidden
+              />
               {!isCompactDesktop ? (
                 <AppText weight="bold" className="text-[20px] text-ink" style={{ letterSpacing: -0.4 }}>
                   Better Life

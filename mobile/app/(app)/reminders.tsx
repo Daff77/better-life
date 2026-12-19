@@ -27,6 +27,7 @@ import {
   ColorBlock,
 } from "@/components/ui";
 import type { LineIconName } from "@/components/ui/LineIcon";
+import { Mascot } from "@/components/ui/Mascot";
 import {
   useReminderStore,
   WaterIntervalHours,
@@ -480,6 +481,7 @@ export default function RemindersScreen() {
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
               <CardHead
                 title="Air minum"
+                right={<Mascot pose="water" size={64} />}
                 caption={`Target 8 gelas · ${waterStartHour} sampai ${waterEndHour} waktu setempat`}
                 className="mb-1"
               />

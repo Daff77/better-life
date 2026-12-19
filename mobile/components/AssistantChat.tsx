@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, TextInput, View } from "react-native";
 import { AppText } from "./ui/AppText";
 import { LineIcon } from "./ui/LineIcon";
+import { Mascot } from "./ui/Mascot";
 import { ModalSheet } from "./ui/ModalSheet";
 import {
   ChatMessage,
@@ -260,7 +261,7 @@ export function AssistantChat({ request }: Props) {
             contentSize.height - contentOffset.y - layoutMeasurement.height < 80;
         }}
         onContentSizeChange={() => {
-          if (followLatest.current) list.current?.scrollToEnd({ animated: false });
+          if (messages.length && followLatest.current) list.current?.scrollToEnd({ animated: false });
         }}
         contentContainerStyle={{ paddingVertical: 16, gap: 18, flexGrow: 1 }}
         ListEmptyComponent={
@@ -268,18 +269,7 @@ export function AssistantChat({ request }: Props) {
             {!ready && !error && <ActivityIndicator color={green} />}
             {ready && !messages.length && (
               <View style={{ flex: 1, justifyContent: "center", padding: 16, gap: 14 }}>
-                <View
-                  style={{
-                    width: 56,
-                    height: 56,
-                    backgroundColor: Colors.primary.light,
-                    borderRadius: 18,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <LineIcon name="leaf" size={28} color={green} />
-                </View>
+                <Mascot pose="wave" size={96} />
                 <AppText weight="bold" style={{ fontSize: 26, color: Colors.neutral.dark }}>
                   Mau makan lebih baik hari ini?
                 </AppText>

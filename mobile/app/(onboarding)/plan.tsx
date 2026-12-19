@@ -18,6 +18,7 @@ import {
   LineIcon,
 } from "@/components/ui";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
+import { Mascot } from "@/components/ui/Mascot";
 
 const GOAL_LABELS: Record<string, string> = {
   "Eat balanced": "Makan Seimbang",
@@ -95,11 +96,16 @@ export default function PersonalizedPlanScreen() {
     >
       <FormAlert message={error} />
       <FadeInView index={0}>
-        <FlowTitle
-          eyebrow="Langkah 8 dari 8 · Hasil Personalisasi"
-          title="Rencana Nutrisi Harian Anda"
-          caption={getGoalExplanation()}
-        />
+        <View className="flex-row items-start gap-2">
+          <View className="flex-1 min-w-0">
+            <FlowTitle
+              eyebrow="Langkah 8 dari 8 · Hasil Personalisasi"
+              title="Rencana Nutrisi Harian Anda"
+              caption={getGoalExplanation()}
+            />
+          </View>
+          <Mascot pose="celebrate" size={80} />
+        </View>
       </FadeInView>
 
       <View className="gap-4">
