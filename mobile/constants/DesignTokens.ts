@@ -32,8 +32,8 @@ export const Colors = {
     info: "#285c9c",
   },
   neutral: {
-    dark: "#121a16",
-    darkSubtle: "#2e3a33",
+    dark: "#20382e",
+    darkSubtle: "#354e42",
     muted: "#56605a",
     gray2: "#bfc7c2",
     border: "#d5dbd7",
@@ -45,15 +45,15 @@ export const Colors = {
   // Filled tiles. Each fill has a fixed foreground that clears WCAG AA.
   blocks: {
     mist: { bg: "#dfe6e1", fg: "#121a16", sub: "#3f4a44" },
-    amber: { bg: "#f3b23c", fg: "#1b1406", sub: "#4a3510" },
-    ink: { bg: "#141c18", fg: "#f2f6f3", sub: "#b3bdb7" },
+    amber: { bg: "#fff0cf", fg: "#523717", sub: "#755325" },
+    mint: { bg: "#d9f2e6", fg: "#0a6544", sub: "#366650" },
     green: { bg: "#0e7a52", fg: "#ffffff", sub: "#d2eadf" },
   },
   // Macro data colours, shared by dashboard, analytics and logging.
   macros: {
     protein: "#0e7a52",
     carbs: "#f3b23c",
-    fat: "#141c18",
+    fat: "#9575bb",
     fiber: "#285c9c",
     track: "#dfe6e1",
   },
@@ -61,7 +61,7 @@ export const Colors = {
   categories: {
     breakfast: { text: "#7a4a00", bg: "#fbebd0", border: "#f3d48a", dot: "#f3b23c" },
     lunch: { text: "#0b6b47", bg: "#e0ede6", border: "#c9ddd2", dot: "#0e7a52" },
-    dinner: { text: "#121a16", bg: "#e3e8e5", border: "#cfd6d2", dot: "#141c18" },
+    dinner: { text: "#5d457c", bg: "#f1edf7", border: "#e0d5ee", dot: "#9575bb" },
     snack: { text: "#2e3a33", bg: "#eef1ef", border: "#d5dbd7", dot: "#8a948e" },
     drink: { text: "#285c9c", bg: "#e0e8f3", border: "#c6d4e8", dot: "#285c9c" },
   },

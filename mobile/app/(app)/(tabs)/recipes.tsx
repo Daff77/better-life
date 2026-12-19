@@ -21,18 +21,18 @@ import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
 import { Entitlement } from "@/lib/subscriptionDomain";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
-import { MealIllustrations } from "@/constants/Assets";
+import { MealLogImages } from "@/constants/Assets";
 import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
 
 const ILLUSTRATED_CATEGORIES = [
-  { id: "Breakfast", label: "Sarapan", subtitle: "Menu pagi", image: MealIllustrations.Breakfast },
-  { id: "Lunch", label: "Makan Siang", subtitle: "Menu utama", image: MealIllustrations.Lunch },
-  { id: "Dinner", label: "Makan Malam", subtitle: "Menu hangat", image: MealIllustrations.Dinner },
-  { id: "Snack", label: "Camilan", subtitle: "Kudapan sehat", image: MealIllustrations.Snacks },
-  { id: "Drink", label: "Minuman", subtitle: "Segar & hidrasi", image: MealIllustrations.Drinks },
+  { id: "Breakfast", label: "Sarapan", subtitle: "Menu pagi", image: MealLogImages.Breakfast },
+  { id: "Lunch", label: "Makan Siang", subtitle: "Menu utama", image: MealLogImages.Lunch },
+  { id: "Dinner", label: "Makan Malam", subtitle: "Menu hangat", image: MealLogImages.Dinner },
+  { id: "Snack", label: "Camilan", subtitle: "Kudapan sehat", image: MealLogImages.Snacks },
+  { id: "Drink", label: "Minuman", subtitle: "Segar & hidrasi", image: MealLogImages.Drinks },
 ] as const;
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
@@ -235,7 +235,7 @@ export default function RecipesScreen() {
                 onPress={() => setSelectedCategory(isSelected ? "Semua" : cat.id)}
                 pressedScale={0.97}
                 className={`w-[114px] rounded-[18px] overflow-hidden border ${
-                  isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line"
+                  isSelected ? "bg-selected border-selected-line" : "bg-card border-line"
                 }`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
@@ -253,14 +253,14 @@ export default function RecipesScreen() {
                   <AppText
                     weight="semibold"
                     numberOfLines={1}
-                    className={`text-[12.5px] ${isSelected ? "text-white" : "text-ink"}`}
+                    className={`text-[12.5px] ${isSelected ? "text-primary-dark" : "text-ink"}`}
                   >
                     {cat.label}
                   </AppText>
                   <AppText
                     weight="medium"
                     numberOfLines={1}
-                    className={`text-[10.5px] mt-0.5 ${isSelected ? "text-white/75" : "text-muted"}`}
+                    className={`text-[10.5px] mt-0.5 ${isSelected ? "text-primary-text" : "text-muted"}`}
                   >
                     {cat.subtitle}
                   </AppText>

@@ -415,7 +415,7 @@ export default function UpgradeScreen() {
 
                   <View
                     className={`mt-4 pt-3 border-t gap-1.5 ${
-                      selectedPlan === "annual" ? "border-white/20" : "border-[#121a16]/10"
+                      selectedPlan === "annual" ? "border-white/20" : "border-line"
                     }`}
                   >
                     <AppText
@@ -496,7 +496,7 @@ export default function UpgradeScreen() {
 
                   <View
                     className={`mt-4 pt-3 border-t gap-1.5 ${
-                      selectedPlan === "monthly" ? "border-white/20" : "border-[#121a16]/10"
+                      selectedPlan === "monthly" ? "border-white/20" : "border-line"
                     }`}
                   >
                     <AppText

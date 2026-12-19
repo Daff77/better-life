@@ -516,10 +516,24 @@ export const BrandImages = {
 };
 
 export const MascotImages = {
+  runner: require("../assets/images/mascot/mascot-runner.png"),
+  chef: require("../assets/images/mascot/mascot-chef.png"),
+  scan: require("../assets/images/mascot/mascot-scan.png"),
+  map: require("../assets/images/tunas/poses/map.png"),
+  shop: require("../assets/images/tunas/poses/shop.png"),
+  reach: require("../assets/images/tunas/poses/reach.png"),
   wave: require("../assets/images/mascot/mascot-wave.png"),
   water: require("../assets/images/mascot/mascot-water.png"),
   celebrate: require("../assets/images/mascot/mascot-celebrate.png"),
   bowl: require("../assets/images/mascot/mascot-bowl.png"),
+} as const;
+
+export const MealLogImages = {
+  Breakfast: require("../assets/images/dashboard-meals/breakfast.png"),
+  Lunch: require("../assets/images/dashboard-meals/lunch.png"),
+  Dinner: require("../assets/images/dashboard-meals/dinner.png"),
+  Snacks: require("../assets/images/dashboard-meals/snacks.png"),
+  Drinks: require("../assets/images/dashboard-meals/drinks.jpg"),
 } as const;
 
 // Category artwork: breakfast.png, lunch.png, dinner.png, snacks.png and drinks.jpg.
@@ -535,25 +549,33 @@ export const MealIllustrations = {
 
 export type MealIllustrationKey = keyof typeof MealIllustrations;
 
-export function getMealIllustration(slotOrCategory?: string) {
-  if (!slotOrCategory) return MealIllustrations.Breakfast;
+function mealImageKey(slotOrCategory?: string) {
+  if (!slotOrCategory) return "Breakfast";
   const normalized = slotOrCategory.trim().toLowerCase();
   if (normalized.includes("breakfast") || normalized.includes("sarapan")) {
-    return MealIllustrations.Breakfast;
+    return "Breakfast";
   }
   if (normalized.includes("lunch") || normalized.includes("siang")) {
-    return MealIllustrations.Lunch;
+    return "Lunch";
   }
   if (normalized.includes("dinner") || normalized.includes("malam")) {
-    return MealIllustrations.Dinner;
+    return "Dinner";
   }
   if (normalized.includes("drink") || normalized.includes("minum") || normalized.includes("hidrasi")) {
-    return MealIllustrations.Drinks;
+    return "Drinks";
   }
   if (normalized.includes("snack") || normalized.includes("camilan")) {
-    return MealIllustrations.Snacks;
+    return "Snacks";
   }
-  return MealIllustrations.Lunch;
+  return "Lunch";
+}
+
+export function getMealIllustration(category?: string) {
+  return MealIllustrations[mealImageKey(category)];
+}
+
+export function getMealLogImage(category?: string) {
+  return MealLogImages[mealImageKey(category)];
 }
 
 export const AppIcons = {

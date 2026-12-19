@@ -2,6 +2,9 @@ import React, { useState, useMemo } from "react";
 import { View, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
+import { Mascot } from "@/components/ui/Mascot";
+import { Illustration } from "@/components/ui/Illustration";
+import { TunasCovers } from "@/constants/TunasCovers";
 import {
   AppText,
   FadeInView,
@@ -15,6 +18,7 @@ import {
 
 interface ArticleItem {
   id: string;
+  cover: keyof typeof TunasCovers;
   type: "Artikel" | "Tips & Trick";
   title: string;
   readTime: string;
@@ -26,6 +30,7 @@ interface ArticleItem {
 const ARTICLES_AND_TIPS: ArticleItem[] = [
   {
     id: "art-1",
+    cover: "balancedBowl",
     type: "Tips & Trick",
     title: "5 Trik Defisit Kalori Tanpa Rasa Lapar untuk Pemula",
     readTime: "3 mnt baca",
@@ -41,6 +46,7 @@ const ARTICLES_AND_TIPS: ArticleItem[] = [
   },
   {
     id: "art-2",
+    cover: "waterfallGlass",
     type: "Artikel",
     title: "Mengapa Hidrasi 8 Gelas Sehari Mendukung Kinerja Tubuh?",
     readTime: "4 mnt baca",
@@ -55,6 +61,7 @@ const ARTICLES_AND_TIPS: ArticleItem[] = [
   },
   {
     id: "art-3",
+    cover: "marketBasket",
     type: "Tips & Trick",
     title: "Panduan Meal Prep Hemat Bahan Lokal di Bawah Rp 25.000",
     readTime: "3 mnt baca",
@@ -69,6 +76,7 @@ const ARTICLES_AND_TIPS: ArticleItem[] = [
   },
   {
     id: "art-4",
+    cover: "morningWalk",
     type: "Artikel",
     title: "Sinergi Aktivitas Jalan Kaki Harian & Pola Makan Seimbang",
     readTime: "4 mnt baca",
@@ -126,6 +134,7 @@ export default function CommunityArticlesScreen() {
         <View className="gap-3.5 max-w-[720px] mx-auto w-full">
           {filteredArticles.length === 0 ? (
             <Surface className="items-center py-8 px-5">
+              <Mascot pose="map" size={84} marginBottom={12} />
               <AppText weight="semibold" className="text-base text-ink text-center">
                 Artikel tidak ditemukan
               </AppText>
@@ -147,6 +156,11 @@ export default function CommunityArticlesScreen() {
                       accessibilityState={{ expanded }}
                       accessibilityLabel={art.title}
                     >
+                      {expanded && (
+                        <View className="mb-3">
+                          <Illustration source={TunasCovers[art.cover]} aspectRatio={16 / 9} />
+                        </View>
+                      )}
                       <View className="flex-row items-center justify-between gap-2 mb-2 flex-wrap">
                         <StatusPill
                           label={art.type}

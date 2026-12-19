@@ -1,3 +1,4 @@
+import { Colors } from "@/constants/DesignTokens";
 import React, { useState } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
@@ -195,7 +196,7 @@ export default function PersonalizedPlanScreen() {
               segments={[
                 { key: "p", value: 25, color: "#0e7a52" },
                 { key: "c", value: 50, color: "#f3b23c" },
-                { key: "f", value: 25, color: "#141c18" },
+                { key: "f", value: 25, color: Colors.macros.fat },
               ]}
             />
 

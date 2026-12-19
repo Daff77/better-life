@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { View, ScrollView, FlatList, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
+import { MotionDurations } from "@/constants/AnimationTokens";
+import { MealCheck, MealPressable } from "@/components/ui/MealFeedback";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
@@ -29,18 +32,18 @@ import { useFavoritesStore, favoriteToFoodItem } from "@/stores/useFavoritesStor
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
-import { MealIllustrations } from "@/constants/Assets";
+import { MealLogImages } from "@/constants/Assets";
 import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
 import { INGREDIENTS_DATABASE, calculateIngredientNutrition } from "@/data/ingredientsDatabase";
 
 const ILLUSTRATED_SLOTS = [
-  { id: "Breakfast", label: "Sarapan", subtitle: "Menu pagi", image: MealIllustrations.Breakfast },
-  { id: "Lunch", label: "Makan Siang", subtitle: "Menu utama", image: MealIllustrations.Lunch },
-  { id: "Dinner", label: "Makan Malam", subtitle: "Menu hangat", image: MealIllustrations.Dinner },
-  { id: "Snack", label: "Camilan", subtitle: "Kudapan sehat", image: MealIllustrations.Snacks },
-  { id: "Drink", label: "Minuman", subtitle: "Segar & hidrasi", image: MealIllustrations.Drinks },
+  { id: "Breakfast", label: "Sarapan", subtitle: "Menu pagi", image: MealLogImages.Breakfast },
+  { id: "Lunch", label: "Makan Siang", subtitle: "Menu utama", image: MealLogImages.Lunch },
+  { id: "Dinner", label: "Makan Malam", subtitle: "Menu hangat", image: MealLogImages.Dinner },
+  { id: "Snack", label: "Camilan", subtitle: "Kudapan sehat", image: MealLogImages.Snacks },
+  { id: "Drink", label: "Minuman", subtitle: "Segar & hidrasi", image: MealLogImages.Drinks },
 ] as const;
 
 const BUDGETS = [
@@ -135,7 +138,8 @@ export default function MealsScreen() {
   const [selectedSlot, setSelectedSlot] = useState<string>("Semua");
   const [favoritesOnly, setFavoritesOnly] = useState<boolean>(false);
   const [budgetId, setBudgetId] = useState<string>("all");
-  const [quickNotice, setQuickNotice] = useState<string | null>(null);
+  const reduced = useReducedMotion();
+  const [quickNotice, setQuickNotice] = useState<{ ok: boolean; message: string } | null>(null);
 
   const [selectedMealForLog, setSelectedMealForLog] = useState<FoodItem | null>(null);
   const [isLogModalVisible, setIsLogModalVisible] = useState(false);
@@ -271,9 +275,12 @@ export default function MealsScreen() {
           estimatedCostIdr: recent.estimatedCostIdr ?? 0,
         }, journalDate);
         const label = journalDate === todayDate ? "hari ini" : journalDate;
-        setQuickNotice(`${entry.title} (+${entry.calories} kcal) dicatat ulang ke jurnal ${label}.`);
+        setQuickNotice({
+          ok: true,
+          message: `${entry.title} (+${entry.calories} kcal) dicatat ulang ke jurnal ${label}.`,
+        });
       } catch {
-        setQuickNotice("Belum bisa menyimpan ke jurnal. Silakan coba lagi.");
+        setQuickNotice({ ok: false, message: "Belum bisa menyimpan ke jurnal. Silakan coba lagi." });
       }
       if (quickNoticeTimerRef.current) clearTimeout(quickNoticeTimerRef.current);
       quickNoticeTimerRef.current = setTimeout(() => {
@@ -328,14 +335,20 @@ export default function MealsScreen() {
       />
 
       {quickNotice && (
-        <Surface className="mb-3 py-3 px-4 bg-[#e2f2ec] border-[#bfe0d2]">
-          <View className="flex-row items-center gap-2">
-            <LineIcon name="check" size={15} color="#0e7a52" />
-            <AppText weight="semibold" className="text-xs text-[#0e7a52] flex-1">
-              {quickNotice}
-            </AppText>
-          </View>
-        </Surface>
+        <Animated.View entering={reduced ? undefined : FadeIn.duration(MotionDurations.micro)}>
+          <Surface className={`mb-3 py-3 px-4 ${quickNotice.ok ? "bg-primary-light border-[#bfe0d2]" : "bg-bad-soft border-[#f5c2be]"}`}>
+            <View className="flex-row items-center gap-2" accessibilityLiveRegion="polite">
+              {quickNotice.ok ? (
+                <MealCheck size={15} color="#0e7a52" />
+              ) : (
+                <LineIcon name="alert" size={15} color="#b92d26" />
+              )}
+              <AppText weight="semibold" className={`text-xs flex-1 ${quickNotice.ok ? "text-primary-text" : "text-bad"}`}>
+                {quickNotice.message}
+              </AppText>
+            </View>
+          </Surface>
+        </Animated.View>
       )}
 
       <SearchField
@@ -355,12 +368,12 @@ export default function MealsScreen() {
           {ILLUSTRATED_SLOTS.map((slot) => {
             const isSelected = selectedSlot === slot.id;
             return (
-              <PressableScale
+              <MealPressable
                 key={slot.id}
                 onPress={() => setSelectedSlot(isSelected ? "Semua" : slot.id)}
                 pressedScale={0.97}
                 className={`w-[118px] rounded-[18px] overflow-hidden border ${
-                  isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line"
+                  isSelected ? "bg-selected border-selected-line" : "bg-card border-line"
                 }`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
@@ -378,7 +391,7 @@ export default function MealsScreen() {
                   <AppText
                     weight="semibold"
                     numberOfLines={1}
-                    className={`text-[13px] ${isSelected ? "text-white" : "text-ink"}`}
+                    className={`text-[13px] ${isSelected ? "text-primary-dark" : "text-ink"}`}
                   >
                     {slot.label}
                   </AppText>
@@ -386,13 +399,13 @@ export default function MealsScreen() {
                     weight="medium"
                     numberOfLines={1}
                     className={`text-[10.5px] mt-0.5 ${
-                      isSelected ? "text-white/75" : "text-muted"
+                      isSelected ? "text-primary-text" : "text-muted"
                     }`}
                   >
                     {slot.subtitle}
                   </AppText>
                 </View>
-              </PressableScale>
+              </MealPressable>
             );
           })}
         </ScrollView>
@@ -453,7 +466,7 @@ export default function MealsScreen() {
                   </AppText>
                 </View>
                 <View className="flex-row items-center justify-between gap-2 mt-2.5 pt-2 border-t border-line">
-                  <PressableScale
+                  <MealPressable
                     onPress={() => void handleQuickRelog(rec)}
                     className="flex-1 min-h-[44px] h-11 rounded-full bg-primary-light items-center justify-center flex-row gap-1.5"
                     accessibilityRole="button"
@@ -463,7 +476,7 @@ export default function MealsScreen() {
                     <AppText weight="bold" className="text-[11.5px] text-primary-text">
                       Catat ulang
                     </AppText>
-                  </PressableScale>
+                  </MealPressable>
                 </View>
               </View>
             ))}
@@ -511,6 +524,7 @@ export default function MealsScreen() {
     todayDate,
     aggregates.totalConsumed,
     target,
+    reduced,
     quickNotice,
     searchQuery,
     selectedSlot,

@@ -10,7 +10,7 @@ import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
 import { AnimatedHeart } from "./AnimatedHeart";
 import { LineIcon } from "./LineIcon";
-import { PlusIconSvg, getMealIllustration } from "@/constants/Assets";
+import { PlusIconSvg, getMealLogImage } from "@/constants/Assets";
 import { SURFACE_SHADOW } from "./Surface";
 import { mealLabel } from "@/constants/MealLabels";
 
@@ -60,7 +60,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
 }) => {
   const displayTitle = title || mealType;
   const effectiveImageSource = useMemo(
-    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(mealType)),
+    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealLogImage(mealType)),
     [imageSource, imageUrl, mealType]
   );
 
@@ -174,9 +174,9 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
           {artwork}
           <View
             className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full"
-            style={{ backgroundColor: "rgba(18, 26, 22, 0.78)" }}
+            style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
           >
-            <AppText weight="bold" className="text-[11px] text-white" style={tnum}>
+            <AppText weight="bold" className="text-[11px] text-primary-dark" style={tnum}>
               {calories} kcal
             </AppText>
           </View>

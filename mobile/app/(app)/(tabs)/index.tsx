@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   useWindowDimensions,
-  ViewStyle,
 } from "react-native";
 import Animated, {
   FadeIn,
@@ -35,7 +34,6 @@ import {
   PillButton,
   StatusPill,
   ColorBlock,
-  BlockTone,
   ListRow,
   RowIcon,
 } from "@/components/ui";
@@ -55,8 +53,9 @@ import {
   useWeeklySummary,
 } from "@/hooks/useActivityQuery";
 import { ActivityMetricsGrid } from "@/components/dashboard/ActivityMetricsGrid";
+import { MealPressable } from "@/components/ui/MealFeedback";
 import { Colors } from "@/constants/DesignTokens";
-import { MealIllustrations, getMealIllustration } from "@/constants/Assets";
+import { MealLogImages, getMealLogImage } from "@/constants/Assets";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import type { FoodItem } from "@/lib/schemas";
 import { useRecipes } from "@/hooks/useRecipesQuery";
@@ -73,55 +72,45 @@ const MEAL_SLOTS: ReadonlyArray<{
   label: string;
   subtitle: string;
   icon: LineIconName;
-  tone: BlockTone;
   legacyIcon: string;
   illustration: any;
   accentBg: string;
-  accentBorder: string;
 }> = [
   {
     id: "Breakfast",
     label: "Sarapan",
     subtitle: "Energi pagi",
     icon: "sunrise",
-    tone: "amber",
     legacyIcon: "Breakfast",
-    illustration: MealIllustrations.Breakfast,
-    accentBg: "#fdf8ee",
-    accentBorder: "#f3e3be",
+    illustration: MealLogImages.Breakfast,
+    accentBg: "#fff3da",
   },
   {
     id: "Lunch",
     label: "Makan siang",
     subtitle: "Nutrisi utama",
     icon: "sun",
-    tone: "green",
     legacyIcon: "Lunch",
-    illustration: MealIllustrations.Lunch,
-    accentBg: "#f2faf5",
-    accentBorder: "#cde8d8",
+    illustration: MealLogImages.Lunch,
+    accentBg: "#e5f5eb",
   },
   {
     id: "Dinner",
     label: "Makan malam",
     subtitle: "Menu hangat",
     icon: "moon",
-    tone: "ink",
     legacyIcon: "Dinner",
-    illustration: MealIllustrations.Dinner,
-    accentBg: "#f4f6f8",
-    accentBorder: "#dce2e8",
+    illustration: MealLogImages.Dinner,
+    accentBg: "#edf0fa",
   },
   {
     id: "Snack",
     label: "Camilan",
     subtitle: "Selingan sehat",
     icon: "apple",
-    tone: "mist",
     legacyIcon: "Snacks",
-    illustration: MealIllustrations.Snacks,
-    accentBg: "#f5f8f2",
-    accentBorder: "#dce6d3",
+    illustration: MealLogImages.Snacks,
+    accentBg: "#f0f5df",
   },
 ];
 
@@ -160,7 +149,8 @@ function formatJournalDateLabel(dateKey: string): string {
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const compactMealCards = width < 390 || fontScale > 1;
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
   const isWide = width >= 1100;
   const isUltraCompact = width < 360;
@@ -413,6 +403,17 @@ export default function HomeScreen() {
 
         <View className="flex-row items-center gap-2">
           <PressableScale
+            onPress={() => router.push({ pathname: "/(app)/assistant", params: { mode: "photo" } })}
+            pressedScale={0.93}
+            className="w-11 h-11 rounded-full bg-primary-light items-center justify-center"
+            hitSlop={2}
+            accessibilityRole="button"
+            accessibilityLabel="Estimasi kalori dari foto makanan"
+            accessibilityHint="Buka fitur foto makanan Premium"
+          >
+            <LineIcon name="camera" size={23} color={Colors.primary.text} strokeWidth={1.9} />
+          </PressableScale>
+          <PressableScale
             onPress={() => router.push("/(app)/(tabs)/meals")}
             pressedScale={0.93}
             className="w-11 h-11 rounded-full bg-primary items-center justify-center"
@@ -461,13 +462,13 @@ export default function HomeScreen() {
       <ColorBlock tone="amber">
         <View className="flex-row items-center justify-between flex-wrap gap-3">
           <View className="flex-1 min-w-[200px]">
-            <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-[#1b1406]/75">
+            <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-warn">
               Pengingat Adaptif
             </AppText>
-            <AppText weight="semibold" className="text-[14.5px] text-[#1b1406] mt-0.5">
+            <AppText weight="semibold" className="text-[14.5px] text-ink mt-0.5">
               {adaptiveInsight.title}
             </AppText>
-            <AppText weight="regular" className="text-xs text-[#1b1406]/80 mt-0.5 leading-relaxed">
+            <AppText weight="regular" className="text-xs text-[#755325] mt-0.5 leading-relaxed">
               {adaptiveInsight.message}
             </AppText>
           </View>
@@ -475,7 +476,7 @@ export default function HomeScreen() {
             <PillButton
               label={adaptiveInsight.actionLabel}
               size="sm"
-              variant="dark"
+              variant="primary"
               onPress={() => {
                 if (
                   adaptiveInsight.kind === "habit_shift" &&
@@ -636,7 +637,7 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel="Lihat jurnal hari sebelumnya"
             >
-              <LineIcon name="arrowLeft" size={16} color="#121a16" />
+              <LineIcon name="arrowLeft" size={16} color={Colors.primary.text} />
             </PressableScale>
 
             <View className="flex-1 min-w-0 px-2">
@@ -673,7 +674,7 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel="Lihat jurnal hari berikutnya"
             >
-              <LineIcon name="chevronRight" size={16} color="#121a16" />
+              <LineIcon name="chevronRight" size={16} color={Colors.primary.text} />
             </PressableScale>
           </View>
 
@@ -694,8 +695,8 @@ export default function HomeScreen() {
 
         {/* Undo Banner for Delete or Day Reset */}
         {lastUndoAction && (
-          <View className="mb-3 p-3 rounded-[16px] bg-block-ink flex-row items-center justify-between gap-2.5">
-            <AppText weight="medium" numberOfLines={2} className="text-xs text-white flex-1">
+          <View className="mb-3 p-3 rounded-[16px] bg-selected flex-row items-center justify-between gap-2.5">
+            <AppText weight="medium" numberOfLines={2} className="text-xs text-primary-dark flex-1">
               {lastUndoAction.label}
             </AppText>
             <View className="flex-row items-center gap-2">
@@ -715,7 +716,7 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Tutup pesan urungkan"
               >
-                <LineIcon name="close" size={16} color="#ffffff" />
+                <LineIcon name="close" size={16} color={Colors.primary.text} />
               </PressableScale>
             </View>
           </View>
@@ -728,16 +729,11 @@ export default function HomeScreen() {
                 const has = slot.entries.length > 0;
                 return (
                   <View key={slot.id} className="flex-1 min-w-0">
-                    <PressableScale
+                    <MealPressable
                       onPress={() => handleOpenSlotLog(slot.id, slot.label, slot.legacyIcon)}
                       pressedScale={0.98}
-                      className="rounded-[18px] overflow-hidden border"
-                      style={
-                        {
-                          backgroundColor: slot.accentBg,
-                          borderColor: slot.accentBorder,
-                        } as ViewStyle
-                      }
+                      className="grow rounded-[18px] overflow-hidden"
+                      style={{ backgroundColor: slot.accentBg }}
                       accessibilityRole="button"
                       accessibilityLabel={`${slot.label}, ${slot.totalCalories} kalori`}
                     >
@@ -752,16 +748,16 @@ export default function HomeScreen() {
                           className="absolute top-2 left-2 w-6 h-6 rounded-full items-center justify-center"
                           style={{ backgroundColor: "rgba(255, 255, 255, 0.92)" }}
                         >
-                          <LineIcon name={slot.icon} size={13} color="#121a16" />
+                          <LineIcon name={slot.icon} size={13} color={Colors.primary.text} />
                         </View>
                         {has && (
                           <View
                             className="absolute top-2 right-2 px-2 py-0.5 rounded-full"
-                            style={{ backgroundColor: "rgba(18, 26, 22, 0.8)" }}
+                            style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
                           >
                             <AppText
                               weight="semibold"
-                              className="text-[10px] text-white"
+                              className="text-[10px] text-primary-dark"
                               style={tnum}
                             >
                               {slot.entries.length} menu
@@ -770,18 +766,22 @@ export default function HomeScreen() {
                         )}
                       </View>
 
-                      <View className="px-3 py-2.5 flex-row items-center justify-between gap-2">
+                      <View
+                        className={`grow py-2.5 flex-row items-center justify-between ${
+                          isUltraCompact ? "px-1.5 gap-1" : compactMealCards ? "px-2 gap-1" : "px-3 gap-2"
+                        }`}
+                      >
                         <View className="flex-1 min-w-0">
                           <AppText
                             weight="semibold"
-                            numberOfLines={1}
-                            className="text-[13.5px] text-ink leading-[17px]"
+                            numberOfLines={2}
+                            className={`text-ink leading-[17px] ${isUltraCompact ? "text-[12px]" : "text-[13.5px]"}`}
                           >
                             {slot.label}
                           </AppText>
                           <AppText
                             weight="medium"
-                            numberOfLines={1}
+                            numberOfLines={2}
                             className="text-[11.5px] text-muted mt-0.5"
                             style={tnum}
                           >
@@ -790,13 +790,15 @@ export default function HomeScreen() {
                         </View>
 
                         <View
-                          className="w-8 h-8 rounded-full items-center justify-center flex-shrink-0"
+                          className={`rounded-full items-center justify-center flex-shrink-0 ${
+                            compactMealCards ? "w-[26px] h-[26px]" : "w-8 h-8"
+                          }`}
                           style={{ backgroundColor: Colors.primary.DEFAULT }}
                         >
                           <LineIcon name="plus" size={15} color="#ffffff" strokeWidth={2.4} />
                         </View>
                       </View>
-                    </PressableScale>
+                    </MealPressable>
                   </View>
                 );
               })}
@@ -804,22 +806,16 @@ export default function HomeScreen() {
           ))}
 
           {/* 5th Illustrated Card: Minuman */}
-          <PressableScale
+          <MealPressable
             onPress={() => handleOpenSlotLog("Drink", "Minuman segar", "Drinks")}
             pressedScale={0.985}
-            className="rounded-[18px] overflow-hidden border flex-row items-center p-2.5 pr-3"
-            style={
-              {
-                backgroundColor: "#fdf7f4",
-                borderColor: "#f1dcd3",
-              } as ViewStyle
-            }
+            className="rounded-[18px] overflow-hidden bg-[#fff0e8] flex-row items-center p-2.5 pr-3"
             accessibilityRole="button"
             accessibilityLabel="Minuman"
           >
             <View className="w-[68px] h-[52px] rounded-[12px] overflow-hidden bg-card-2 relative flex-shrink-0">
               <Image
-                source={MealIllustrations.Drinks}
+                source={MealLogImages.Drinks}
                 style={FULL_IMAGE_STYLE}
                 resizeMode="cover"
                 fadeDuration={ANDROID_ZERO_FADE}
@@ -835,7 +831,7 @@ export default function HomeScreen() {
               </AppText>
               <AppText
                 weight="medium"
-                numberOfLines={1}
+                numberOfLines={2}
                 className="text-[12px] text-muted mt-0.5"
                 style={tnum}
               >
@@ -851,7 +847,7 @@ export default function HomeScreen() {
             >
               <LineIcon name="plus" size={15} color="#ffffff" strokeWidth={2.4} />
             </View>
-          </PressableScale>
+          </MealPressable>
         </View>
 
         {allEntries.length > 0 && (
@@ -880,8 +876,8 @@ export default function HomeScreen() {
                 item.mealId === "custom-drink" ||
                 /minum|jus|smoothie|kopi|teh|susu|infused|matcha|kelapa|latte|sparkler/i.test(item.title);
               const fallbackIllustration = isDrinkEntry
-                ? MealIllustrations.Drinks
-                : getMealIllustration(slot.id);
+                ? MealLogImages.Drinks
+                : getMealLogImage(slot.id);
               return (
                 <Animated.View
                   key={item.id}
@@ -1210,7 +1206,7 @@ export default function HomeScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Kurangi porsi 0.25"
                     >
-                      <LineIcon name="minus" size={15} color="#121a16" />
+                      <LineIcon name="minus" size={15} color={Colors.primary.text} />
                     </PressableScale>
                     <AppText weight="bold" className="text-[15px] text-ink min-w-[46px] text-center" style={tnum}>
                       {editQuantity}x
@@ -1223,7 +1219,7 @@ export default function HomeScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Tambah porsi 0.25"
                     >
-                      <LineIcon name="plus" size={15} color="#121a16" />
+                      <LineIcon name="plus" size={15} color={Colors.primary.text} />
                     </PressableScale>
                   </View>
                 </View>

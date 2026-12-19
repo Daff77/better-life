@@ -94,7 +94,7 @@ export const RingButton: React.FC<RingButtonProps> = ({
       : variant === "onDark"
       ? "border border-white/40"
       : variant === "onLight"
-      ? "border border-black/20"
+      ? "border border-line-2"
       : "border border-line-2";
   const iconColor = color ?? (variant === "onDark" ? "#f2f6f3" : Colors.neutral.dark);
   return (
@@ -340,7 +340,7 @@ const AnimatedMixSegment: React.FC<{
           backgroundColor: color,
           borderRadius: Math.min(14, height / 2),
           borderWidth: outlined ? 1 : 0,
-          borderColor: "rgba(16, 32, 24, 0.12)",
+          borderColor: "rgba(14, 122, 82, 0.12)",
         },
         animatedStyle,
       ]}
@@ -409,7 +409,7 @@ export const ColorBlock: React.FC<ColorBlockProps> = ({
 }) => {
   const blockStyle = [
     { backgroundColor: Colors.blocks[tone].bg },
-    tone === "mist" ? { borderWidth: 1, borderColor: "rgba(16, 32, 24, 0.08)" } : null,
+    tone === "mist" ? { borderWidth: 1, borderColor: "rgba(14, 122, 82, 0.08)" } : null,
     style,
   ];
   if (onPress) {
@@ -501,7 +501,7 @@ export const ListRow: React.FC<ListRowProps> = ({
 /** Small circular glyph for list rows. */
 export const RowIcon: React.FC<{
   icon?: LineIconName;
-  tone?: "plain" | "soft" | "accent" | "green" | "amber" | "ink";
+  tone?: "plain" | "soft" | "accent" | "green" | "amber" | "mint";
   children?: React.ReactNode;
 }> = ({ icon = "sparkle", tone = "plain", children }) => {
   const skin =
@@ -509,8 +509,8 @@ export const RowIcon: React.FC<{
       ? { bg: "bg-primary-light", c: "#0b6b47" }
       : tone === "amber"
       ? { bg: "bg-warn-soft", c: "#8f4e00" }
-      : tone === "ink"
-      ? { bg: "bg-block-ink", c: "#f2f6f3" }
+      : tone === "mint"
+      ? { bg: "bg-selected", c: Colors.primary.dark }
       : { bg: "bg-card-2 border border-line", c: Colors.neutral.darkSubtle };
   return (
     <View className={`w-9 h-9 rounded-full items-center justify-center flex-shrink-0 ${skin.bg}`}>
@@ -583,7 +583,7 @@ const SegmentedOption: React.FC<{
       }`}
       style={
         showStaticThumb && selected
-          ? ({ boxShadow: "0px 1px 2px rgba(0,0,0,0.08)" } as ViewStyle)
+          ? ({ boxShadow: "0px 1px 2px rgba(15,75,51,0.09)" } as ViewStyle)
           : undefined
       }
       accessibilityRole="radio"
@@ -683,7 +683,7 @@ export function Segmented<T extends string>({
               left: 0,
               borderRadius: 999,
               backgroundColor: "#fbfdfc",
-              boxShadow: "0px 1px 2px rgba(0,0,0,0.08)",
+              boxShadow: "0px 1px 2px rgba(15,75,51,0.09)",
             } as ViewStyle,
             thumbAnimatedStyle,
           ]}
@@ -711,7 +711,7 @@ export interface PillButtonProps {
   label: string;
   onPress?: () => void;
   icon?: LineIconName | React.ReactNode;
-  variant?: "primary" | "plain" | "soft" | "ink" | "dark" | "ghost";
+  variant?: "primary" | "plain" | "soft" | "ghost";
   size?: "sm" | "md";
   disabled?: boolean;
   accessibilityLabel?: string;
@@ -732,8 +732,8 @@ export const PillButton: React.FC<PillButtonProps> = ({
   const skin =
     variant === "primary"
       ? { box: "bg-primary", text: "text-white", icon: "#ffffff" }
-      : variant === "ink" || variant === "dark"
-      ? { box: "bg-block-ink", text: "text-block-on-ink", icon: "#f2f6f3" }
+      : variant === "soft"
+      ? { box: "bg-selected", text: "text-primary-dark", icon: Colors.primary.dark }
       : variant === "ghost"
       ? { box: "bg-card border border-line", text: "text-ink", icon: Colors.neutral.dark }
       : { box: "bg-card border border-line-2", text: "text-ink", icon: Colors.neutral.dark };
@@ -868,7 +868,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
               height: 22,
               borderRadius: 999,
               backgroundColor: "#ffffff",
-              boxShadow: "0px 1px 3px rgba(0, 0, 0, 0.22)",
+              boxShadow: "0px 1px 3px rgba(15, 75, 51, 0.18)",
             } as ViewStyle,
             thumbAnimatedStyle,
           ]}

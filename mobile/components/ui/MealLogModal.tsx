@@ -10,13 +10,22 @@ import {
   ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { MotionCurves, MotionDurations } from "@/constants/AnimationTokens";
+import { MealCheck, MealPressable } from "./MealFeedback";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { AppText } from "./AppText";
 import { ModalSheet } from "./ModalSheet";
 import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
 import { RingButton, PillButton, MixBar, StatusPill, SURFACE_SHADOW } from "./Surface";
-import { getMealIllustration } from "@/constants/Assets";
+import { getMealLogImage } from "@/constants/Assets";
 import { Colors } from "@/constants/DesignTokens";
 import { mealLabel } from "@/constants/MealLabels";
 import type { FoodItem } from "@/data/mockRecipes";
@@ -210,6 +219,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 }) => {
   const insets = useSafeAreaInsets();
   const [quantity, setQuantity] = useState<number>(1);
+  const reduced = useReducedMotion();
+  const quantityOffset = useSharedValue(0);
+  const quantityStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: quantityOffset.value }],
+  }));
   const [selectedMealType, setSelectedMealType] = useState<JournalCategory | null>(null);
   const [activeMeal, setActiveMeal] = useState<FoodItem | null>(null);
   const [isCustomMode, setIsCustomMode] = useState<boolean>(false);
@@ -227,6 +241,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   const journalDate = useJournalStore((state) => state.activeDate) || today;
   const isSlotTrigger = /^custom-(breakfast|lunch|dinner|snack|drink)$/.test(meal?.id ?? "");
   const isDrinkSlot = meal?.id === "custom-drink" || meal?.category === "Drink" || meal?.svgIcon === "Drinks";
+
+  const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+  }, [visible, meal]);
 
   useEffect(() => {
     if (visible && meal) {
@@ -282,17 +301,17 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
       menuOptions.map((item) =>
         item.imageUrl
           ? { uri: item.imageUrl }
-          : getMealIllustration(item.svgIcon === "Drinks" ? "Drinks" : item.category)
+          : getMealLogImage(item.svgIcon === "Drinks" ? "Drinks" : item.category)
       ),
     [menuOptions]
   );
 
   const heroImageSource = useMemo(() => {
-    if (!currentMeal) return getMealIllustration("Breakfast");
+    if (!currentMeal) return getMealLogImage("Breakfast");
     if (!isCustomMode && currentMeal.imageUrl) {
       return { uri: currentMeal.imageUrl };
     }
-    return getMealIllustration(
+    return getMealLogImage(
       isDrinkSlot || currentMeal.svgIcon === "Drinks"
         ? "Drinks"
         : selectedMealType || currentMeal.category
@@ -379,15 +398,14 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     }
   };
 
-  const handleIncrement = () => {
-    if (quantity < 10) {
-      setQuantity((q) => Math.min(10, Math.round((q + 0.5) * 10) / 10));
-    }
-  };
-
-  const handleDecrement = () => {
-    if (quantity > 0.5) {
-      setQuantity((q) => Math.max(0.5, Math.round((q - 0.5) * 10) / 10));
+  const adjustPortion = (step: 0.5 | -0.5) => {
+    setQuantity((q) => Math.max(0.5, Math.min(10, q + step)));
+    if (!reduced) {
+      quantityOffset.value = step > 0 ? 4 : -4;
+      quantityOffset.value = withTiming(0, {
+        duration: MotionDurations.micro,
+        easing: Easing.bezier(...MotionCurves.out),
+      });
     }
   };
 
@@ -426,7 +444,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
         onSuccess(entry);
       }
 
-      setTimeout(() => {
+      closeTimer.current = setTimeout(() => {
         setIsSubmitting(false);
         onClose();
       }, 650);
@@ -463,15 +481,15 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" className="flex-shrink">
               {confirmation ? (
-                <View className="my-5 p-6 rounded-[20px] bg-primary-light items-center justify-center">
+                <View accessibilityLiveRegion="polite" className="my-5 p-6 rounded-[20px] bg-primary-light items-center justify-center">
                   <View className="w-12 h-12 rounded-full bg-primary items-center justify-center mb-3">
-                    <LineIcon name="check" size={22} color="#ffffff" strokeWidth={2.4} />
+                    <MealCheck size={22} color="#ffffff" strokeWidth={2.4} />
                   </View>
                   <AppText weight="bold" className="text-[17px] text-primary-text">
                     Tercatat di {mealLabel(confirmation.mealType)}
                   </AppText>
                   <AppText weight="semibold" className="text-[13px] text-ink mt-1 text-center" style={tnum}>
-                    {resolvedTitle} · +{confirmation.entry.calories} kcal
+                    {confirmation.entry.title} · +{confirmation.entry.calories} kcal
                   </AppText>
                 </View>
               ) : (
@@ -670,8 +688,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                     </AppText>
 
                     <View className="flex-row items-center bg-card-2 border border-line rounded-full p-1 gap-1 flex-shrink-0">
-                      <PressableScale
-                        onPress={handleDecrement}
+                      <MealPressable
+                        onPress={() => adjustPortion(-0.5)}
+                        pressedScale={0.93}
                         disabled={quantity <= 0.5 || isSubmitting}
                         className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                         accessibilityRole="button"
@@ -683,19 +702,22 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           color={quantity <= 0.5 ? "#9aa39e" : "#121a16"}
                           strokeWidth={2.2}
                         />
-                      </PressableScale>
+                      </MealPressable>
 
                       <View className="w-14 items-center justify-center px-1">
-                        <AppText weight="bold" className="text-[15px] text-ink" style={tnum}>
-                          {quantity}x
-                        </AppText>
+                        <Animated.View style={quantityStyle}>
+                          <AppText weight="bold" className="text-[15px] text-ink" style={tnum} accessibilityLiveRegion="polite">
+                            {quantity}x
+                          </AppText>
+                        </Animated.View>
                         <AppText weight="medium" className="text-[10px] text-muted -mt-0.5">
                           porsi
                         </AppText>
                       </View>
 
-                      <PressableScale
-                        onPress={handleIncrement}
+                      <MealPressable
+                        onPress={() => adjustPortion(0.5)}
+                        pressedScale={0.93}
                         disabled={quantity >= 10 || isSubmitting}
                         className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                         accessibilityRole="button"
@@ -707,7 +729,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           color={quantity >= 10 ? "#9aa39e" : "#121a16"}
                           strokeWidth={2.2}
                         />
-                      </PressableScale>
+                      </MealPressable>
                     </View>
                   </View>
 
@@ -723,21 +745,21 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           {row.map((type) => {
                             const isSelected = selectedMealType === type;
                             return (
-                              <PressableScale
+                              <MealPressable
                                 key={type}
                                 onPress={() => handleMealTimeChange(type)}
                                 disabled={isSubmitting}
                                 pressedScale={0.97}
                                 className={`flex-1 min-h-[46px] px-2.5 py-1.5 rounded-[14px] flex-row items-center gap-2 border ${
-                                  isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line-2"
+                                  isSelected ? "bg-selected border-selected-line" : "bg-card border-line-2"
                                 }`}
                                 accessibilityRole="button"
                                 accessibilityState={{ selected: isSelected }}
                                 accessibilityLabel={`Catat sebagai ${mealLabel(type)}`}
                               >
-                                <View className="w-7 h-7 rounded-[8px] overflow-hidden bg-card-2 flex-shrink-0 border border-black/10">
+                                <View className="w-7 h-7 rounded-[8px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
                                   <Image
-                                    source={getMealIllustration(type)}
+                                    source={getMealLogImage(type)}
                                     style={FULL_IMAGE_STYLE}
                                     resizeMode="cover"
                                     fadeDuration={ANDROID_ZERO_FADE}
@@ -746,14 +768,14 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                                 <AppText
                                   weight="semibold"
                                   numberOfLines={1}
-                                  className={`text-[13px] flex-1 ${isSelected ? "text-block-on-ink" : "text-ink"}`}
+                                  className={`text-[13px] flex-1 ${isSelected ? "text-primary-dark" : "text-ink"}`}
                                 >
                                   {mealLabel(type)}
                                 </AppText>
                                 {isSelected && (
-                                  <LineIcon name="check" size={14} color="#f2f6f3" strokeWidth={2.3} />
+                                  <MealCheck size={14} color={Colors.primary.dark} strokeWidth={2.3} />
                                 )}
-                              </PressableScale>
+                              </MealPressable>
                             );
                           })}
                         </View>

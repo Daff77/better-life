@@ -11,7 +11,7 @@ import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
 import { SURFACE_SHADOW, StatusPill, RingButton } from "./Surface";
-import { AppIconName, getMealIllustration } from "@/constants/Assets";
+import { AppIconName, getMealLogImage } from "@/constants/Assets";
 import { mealLabel, DIFFICULTY_LABELS } from "@/constants/MealLabels";
 
 export interface RecipeCardProps extends Omit<TouchableOpacityProps, "children"> {
@@ -62,7 +62,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   className,
 }) => {
   const effectiveImageSource = useMemo(
-    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealIllustration(category || svgName)),
+    () => imageSource || (imageUrl ? { uri: imageUrl } : getMealLogImage(category || svgName)),
     [imageSource, imageUrl, category, svgName]
   );
 

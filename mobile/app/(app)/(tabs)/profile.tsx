@@ -1,3 +1,4 @@
+import { Colors } from "@/constants/DesignTokens";
 import React, { useState } from "react";
 import { ageOn } from "@better-life/shared";
 import {
@@ -459,7 +460,7 @@ export default function ProfileScreen() {
                   {[
                     { label: "Protein", val: `${targetP}g`, color: "#0e7a52" },
                     { label: "Karbo", val: `${targetK}g`, color: "#f3b23c" },
-                    { label: "Lemak", val: `${targetL}g`, color: "#141c18" },
+                    { label: "Lemak", val: `${targetL}g`, color: Colors.macros.fat },
                   ].map((m) => (
                     <View
                       key={m.label}
@@ -602,7 +603,7 @@ export default function ProfileScreen() {
                   router.replace("/(auth)/get-started");
                 }}
                 accessibilityLabel="Keluar akun"
-                leading={<RowIcon icon="logout" tone="ink" />}
+                leading={<RowIcon icon="logout" tone="mint" />}
                 title="Keluar akun"
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
@@ -668,13 +669,13 @@ export default function ProfileScreen() {
                             disabled={isSaving}
                             pressedScale={0.96}
                             className={`flex-1 min-w-[90px] min-h-[44px] py-2 px-2.5 rounded-full items-center justify-center border ${
-                              isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line-2"
+                              isSelected ? "bg-selected border-selected-line" : "bg-card border-line-2"
                             }`}
                             accessibilityRole="button"
                           >
                             <AppText
                               weight="semibold"
-                              className={`text-xs text-center ${isSelected ? "text-block-on-ink" : "text-ink"}`}
+                              className={`text-xs text-center ${isSelected ? "text-primary-dark" : "text-ink"}`}
                             >
                               {GOAL_LABELS[g]}
                             </AppText>
@@ -699,13 +700,13 @@ export default function ProfileScreen() {
                             disabled={isSaving}
                             pressedScale={0.96}
                             className={`flex-1 min-h-[44px] py-2 rounded-full items-center justify-center border ${
-                              isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line-2"
+                              isSelected ? "bg-selected border-selected-line" : "bg-card border-line-2"
                             }`}
                             accessibilityRole="button"
                           >
                             <AppText
                               weight="semibold"
-                              className={`text-xs ${isSelected ? "text-block-on-ink" : "text-ink"}`}
+                              className={`text-xs ${isSelected ? "text-primary-dark" : "text-ink"}`}
                             >
                               {GENDER_LABELS[g]}
                             </AppText>
@@ -995,7 +996,7 @@ export default function ProfileScreen() {
                     />
                     <PillButton
                       label={backupBusy ? "Memvalidasi..." : "Pulihkan Data"}
-                      variant="dark"
+                      variant="primary"
                       icon="refresh"
                       onPress={() => void handleRestoreBackup()}
                       disabled={backupBusy || !backupJsonText.trim()}

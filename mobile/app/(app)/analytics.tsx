@@ -1,3 +1,4 @@
+import { Colors } from "@/constants/DesignTokens";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -530,7 +531,7 @@ export default function AnalyticsScreen() {
               <View className="self-start">
                 <PillButton
                   label="Tingkatkan ke Premium"
-                  variant="dark"
+                  variant="primary"
                   icon={<LineIcon name="arrow-up-right" size={14} color="#ffffff" />}
                   onPress={() => router.push("/(app)/upgrade")}
                   accessibilityLabel="Upgrade to Premium"
@@ -796,23 +797,23 @@ export default function AnalyticsScreen() {
                     </AppText>
                   </ColorBlock>
 
-                  <ColorBlock tone="ink" className="flex-1">
+                  <ColorBlock tone="mint" className="flex-1">
                     <View className="flex-row items-center justify-between mb-1.5">
-                      <AppText weight="semibold" className="text-[11px] uppercase tracking-wider text-[#f2f6f3]/75">
+                      <AppText weight="semibold" className="text-[11px] uppercase tracking-wider text-primary-text">
                         Hari tercatat
                       </AppText>
-                      <LineIcon name="calendar" size={15} color="#f2f6f3" />
+                      <LineIcon name="calendar" size={15} color={Colors.primary.text} />
                     </View>
                     <AppText
                       weight="semibold"
-                      className="text-2xl text-[#f2f6f3]"
+                      className="text-2xl text-primary-dark"
                       style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.6 }}
                     >
                       {analyticsData?.consistency.loggedDaysCount} / {analyticsData?.consistency.totalDaysInRange}
                     </AppText>
                     <AppText
                       weight="regular"
-                      className="text-[11px] text-[#f2f6f3]/80 mt-0.5"
+                      className="text-[11px] text-primary-text mt-0.5"
                       style={{ fontVariant: ["tabular-nums"] }}
                     >
                       {analyticsData?.consistency.dataCoveragePercentage}% cakupan data
@@ -908,7 +909,7 @@ export default function AnalyticsScreen() {
                         >
                           {/* Selected Day Calorie Pill */}
                           {isSelected && pt.hasData && (
-                            <View className="absolute -top-5 px-2 py-0.5 rounded-full bg-[#121a16] items-center justify-center z-20">
+                            <View className="absolute -top-5 px-2 py-0.5 rounded-full bg-primary items-center justify-center z-20">
                               <AppText
                                 weight="bold"
                                 className="text-[10px] text-white"
@@ -922,7 +923,7 @@ export default function AnalyticsScreen() {
                           {/* Vialo .bars__track ghost column + .bars__fill */}
                           <View
                             className={`w-full h-full rounded-[10px] bg-[#f0f4f1] overflow-hidden justify-end ${
-                              isSelected ? "border-2 border-[#121a16]" : "border border-[#e6eae7]"
+                              isSelected ? "border-2 border-primary" : "border border-line"
                             }`}
                           >
                             <AnimatedTrendBar
@@ -937,7 +938,7 @@ export default function AnalyticsScreen() {
                             <AppText
                               weight={isSelected ? "bold" : "medium"}
                               className={`text-[11px] ${
-                                isSelected ? "text-[#121a16]" : "text-[#56605a]"
+                                isSelected ? "text-primary-dark" : "text-muted"
                               }`}
                             >
                               {pt.dayLabel.split(" ")[0]}
@@ -1117,7 +1118,7 @@ export default function AnalyticsScreen() {
                     },
                     {
                       value: analyticsData?.macroDistribution.fatPercentage || 25,
-                      color: "#141c18",
+                      color: Colors.macros.fat,
                       label: "Lemak",
                     },
                   ]}
@@ -1144,7 +1145,7 @@ export default function AnalyticsScreen() {
                       pct: analyticsData?.macroDistribution.fatPercentage || 0,
                       actual: formatGrams(analyticsData?.macroDistribution.grams.fat || 0),
                       target: formatGrams(analyticsData?.macroDistribution.targetGrams.fat || 0),
-                      dotColor: "#141c18",
+                      dotColor: Colors.macros.fat,
                     },
                   ].map((m) => (
                     <View
@@ -1257,7 +1258,7 @@ export default function AnalyticsScreen() {
                       {
                         label: "Camilan",
                         pct: analyticsData?.consistency.mealTimingDistribution.snacksPercentage || 0,
-                        color: "#141c18",
+                        color: "#9575bb",
                       },
                     ].map((s) => (
                       <View key={s.label} className="flex-row items-center justify-between gap-3">

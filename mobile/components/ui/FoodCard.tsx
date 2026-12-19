@@ -46,7 +46,7 @@ export const FoodCard: React.FC<FoodCardProps> = React.memo(({
           style={THUMB_STYLE}
           resizeMode="cover"
           fadeDuration={ANDROID_ZERO_FADE}
-          className="mr-3 border border-black/[0.04]"
+          className="mr-3 border border-line"
         />
         <View className="flex-1">
           <AppText weight="extrabold" className="text-base text-neutral-dark">

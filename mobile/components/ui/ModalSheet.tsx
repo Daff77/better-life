@@ -289,7 +289,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
     >
       <AnimatedView
         animatedStyle={backdropAnimatedStyle}
-        className={`flex-1 bg-black/50 ${alignmentClasses} ${backdropClassName}`.trim()}
+        className={`flex-1 bg-[#264d3d]/40 ${alignmentClasses} ${backdropClassName}`.trim()}
       >
         <Pressable
           style={StyleSheet.absoluteFill}

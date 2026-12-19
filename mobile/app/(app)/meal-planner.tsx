@@ -1,3 +1,4 @@
+import { Colors } from "@/constants/DesignTokens";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
@@ -31,6 +32,8 @@ import {
 import { useMealPlannerStore } from "@/stores/useMealPlannerStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { getMealIllustration } from "@/constants/Assets";
+import { Mascot } from "@/components/ui/Mascot";
+import { Illustration } from "@/components/ui/Illustration";
 import {
   DIETARY_RESTRICTION_OPTIONS,
   COMMON_ALLERGENS,
@@ -229,7 +232,7 @@ export default function MealPlannerScreen() {
               <View className="self-start">
                 <PillButton
                   label="Tingkatkan ke Premium"
-                  variant="dark"
+                  variant="primary"
                   icon={<LineIcon name="arrow-up-right" size={14} color="#ffffff" />}
                   onPress={() => router.push("/(app)/upgrade")}
                   accessibilityLabel="Tingkatkan ke Premium untuk membuka rencana makan"
@@ -241,6 +244,7 @@ export default function MealPlannerScreen() {
             <Surface>
               <CardHead
                 title="Keunggulan Meal Planner Premium"
+                right={<Mascot pose="chef" size={64} />}
               />
               {[
                 "Jadwal menu 7 hari sesuai kalori & anggaran",
@@ -321,9 +325,12 @@ export default function MealPlannerScreen() {
 
         {/* If no plan generated yet, show prompt to generate */}
         {!activePlan && !isLoading && (
-          <Surface className="my-4 py-10 items-center">
-            <View className="w-12 h-12 rounded-2xl bg-[#e2f2ec] items-center justify-center mb-3">
-              <LineIcon name="calendar" size={22} color="#0e7a52" />
+          <Surface className="my-4 py-6 items-center">
+            <View className="w-full mb-4">
+              <Illustration
+                source={require("../../assets/images/features/feature-weekly-planner.png")}
+                maxWidth={252}
+              />
             </View>
             <AppText
               weight="semibold"
@@ -397,22 +404,23 @@ export default function MealPlannerScreen() {
                           pressedScale={0.97}
                           className={`px-4 py-3 rounded-[18px] border min-w-[104px] ${
                             isSelected
-                              ? "bg-[#141c18] border-[#141c18]"
+                              ? "bg-selected border-selected-line"
                               : "bg-[#fbfdfc] border-[#e6eae7]"
                           }`}
                           accessibilityRole="button"
-                          accessibilityLabel={`Select ${day.day}`}
+                          accessibilityState={{ selected: isSelected }}
+                          accessibilityLabel={`Pilih ${formatDayNameId(day.day)}`}
                         >
                           <AppText
                             weight="bold"
-                            className={`text-xs ${isSelected ? "text-white" : "text-[#121a16]"}`}
+                            className={`text-xs ${isSelected ? "text-primary-dark" : "text-ink"}`}
                           >
                             {formatDayNameId(day.day)}
                           </AppText>
                           <AppText
                             weight="semibold"
                             className={`text-xs mt-1 ${
-                              isSelected ? "text-[#f3b23c]" : "text-[#56605a]"
+                              isSelected ? "text-primary-text" : "text-[#56605a]"
                             }`}
                             style={{ fontVariant: ["tabular-nums"] }}
                           >
@@ -421,7 +429,7 @@ export default function MealPlannerScreen() {
                           <AppText
                             weight="regular"
                             className={`text-[11px] mt-0.5 ${
-                              isSelected ? "text-white/75" : "text-[#0e7a52]"
+                              isSelected ? "text-primary-text" : "text-[#0e7a52]"
                             }`}
                             style={{ fontVariant: ["tabular-nums"] }}
                           >
@@ -465,7 +473,7 @@ export default function MealPlannerScreen() {
                         segments={[
                           { value: currentDay.totals.proteinGrams * 4, color: "#0e7a52" },
                           { value: currentDay.totals.carbsGrams * 4, color: "#f3b23c" },
-                          { value: currentDay.totals.fatGrams * 9, color: "#141c18" },
+                          { value: currentDay.totals.fatGrams * 9, color: Colors.macros.fat },
                         ]}
                       />
 
@@ -477,7 +485,7 @@ export default function MealPlannerScreen() {
                             { label: "Karbohidrat", val: `${currentDay.totals.carbsGrams}g`, color: "#f3b23c" },
                           ],
                           [
-                            { label: "Lemak sehat", val: `${currentDay.totals.fatGrams}g`, color: "#141c18" },
+                            { label: "Lemak sehat", val: `${currentDay.totals.fatGrams}g`, color: Colors.macros.fat },
                             { label: "Serat pangan", val: `${currentDay.totals.fiberGrams}g`, color: "#285c9c" },
                           ],
                         ].map((row, rowIdx) => (
@@ -687,7 +695,7 @@ export default function MealPlannerScreen() {
                         variant="soft"
                         onPress={clearCheckedShoppingItems}
                       />
-                    ) : undefined
+                      ) : <Mascot pose="shop" size={60} />
                   }
                 />
 
@@ -849,13 +857,13 @@ export default function MealPlannerScreen() {
                         }}
                         className={`min-h-[44px] px-3.5 py-2 rounded-full border justify-center ${
                           isSelected
-                            ? "bg-[#141c18] border-[#141c18]"
+                            ? "bg-selected border-selected-line"
                             : "bg-[#f0f4f1] border-[#e6eae7]"
                         }`}
                       >
                         <AppText
                           weight="semibold"
-                          className={`text-xs ${isSelected ? "text-white" : "text-[#121a16]"}`}
+                          className={`text-xs ${isSelected ? "text-primary-dark" : "text-ink"}`}
                         >
                           {opt}
                         </AppText>

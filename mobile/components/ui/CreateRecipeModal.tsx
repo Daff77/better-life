@@ -15,7 +15,7 @@ import { FadeInView } from "./FadeInView";
 import { LineIcon } from "./LineIcon";
 import { MixBar, RingButton, PillButton } from "./Surface";
 import { Colors } from "@/constants/DesignTokens";
-import { MealIllustrations, getMealIllustration } from "@/constants/Assets";
+import { MealLogImages, getMealLogImage } from "@/constants/Assets";
 import {
   pickImageFromGallery,
   takePhotoWithCamera,
@@ -44,11 +44,11 @@ const CATEGORIES: ReadonlyArray<{
   svgIcon: FoodItem["svgIcon"];
   image: any;
 }> = [
-  { id: "Breakfast", label: "Sarapan", svgIcon: "Breakfast", image: MealIllustrations.Breakfast },
-  { id: "Lunch", label: "Makan Siang", svgIcon: "Lunch", image: MealIllustrations.Lunch },
-  { id: "Dinner", label: "Makan Malam", svgIcon: "Dinner", image: MealIllustrations.Dinner },
-  { id: "Snack", label: "Camilan", svgIcon: "Snacks", image: MealIllustrations.Snacks },
-  { id: "Drink", label: "Minuman", svgIcon: "Drinks", image: MealIllustrations.Drinks },
+  { id: "Breakfast", label: "Sarapan", svgIcon: "Breakfast", image: MealLogImages.Breakfast },
+  { id: "Lunch", label: "Makan Siang", svgIcon: "Lunch", image: MealLogImages.Lunch },
+  { id: "Dinner", label: "Makan Malam", svgIcon: "Dinner", image: MealLogImages.Dinner },
+  { id: "Snack", label: "Camilan", svgIcon: "Snacks", image: MealLogImages.Snacks },
+  { id: "Drink", label: "Minuman", svgIcon: "Drinks", image: MealLogImages.Drinks },
 ];
 
 const DIFFICULTIES: ReadonlyArray<{ id: FoodItem["difficulty"]; label: string }> = [
@@ -411,7 +411,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     Boolean(trimmedPreviewUri) &&
     (isSafeImageUrl(trimmedPreviewUri) || isLocalUploadedUri(trimmedPreviewUri));
   const previewImageSource = useMemo(
-    () => (isSafePreviewUri ? { uri: trimmedPreviewUri } : getMealIllustration(category)),
+    () => (isSafePreviewUri ? { uri: trimmedPreviewUri } : getMealLogImage(category)),
     [isSafePreviewUri, trimmedPreviewUri, category]
   );
   const uploadedThumbSource = useMemo(
@@ -469,9 +469,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                   {/* Calorie Badge on Image */}
                   <View
                     className="absolute top-3 left-3 px-3 py-1 rounded-full"
-                    style={{ backgroundColor: "rgba(18, 26, 22, 0.82)" }}
+                    style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
                   >
-                    <AppText weight="bold" className="text-[13px] text-white" style={tnum}>
+                    <AppText weight="bold" className="text-[13px] text-primary-dark" style={tnum}>
                       {calculatedTotal.calories} kcal
                     </AppText>
                   </View>
@@ -497,11 +497,11 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         onPress={handleResetPhoto}
                         pressedScale={0.94}
                         className="w-11 h-11 rounded-full items-center justify-center"
-                        style={{ backgroundColor: "rgba(18, 26, 22, 0.78)" }}
+                        style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
                         accessibilityRole="button"
                         accessibilityLabel="Hapus foto resep"
                       >
-                        <LineIcon name="close" size={16} color="#ffffff" />
+                        <LineIcon name="close" size={16} color="#0a6544" />
                       </PressableScale>
                     </View>
                   )}
@@ -510,10 +510,10 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                   {isPickingPhoto && (
                     <View
                       className="absolute inset-0 items-center justify-center flex-row gap-2"
-                      style={{ backgroundColor: "rgba(18, 26, 22, 0.52)" }}
+                      style={{ backgroundColor: "rgba(240, 250, 245, 0.94)" }}
                     >
-                      <ActivityIndicator size="small" color="#ffffff" />
-                      <AppText weight="semibold" className="text-[12.5px] text-white">
+                      <ActivityIndicator size="small" color="#0e7a52" />
+                      <AppText weight="semibold" className="text-[12.5px] text-primary-dark">
                         Memuat foto...
                       </AppText>
                     </View>
@@ -529,8 +529,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       pressedScale={0.96}
                       className={`flex-1 min-w-[120px] min-h-[44px] h-11 px-3 rounded-full flex-row items-center justify-center gap-1.5 border ${
                         imageSourceKind === "gallery"
-                          ? "bg-primary border-primary"
-                          : "bg-primary-light border-primary/20"
+                          ? "bg-selected border-selected-line"
+                          : "bg-card-2 border-line"
                       }`}
                       accessibilityRole="button"
                       accessibilityLabel="Unggah foto dari galeri"
@@ -538,13 +538,13 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       <LineIcon
                         name="image"
                         size={14}
-                        color={imageSourceKind === "gallery" ? "#ffffff" : "#0e7a52"}
+                        color={imageSourceKind === "gallery" ? "#0a6544" : "#354e42"}
                       />
                       <AppText
                         weight="bold"
                         numberOfLines={1}
                         className={`text-[12px] ${
-                          imageSourceKind === "gallery" ? "text-white" : "text-primary-text"
+                          imageSourceKind === "gallery" ? "text-primary-dark" : "text-ink"
                         }`}
                       >
                         Galeri
@@ -557,7 +557,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       pressedScale={0.96}
                       className={`min-h-[44px] h-11 px-3.5 rounded-full flex-row items-center justify-center gap-1.5 border ${
                         imageSourceKind === "camera"
-                          ? "bg-block-ink border-block-ink"
+                          ? "bg-selected border-selected-line"
                           : "bg-card-2 border-line"
                       }`}
                       accessibilityRole="button"
@@ -566,12 +566,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       <LineIcon
                         name="camera"
                         size={14}
-                        color={imageSourceKind === "camera" ? "#ffffff" : "#121a16"}
+                        color={imageSourceKind === "camera" ? "#0a6544" : "#354e42"}
                       />
                       <AppText
                         weight="semibold"
                         className={`text-[12px] ${
-                          imageSourceKind === "camera" ? "text-block-on-ink" : "text-ink"
+                          imageSourceKind === "camera" ? "text-primary-dark" : "text-ink"
                         }`}
                       >
                         Kamera
@@ -583,7 +583,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       pressedScale={0.96}
                       className={`min-h-[44px] h-11 px-3.5 rounded-full flex-row items-center justify-center gap-1.5 border ${
                         showUrlInput || imageSourceKind === "url"
-                          ? "bg-block-ink border-block-ink"
+                          ? "bg-selected border-selected-line"
                           : "bg-card-2 border-line"
                       }`}
                       accessibilityRole="button"
@@ -592,12 +592,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       <LineIcon
                         name="edit"
                         size={13}
-                        color={showUrlInput || imageSourceKind === "url" ? "#ffffff" : "#121a16"}
+                        color={showUrlInput || imageSourceKind === "url" ? "#0a6544" : "#354e42"}
                       />
                       <AppText
                         weight="semibold"
                         className={`text-[12px] ${
-                          showUrlInput || imageSourceKind === "url" ? "text-block-on-ink" : "text-ink"
+                          showUrlInput || imageSourceKind === "url" ? "text-primary-dark" : "text-ink"
                         }`}
                       >
                         URL
@@ -637,7 +637,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       accessibilityLabel="Gunakan ilustrasi bawaan kategori"
                     >
                       <Image
-                        source={getMealIllustration(category)}
+                        source={getMealLogImage(category)}
                         style={FULL_IMAGE_STYLE}
                         resizeMode="cover"
                         fadeDuration={ANDROID_ZERO_FADE}
@@ -762,7 +762,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         onPress={() => setCategory(cat.id)}
                         pressedScale={0.96}
                         className={`min-h-[44px] flex-row items-center gap-1.5 px-3 py-2 rounded-full border ${
-                          active ? "bg-block-ink border-block-ink" : "bg-card-2 border-line"
+                          active ? "bg-selected border-selected-line" : "bg-card-2 border-line"
                         }`}
                       >
                         <View className="w-5 h-5 rounded-full overflow-hidden bg-card">
@@ -775,7 +775,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         </View>
                         <AppText
                           weight="semibold"
-                          className={`text-[12px] ${active ? "text-white" : "text-ink"}`}
+                          className={`text-[12px] ${active ? "text-primary-dark" : "text-ink"}`}
                         >
                           {cat.label}
                         </AppText>
@@ -844,12 +844,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         onPress={() => setDifficulty(d.id)}
                         pressedScale={0.96}
                         className={`flex-1 min-h-[44px] rounded-[9px] items-center justify-center ${
-                          active ? "bg-block-ink" : ""
+                          active ? "bg-selected" : ""
                         }`}
                       >
                         <AppText
                           weight="semibold"
-                          className={`text-[12px] ${active ? "text-white" : "text-muted"}`}
+                          className={`text-[12px] ${active ? "text-primary-dark" : "text-muted"}`}
                         >
                           {d.label}
                         </AppText>

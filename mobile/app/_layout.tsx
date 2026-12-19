@@ -7,6 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { LaunchTransition } from "@/components/ui/LaunchTransition";
 import "../styles/global.css";
 import "@/lib/nativewindInterop";
 
@@ -74,11 +75,15 @@ export default function RootLayout() {
 
   const isAppReady = (fontsReady && !isAuthLoading) || splashSafetyTimedOut;
 
-  useEffect(() => {
-    if (!isAppReady || hasHiddenSplashRef.current) return;
+  const hideSplash = React.useCallback(() => {
+    if (hasHiddenSplashRef.current) return;
     hasHiddenSplashRef.current = true;
     SplashScreen.hideAsync().catch(() => {});
-  }, [isAppReady]);
+  }, []);
+
+  useEffect(() => {
+    if (isAppReady && Platform.OS !== "android") hideSplash();
+  }, [isAppReady, hideSplash]);
 
   if (!isAppReady) {
     return null;
@@ -94,6 +99,7 @@ export default function RootLayout() {
           <Stack.Screen name="(app)" options={{ headerShown: false }} />
           <Stack.Screen name="+not-found" options={{ headerShown: false }} />
         </Stack>
+        {Platform.OS === "android" && <LaunchTransition onReady={hideSplash} />}
       </QueryClientProvider>
     </GestureHandlerRootView>
   );

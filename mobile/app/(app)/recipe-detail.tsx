@@ -34,7 +34,7 @@ import {
   ProgressBar,
   SURFACE_SHADOW,
 } from "@/components/ui";
-import { getMealIllustration } from "@/constants/Assets";
+import { getMealLogImage } from "@/constants/Assets";
 import { mealLabel, DIFFICULTY_LABELS } from "@/constants/MealLabels";
 import { useRecipe } from "@/hooks/useRecipesQuery";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
@@ -120,7 +120,7 @@ export default function RecipeDetailScreen() {
     () =>
       recipe?.imageUrl
         ? { uri: recipe.imageUrl }
-        : getMealIllustration(recipe?.category || recipe?.svgIcon),
+        : getMealLogImage(recipe?.category || recipe?.svgIcon),
     [recipe?.imageUrl, recipe?.category, recipe?.svgIcon]
   );
 
@@ -354,10 +354,10 @@ export default function RecipeDetailScreen() {
                       label={isCustomRecipe ? "Resep Saya" : "Koleksi Chef"}
                     />
                   )}
-                  <View className="px-3 py-1 rounded-full bg-[#121a16]/85">
+                  <View className="px-3 py-1 rounded-full bg-card">
                     <AppText
                       weight="bold"
-                      className="text-xs text-white"
+                      className="text-xs text-primary-dark"
                       style={{ fontVariant: ["tabular-nums"] }}
                     >
                       {recipe.calories} kcal
@@ -497,7 +497,7 @@ export default function RecipeDetailScreen() {
                     <View className="self-start">
                       <PillButton
                         label="Lihat paket Premium"
-                        variant="dark"
+                        variant="primary"
                         onPress={() => router.push("/(app)/upgrade")}
                         accessibilityLabel="Lihat paket Premium"
                       />

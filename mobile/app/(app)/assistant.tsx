@@ -3,10 +3,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { Colors as AssistantColors } from "@/constants/DesignTokens";
 import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { AppText, Header, Input } from "@/components/ui";
 import { AssistantChat } from "@/components/AssistantChat";
+import { Illustration } from "@/components/ui/Illustration";
+import { Mascot } from "@/components/ui/Mascot";
 import { LineIcon } from "@/components/ui/LineIcon";
 import { Pressable } from "react-native";
 import { AppButton } from "@/components/ui/AppButton";
@@ -24,7 +26,9 @@ const labels = ["Sarapan", "Makan siang", "Makan malam", "Camilan"];
 export default function AssistantScreen() {
   const router = useRouter();
   const isPremium = useSubscriptionStore(state => state.isPremium);
-  const [mode, setMode] = useState<"chat" | "photo">("chat");
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const [photoFromChat, setPhotoFromChat] = useState(false);
+  const goBack = () => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)");
   const [image, setImage] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [estimate, setEstimate] = useState<Estimate | null>(null);
@@ -92,12 +96,12 @@ export default function AssistantScreen() {
     setSavedDate(date);
   });
 
-  if (mode === "chat") return <ScreenWrapper maxWidth="narrow" edges={["top", "left", "right", "bottom"]} style={{ backgroundColor: "#edf1ee" }}>
+  if (mode !== "photo" && !photoFromChat) return <ScreenWrapper maxWidth="narrow" edges={["top", "left", "right", "bottom"]} style={{ backgroundColor: "#edf1ee" }}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#d5dbd7" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Kembali" onPress={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Kembali" onPress={goBack} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} /></Pressable>
         <View style={{ flex: 1, minWidth: 0 }}><AppText weight="bold" numberOfLines={1} style={{ fontSize: 21 }}>Asisten AI</AppText><AppText numberOfLines={1} style={{ fontSize: 12, color: "#56605a" }}>Nutrisi & kebiasaan sehat</AppText></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Foto makanan Premium" onPress={() => setMode("photo")} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={AssistantColors.primary.DEFAULT} /><AppText style={{ fontSize: 12, color: AssistantColors.primary.DEFAULT }}>Premium</AppText></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Foto makanan Premium" onPress={() => setPhotoFromChat(true)} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={AssistantColors.primary.DEFAULT} /><AppText style={{ fontSize: 12, color: AssistantColors.primary.DEFAULT }}>Premium</AppText></Pressable>
       </View>
       <AssistantChat request={request} />
     </KeyboardAvoidingView>
@@ -106,14 +110,31 @@ export default function AssistantScreen() {
   return <ScreenWrapper maxWidth="narrow" style={{ backgroundColor: "#edf1ee" }}>
     <Header
       title="Estimasi foto makanan"
-      onBack={() => { setMode("chat"); setError(""); }}
+      onBack={() => {
+        if (mode === "photo") return goBack();
+        setPhotoFromChat(false);
+        setError("");
+      }}
     />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 12, gap: 16, paddingBottom: 40 }}>
         <AppText style={{ color: "#56605a", fontSize: 13 }}>Foto dan keterangan dikirim ke OpenAI untuk estimasi. Better Life tidak menyimpan foto di riwayat chat. Hindari informasi pribadi.</AppText>
-        {!isPremium ? <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}><AppText weight="bold" style={{ fontSize: 20 }}>Estimasi foto untuk Premium</AppText><AppText>Kenali makanan dari foto lalu simpan ke jurnal.</AppText><AppButton title="Lihat paket Premium" onPress={() => router.push("/(app)/upgrade")} /></View> : <>
+        {!isPremium ? (
           <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
-            <AppText weight="bold">Ambil atau pilih foto makanan</AppText>
+            <Illustration
+              source={require("../../assets/images/features/feature-ai-scanner.png")}
+              maxWidth={252}
+            />
+            <AppText weight="semibold" style={{ fontSize: 20 }}>Estimasi foto untuk Premium</AppText>
+            <AppText>Kenali makanan dari foto lalu simpan ke jurnal.</AppText>
+            <AppButton title="Lihat paket Premium" onPress={() => router.push("/(app)/upgrade")} />
+          </View>
+        ) : <>
+          <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
+            <View className="flex-row items-center gap-3">
+              <AppText weight="bold" className="flex-1">Ambil atau pilih foto makanan</AppText>
+              {!image && <Mascot pose="scan" size={64} />}
+            </View>
             {image && <Image source={{ uri: image }} accessibilityLabel="Foto makanan yang dipilih" style={{ width: "100%", height: 210, borderRadius: 16 }} resizeMode="contain" />}
             <AppButton title="Pilih dari galeri" variant="outline" disabled={busy} onPress={() => pick(false)} />
             <AppButton title="Ambil foto" variant="outline" disabled={busy} onPress={() => pick(true)} />

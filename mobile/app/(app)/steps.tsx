@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Linking, Platform, ScrollView } from "react-native";
+import { Linking, Platform, ScrollView, View } from "react-native";
+import { Mascot } from "@/components/ui/Mascot";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { AnimatedNumber, AppText, Button, Header, ProgressBar, Surface } from "@/components/ui";
@@ -113,12 +114,17 @@ export default function StepsScreen() {
           )}
         </Surface>
         <Surface style={{ gap: 12 }}>
-          <AppText weight="semibold" className="text-[18px] text-ink">
-            {active ? "Pelacakan aktif" : "Pelacakan otomatis"}
-          </AppText>
-          <AppText className="text-muted leading-5" accessibilityLiveRegion="polite">
-            {busy ? "Memeriksa izin dan sensor…" : description}
-          </AppText>
+          <View className="flex-row items-center gap-3">
+            <View className="flex-1 min-w-0 gap-2">
+              <AppText weight="semibold" className="text-[18px] text-ink">
+                {active ? "Pelacakan aktif" : "Pelacakan otomatis"}
+              </AppText>
+              <AppText className="text-muted leading-5" accessibilityLiveRegion="polite">
+                {busy ? "Memeriksa izin dan sensor…" : description}
+              </AppText>
+            </View>
+            <Mascot pose={goal > 0 && steps >= goal ? "reach" : "runner"} size={80} />
+          </View>
           {!unsupported && !active && (
             <Button
               title={

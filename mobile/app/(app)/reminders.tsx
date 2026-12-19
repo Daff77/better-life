@@ -455,7 +455,7 @@ export default function RemindersScreen() {
                         <PillButton
                           label={adaptiveInsight.actionLabel}
                           size="sm"
-                          variant="dark"
+                          variant="primary"
                           onPress={() => {
                             if (
                               adaptiveInsight.kind === "habit_shift" &&

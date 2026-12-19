@@ -63,7 +63,7 @@ const DESKTOP_THUMB_BASE_STYLE: ViewStyle = {
   bottom: 4,
   left: 0,
   borderRadius: 999,
-  backgroundColor: "#141c18",
+  backgroundColor: "#d9f2e6",
 };
 const DOCK_TIP_STYLE: ViewStyle = {
   pointerEvents: "none",
@@ -256,7 +256,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                       pressedScale={0.96}
                       className={`min-h-[44px] h-11 px-3 lg:px-4 rounded-full flex-row items-center gap-1.5 lg:gap-2 ${
                         !hasMeasuredTab && isFocused
-                          ? "bg-block-ink"
+                          ? "bg-selected"
                           : !isFocused && web
                           ? "hover:bg-card-2"
                           : ""
@@ -265,8 +265,8 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                       accessibilityState={{ selected: isFocused }}
                       accessibilityLabel={m.label}
                     >
-                      <LineIcon name={m.icon} size={17} color={isFocused ? "#f2f6f3" : "#2e3a33"} />
-                      <AppText weight="semibold" className={`text-[13.5px] lg:text-[14px] ${isFocused ? "text-block-on-ink" : "text-ink-2"}`}>
+                      <LineIcon name={m.icon} size={17} color={isFocused ? "#0a6544" : "#2e3a33"} />
+                      <AppText weight="semibold" className={`text-[13.5px] lg:text-[14px] ${isFocused ? "text-primary-dark" : "text-ink-2"}`}>
                         {m.label}
                       </AppText>
                     </PressableScale>

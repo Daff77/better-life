@@ -1,7 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 /*
  * Better Life tokens. Mint-grey canvas, near-white surfaces, one emerald accent,
- * and three "block" fills (amber, ink, mist) used for meal slots and macro data.
+ * and three "block" fills (amber, mint, mist) used for meal slots and macro data.
  * Legacy names (primary, secondary, neutral, accent.sage) are kept and remapped so
  * older screens inherit the new palette without per-file rewrites.
  */
@@ -19,7 +19,8 @@ module.exports = {
         white: "#fbfdfc",
         canvas: "#edf1ee",
         card: { DEFAULT: "#fbfdfc", 2: "#f0f4f1" },
-        ink: { DEFAULT: "#121a16", 2: "#2e3a33" },
+        ink: { DEFAULT: "#20382e", 2: "#354e42" },
+        selected: { DEFAULT: "#d9f2e6", line: "#99d4b8" },
         muted: "#56605a",
         line: { DEFAULT: "#e6eae7", 2: "#d5dbd7" },
 
@@ -28,8 +29,8 @@ module.exports = {
           mist: "#dfe6e1",
           amber: "#f3b23c",
           "on-amber": "#1b1406",
-          ink: "#141c18",
-          "on-ink": "#f2f6f3",
+          mint: "#d9f2e6",
+          "on-mint": "#0a6544",
         },
 
         // Status
@@ -56,7 +57,7 @@ module.exports = {
           amber: "#8f4e00",
         },
         neutral: {
-          dark: "#121a16",
+          dark: "#20382e",
           muted: "#56605a",
           border: "#d5dbd7",
           "border-light": "#e6eae7",
