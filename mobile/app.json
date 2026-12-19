@@ -63,8 +63,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Izinkan Better Life mengakses galeri foto untuk mengunggah gambar resep.",
-          "cameraPermission": "Izinkan Better Life mengakses kamera untuk memotret resep makanan.",
+          "photosPermission": "Izinkan Better Life mengakses galeri foto untuk memilih foto makanan dan resep.",
+          "cameraPermission": "Izinkan Better Life mengakses kamera untuk memotret makanan dan resep.",
           "microphonePermission": false
         }
       ],

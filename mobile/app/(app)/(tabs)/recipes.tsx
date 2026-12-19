@@ -1,3 +1,4 @@
+import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo, useCallback } from "react";
 import { View, ScrollView, FlatList, Image, Platform, Alert, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
@@ -10,7 +11,6 @@ import {
   PageHead,
   Surface,
   PillButton,
-  LineIcon,
   PressableScale,
   CreateRecipeModal,
   SkeletonPulse,
@@ -201,18 +201,12 @@ export default function RecipesScreen() {
       <PageHead
         title="Resep"
         right={
-          <PressableScale
-            onPress={() => setIsCreateModalVisible(true)}
-            pressedScale={0.93}
-            className="w-11 h-11 rounded-full bg-primary items-center justify-center"
-            accessibilityRole="button"
-            accessibilityLabel="Tambah resep"
-          >
-            <LineIcon name="plus" size={18} color="#ffffff" strokeWidth={2.3} />
-          </PressableScale>
+          <PillButton label="Pribadi" icon="plus" size="sm" variant="primary"
+            accessibilityLabel="Tambah resep pribadi" onPress={() => setIsCreateModalVisible(true)} />
         }
       />
 
+      <View className="mb-3"><FoodPostLinks recipes /></View>
       <SearchField
         value={searchQuery}
         onChangeText={setSearchQuery}
@@ -328,7 +322,7 @@ export default function RecipesScreen() {
       <View className="flex-row flex-wrap items-center justify-center gap-2">
         <PillButton label="Tampilkan semua" size="sm" onPress={resetFilters} />
         <PillButton
-          label="Tambah resep"
+          label="Resep pribadi"
           size="sm"
           variant="primary"
           icon="plus"

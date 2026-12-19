@@ -1,3 +1,4 @@
+import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo } from "react";
 import { View, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
@@ -122,6 +123,7 @@ export default function CommunityArticlesScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        <View className="mb-3"><FoodPostLinks /></View>
         <FadeInView index={0} className="mb-3.5">
           <SearchField
             value={searchQuery}

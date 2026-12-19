@@ -201,3 +201,12 @@ export const assistantChats = pgTable("assistant_chats", {
  updatedAt: text("updated_at").notNull(),
  deleted: boolean("deleted").notNull().default(false),
 });
+
+export const foodPosts = pgTable("food_posts", {
+  id: text("id").primaryKey(),
+  authorId: text("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  content: jsonb("content").$type<import("@better-life/shared").FoodPostContent>().notNull(),
+  photo: text("photo").notNull(),
+  chefTemplate: boolean("chef_template").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});

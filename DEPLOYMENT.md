@@ -74,3 +74,9 @@ Untuk mengaktifkan Stripe, set `STRIPE_CHECKOUT_RETURN_URL` ke URL HTTPS halaman
 Chat mengirim pesan dan konteks percakapan ke OpenAI. Permintaan foto mengirim foto dan keterangan opsional. Better Life menyimpan riwayat chat di akun dan menyediakan penghapusan riwayat. Sebelum mengaktifkan fitur, konfirmasi pengaturan retensi OpenAI, penghapusan pada salinan cadangan, dan pemberitahuan yang sesuai untuk pengguna.
 
 Klien mengunggah pemulihan cadangan v1 dalam bagian yang masuk dalam batas permintaan API. Bagian yang diterima langsung tersimpan. Klien melanjutkan bagian berikutnya setelah koneksi pulih. Gunakan file cadangan asal untuk mencoba kembali setelah penolakan permanen.
+
+## Postingan makanan dan resep chef
+
+Jalankan backend baru sebelum merilis aplikasi. Migrasi `0008_food_posts.sql` berjalan saat inisialisasi database. Paket `sharp` memerlukan dependensi opsional sesuai platform server. API menyimpan foto JPEG terkompresi berukuran maksimal 960 × 960 piksel di PostgreSQL dan menyajikannya terpisah dari daftar postingan. Foto dan nama pembuat terlihat oleh semua anggota yang masuk. Jurnal menyimpan nilai gizi saat dicatat sehingga penghapusan postingan tidak mengubah total sebelumnya.
+
+Untuk menetapkan chef, periksa akun staf yang bersangkutan dan salin nilai `users.id` ke variabel lingkungan backend `BETTER_LIFE_CHEF_IDS`. Pisahkan beberapa ID dengan koma, lalu mulai ulang backend. Biarkan kosong jika belum ada chef. Hanya akun yang terdaftar yang bisa mengaktifkan pilihan **Jadikan template Chef Better Life** pada formulir resep. Mengeluarkan ID dari daftar menghapus label resmi dan menyembunyikan resep dari filter Chef. Resep tetap terlihat sebagai unggahan komunitas.

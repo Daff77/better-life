@@ -9,6 +9,7 @@ import { checkDatabaseReadiness, ensureDbReady, getDatabaseMetadata } from "./db
 import { authRouter } from "./routes/auth.js";
 import { profileRouter } from "./routes/profile.js";
 import { mealsRouter } from "./routes/meals.js";
+import { foodPostsRouter } from "./routes/foodPosts.js";
 import { recipesRouter } from "./routes/recipes.js";
 import { activityRouter } from "./routes/activity.js";
 import { subscriptionRouter } from "./routes/subscription.js";
@@ -83,6 +84,7 @@ app.use("/api", async (_req, _res, next) => {
 
 // Mount /api/assistant BEFORE global 1mb JSON parser so /photo's 6mb limit & error handler apply exclusively
 app.use("/api/assistant", assistantRouter);
+app.use("/api/food-posts", foodPostsRouter);
 
 // 3. Body Parser with Raw Buffer Capture for Webhook Signature Verification
 app.use(

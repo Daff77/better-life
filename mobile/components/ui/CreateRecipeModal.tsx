@@ -461,7 +461,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
             className="text-[19px] text-ink"
             style={{ letterSpacing: -0.4 }}
           >
-            Tambah Resep
+            Resep pribadi
           </AppText>
           <RingButton icon="close" onPress={onClose} accessibilityLabel="Tutup" />
         </View>

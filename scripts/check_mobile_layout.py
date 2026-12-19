@@ -195,7 +195,7 @@ def check_layout(browser, origin, captures):
     page.get_by_label("Estimasi dari foto makanan", exact=True).first.click()
     with page.expect_file_chooser() as picker:
         page.get_by_text("Pilih dari galeri", exact=True).last.click()
-    picker.value.set_files(str(MOBILE / "assets/images/dashboard-meals/lunch.png"))
+    picker.value.set_files(str(MOBILE / "assets/images/meal-photos/lunch.jpg"))
     page.get_by_text("Estimasi kalori", exact=True).last.click()
     page.get_by_label("Ubah Ayam", exact=True).first.click()
     page.get_by_text("Hapus makanan", exact=True).last.click()
@@ -211,6 +211,51 @@ def check_layout(browser, origin, captures):
     breakfast.wait_for()
     breakfast.scroll_into_view_if_needed()
     record("320-photo-journal", not errors, "623 kkal")
+
+    def label(value):
+        return page.get_by_label(value, exact=True).last
+
+    page.set_viewport_size({"width": 320, "height": 568})
+    page.goto(origin + "/")
+    label("Makan malam, 0 kalori").click()
+    label("Postingan").click()
+    page.wait_for_url("**/food-posts?**")
+    label("Buat postingan").click()
+    label("Resep").click()
+    with page.expect_file_chooser() as upload:
+        label("Pilih dari galeri").click()
+    upload.value.set_files(str(MOBILE / "assets/images/meal-photos/dinner.jpg"))
+    label("Ganti foto").wait_for()
+    page.screenshot(path=captures / "320-compose.png")
+    for field, value in [
+        ("Nama makanan", "Salmon panggang"), ("Cerita (opsional)", "Menu keluarga"),
+        ("Bahan dan takaran", "Salmon 150 g\nBayam 50 g"), ("Cara membuat", "Panggang salmon."),
+        ("Ukuran satu porsi", "1 potong (200 g)"), ("Kalori (kkal)", "320"),
+        ("Protein (g)", "30"), ("Karbohidrat (g)", "5,5"), ("Lemak (g)", "19"), ("Serat (g)", "2"),
+    ]:
+        label(field).fill(value)
+    assert label("Jadikan template Chef Better Life").count() == 0
+    label("Terbitkan resep").click()
+    label("Catat Salmon panggang").wait_for()
+    page.get_by_label("Salmon panggang", exact=True).last.wait_for()
+    record("320-recipe-post", label("Hapus Salmon panggang").is_visible(), "owned recipe")
+    label("Filter Resep").click()
+    label("Cari makanan atau chef").fill("bayam")
+    label("Lihat resep Salmon panggang").click()
+    page.get_by_text("Panggang salmon.", exact=True).last.wait_for()
+    label("Catat Salmon panggang").click()
+    label("Tambah porsi").click()
+    page.get_by_text("1.5 × 1 potong (200 g)", exact=True).last.wait_for()
+    page.wait_for_timeout(400)
+    page.screenshot(path=captures / "320-log-post.png")
+    page.get_by_role("button", name="Simpan", exact=True).last.click()
+    page.get_by_text("Tercatat di Makan malam", exact=True).last.wait_for()
+    page.get_by_text("Tercatat di Makan malam", exact=True).last.wait_for(state="hidden")
+    label("Kembali").click()
+    dinner = page.locator('[aria-label="Makan malam, 480 kalori"]:visible').first
+    dinner.wait_for()
+    dinner.scroll_into_view_if_needed()
+    record("320-post-journal", not errors, "480 kkal")
 
     if errors or failures:
         raise RuntimeError("\n".join(errors + failures))

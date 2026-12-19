@@ -529,22 +529,17 @@ export const MascotImages = {
 } as const;
 
 export const MealLogImages = {
-  Breakfast: require("../assets/images/dashboard-meals/breakfast.png"),
-  Lunch: require("../assets/images/dashboard-meals/lunch.png"),
-  Dinner: require("../assets/images/dashboard-meals/dinner.png"),
-  Snacks: require("../assets/images/dashboard-meals/snacks.png"),
-  Drinks: require("../assets/images/dashboard-meals/drinks.jpg"),
+  Breakfast: require("../assets/images/meal-photos/breakfast.jpg"),
+  Lunch: require("../assets/images/meal-photos/lunch.jpg"),
+  Dinner: require("../assets/images/meal-photos/dinner.jpg"),
+  Snacks: require("../assets/images/meal-photos/snacks.jpg"),
+  Drinks: require("../assets/images/meal-photos/drinks.jpg"),
 } as const;
 
-// Category artwork: breakfast.png, lunch.png, dinner.png, snacks.png and drinks.jpg.
 export const MealIllustrations = {
-  Breakfast: require("../assets/images/meals/breakfast.png"),
-  Lunch: require("../assets/images/meals/lunch.png"),
-  Dinner: require("../assets/images/meals/dinner.png"),
-  Snack: require("../assets/images/meals/snacks.png"),
-  Snacks: require("../assets/images/meals/snacks.png"),
-  Drink: require("../assets/images/meals/drinks.jpg"),
-  Drinks: require("../assets/images/meals/drinks.jpg"),
+  ...MealLogImages,
+  Snack: MealLogImages.Snacks,
+  Drink: MealLogImages.Drinks,
 } as const;
 
 export type MealIllustrationKey = keyof typeof MealIllustrations;

@@ -1,3 +1,6 @@
+import { FoodPostLinks } from "@/components/FoodPostLinks";
+import { FoodPostPhoto } from "@/components/FoodPostPhoto";
+import { postedMealId } from "@/lib/postedMeal";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
@@ -250,6 +253,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
   const { date: today } = useActivityIdentity();
   const journalDate = useJournalStore((state) => state.activeDate) || today;
+  const postId = postedMealId(meal?.id);
   const isSlotTrigger = /^custom-(breakfast|lunch|dinner|snack|drink)$/.test(meal?.id ?? "");
   const isDrinkSlot = meal?.id === "custom-drink" || meal?.category === "Drink" || meal?.svgIcon === "Drinks";
 
@@ -298,7 +302,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
   const { data: recipes } = useRecipes();
   const menuOptions = useMemo(() => {
-    if (!meal) return [];
+    if (!meal || postId) return [];
     if (favoritesOnly) return favorites.map(fav =>
       recipes.find(recipe => recipe.id === fav.itemId) ?? favoriteToFoodItem(fav)
     );
@@ -310,7 +314,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
       return [meal, ...list];
     }
     return list;
-  }, [meal, isDrinkSlot, selectedMealType, isSlotTrigger, recipes, favoritesOnly, favorites]);
+  }, [meal, postId, isDrinkSlot, selectedMealType, isSlotTrigger, recipes, favoritesOnly, favorites]);
 
   const menuImageSources = useMemo(
     () =>
@@ -370,7 +374,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
   const totalCalories = Math.round(baseCalories * quantity);
 
-  const portionSummaryText = perServingGrams
+  const portionSummaryText = postId
+    ? `${quantity} × ${currentMeal.description}`
+    : perServingGrams
     ? `${quantity} × ${perServingGrams} g = ${Math.round(perServingGrams * quantity)} g`
     : `${quantity} × 1 porsi`;
 
@@ -559,6 +565,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                   )}
 
                   {isSlotTrigger && (
+                    <FoodPostLinks mealTime={selectedMealType ?? undefined} onNavigate={onClose} />
+                  )}
+                  {isSlotTrigger && (
                     <View className="flex-row flex-wrap gap-2">
                       <PillButton label="Cari" icon="search" accessibilityLabel="Cari makanan lain"
                         onPress={() => {
@@ -576,7 +585,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                         }} />
                     </View>
                   )}
-                  <View>
+                  {!postId && <View>
                     <View className="flex-row items-center justify-between gap-1 mb-2">
                       <AppText weight="semibold" className="flex-1 min-w-0 text-[13px] text-ink">
                         {favoritesOnly ? "Menu favorit" : isDrinkSlot ? "Pilih minuman" : `Menu ${mealLabel(selectedMealType || "Breakfast").toLowerCase()}`}
@@ -654,13 +663,13 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                         );
                       })}
                     </ScrollView>
-                  </View>
+                  </View>}
 
                   {/* Selected food and nutrition for the chosen quantity. */}
                   <View className="rounded-[18px] bg-card-2 border border-line p-3.5">
                     <View className="flex-row items-center">
                       <View className="w-14 h-14 rounded-[14px] bg-card items-center justify-center mr-3 overflow-hidden flex-shrink-0 border border-line">
-                        <Image
+                        {postId ? <FoodPostPhoto id={postId} title={currentMeal.title} /> : <Image
                           source={heroImageSource}
                           style={FULL_IMAGE_STYLE}
                           resizeMode="cover"
@@ -670,7 +679,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                               markImageFailed(currentMeal.imageUrl);
                             }
                           }}
-                        />
+                        />}
                       </View>
 
                       <View className="flex-1 min-w-0 mr-2.5">
@@ -849,14 +858,14 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                                 accessibilityState={{ selected: isSelected }}
                                 accessibilityLabel={`Catat sebagai ${mealLabel(type)}`}
                               >
-                                <View className="w-7 h-7 rounded-[8px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
+                                {!postId && <View className="w-7 h-7 rounded-[8px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
                                   <Image
                                     source={getMealLogImage(type)}
                                     style={FULL_IMAGE_STYLE}
                                     resizeMode="cover"
                                     fadeDuration={ANDROID_ZERO_FADE}
                                   />
-                                </View>
+                                </View>}
                                 <AppText
                                   weight="semibold"
                                   numberOfLines={2}

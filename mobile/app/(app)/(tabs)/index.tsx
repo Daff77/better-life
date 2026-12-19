@@ -1,3 +1,6 @@
+import { FoodPostLinks } from "@/components/FoodPostLinks";
+import { FoodPostPhoto } from "@/components/FoodPostPhoto";
+import { postedMealId } from "@/lib/postedMeal";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
@@ -737,10 +740,13 @@ export default function HomeScreen() {
         )}
 
         <View className="gap-2.5">
+          <FoodPostLinks />
           {slotRows.map((row, rowIdx) => (
             <View key={rowIdx} className="flex-row gap-2.5">
               {row.map((slot) => {
                 const has = slot.entries.length > 0;
+                const recent = slot.entries[slot.entries.length - 1];
+                const recentPhoto = postedMealId(recent?.mealId);
                 return (
                   <View key={slot.id} className="flex-1 min-w-0">
                     <MealPressable
@@ -752,12 +758,14 @@ export default function HomeScreen() {
                       accessibilityLabel={`${slot.label}, ${slot.totalCalories} kalori`}
                     >
                       <View className="w-full h-[64px] bg-card-2 relative overflow-hidden">
-                        <Image
-                          source={slot.illustration}
-                          style={FULL_IMAGE_STYLE}
-                          resizeMode="cover"
-                          fadeDuration={ANDROID_ZERO_FADE}
-                        />
+                        {recentPhoto ? <FoodPostPhoto id={recentPhoto} title={recent.title} /> : (
+                          <Image
+                            source={slot.illustration}
+                            style={FULL_IMAGE_STYLE}
+                            resizeMode="cover"
+                            fadeDuration={ANDROID_ZERO_FADE}
+                          />
+                        )}
                         <View
                           className="absolute top-2 left-2 w-6 h-6 rounded-full items-center justify-center"
                           style={{ backgroundColor: "rgba(255, 255, 255, 0.92)" }}
@@ -882,6 +890,7 @@ export default function HomeScreen() {
               </PressableScale>
             </View>
             {allEntries.map(({ entry: item, slot }, i) => {
+              const postId = postedMealId(item.mealId);
               const matchedRecipe = recipes.find(
                 (r) => r.id === item.mealId || r.title.toLowerCase() === item.title.toLowerCase()
               );
@@ -904,7 +913,9 @@ export default function HomeScreen() {
                     onPress={() => handleOpenEditEntry(item)}
                     leading={
                       <View className="w-10 h-10 rounded-[11px] bg-card-2 overflow-hidden items-center justify-center flex-shrink-0 border border-line">
-                        <JournalEntryThumb photoUrl={photoUrl} fallback={fallbackIllustration} />
+                        {postId ? <FoodPostPhoto id={postId} title={item.title} /> : (
+                          <JournalEntryThumb photoUrl={photoUrl} fallback={fallbackIllustration} />
+                        )}
                       </View>
                     }
                     title={`${item.quantity !== 1 ? `${item.quantity}x ` : ""}${item.title}`}

@@ -1,3 +1,4 @@
+import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { View, ScrollView, FlatList, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
@@ -351,6 +352,7 @@ export default function MealsScreen() {
         </Animated.View>
       )}
 
+      <View className="mb-3"><FoodPostLinks /></View>
       <SearchField
         value={searchQuery}
         onChangeText={setSearchQuery}

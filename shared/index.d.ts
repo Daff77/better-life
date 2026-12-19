@@ -98,3 +98,27 @@ export const MAX_ANALYTICS_DAYS: number;
 export function isSupportedAnalyticsWindow(start: unknown, end: unknown): boolean;
 export function birthDateKey(birthDate?: { day: number; month: string | number; year: number } | null): string | null;
 export function ageOn(birthDate?: { day: number; month: string | number; year: number } | null, date?: Date): number | null;
+
+export type FoodPostContent = {
+  kind: "meal" | "recipe";
+  title: string;
+  caption: string;
+  serving: string;
+  calories: number;
+  nutrition: { proteinGrams: number; carbsGrams: number; fatGrams: number; fiberGrams: number };
+  ingredients: string;
+  steps: string;
+};
+
+export type FoodPost = FoodPostContent & {
+  id: string;
+  author: string;
+  mine: boolean;
+  chefTemplate: boolean;
+  createdAt: string;
+};
+export type FoodPostPage = {
+  posts: FoodPost[];
+  next: string | null;
+  canPublishTemplate: boolean;
+};
