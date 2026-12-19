@@ -134,4 +134,60 @@ describe("Shared food posts", () => {
     assert.deepEqual([...first.posts, ...last.posts].map(p => p.id).sort(), ids.sort());
     await request(app).get(url).set(member.auth).query({ cursor: "invalid" }).expect(400);
   });
+
+  it("keeps reports private, rejects duplicate votes and protects moderator decisions", async () => {
+    const mod = await register("Ratih");
+    const other = await register("Ardi");
+    const previous = process.env.BETTER_LIFE_MODERATOR_IDS;
+    process.env.BETTER_LIFE_MODERATOR_IDS = mod.id + "," + chef.id;
+    try {
+      const { body: { id } } = await request(app).post(url).set(chef.auth)
+        .send({ ...recipe, title: "Nasi jeruk", photo, chefTemplate: true }).expect(201);
+      const path = url + "/" + id;
+      const report = (account: Member, reason: string) =>
+        request(app).post(path + "/reports").set(account.auth).send({ reason });
+      const decide = (account: Member, decision: string, version: number) =>
+        request(app).post(path + "/review").set(account.auth).send({ decision, version });
+      const queue = async () => (await page(mod, { view: "reports" })).posts;
+      await request(app).post(path + "/reports").send({ reason: "spam" }).expect(401);
+      await report(chef, "spam").expect(403);
+      await report(member, "invalid").expect(400);
+      await report(member, "nutrition").expect(204);
+      await report(member, "spam").expect(204);
+      assert.equal((await page(member, { q: "jeruk" })).posts[0].reported, true);
+      const visible = (await page(other, { q: "jeruk" })).posts[0];
+      assert.ok(!visible.reported && !visible.review);
+      for (const view of ["reports", "hidden"]) {
+        await request(app).get(url).set(member.auth).query({ view }).expect(403);
+      }
+      assert.deepEqual((await queue())[0].review, { version: 1, reasons: [{ reason: "nutrition", count: 1 }] });
+      assert.equal((await page(chef, { view: "reports" })).posts.length, 0);
+      await decide(member, "hide", 1).expect(403);
+      await decide(chef, "hide", 1).expect(403);
+      await report(other, "unsafe").expect(204);
+      await decide(mod, "hide", 1).expect(409);
+      await decide(mod, "hide", 2).expect(204);
+      assert.deepEqual(await queue(), []);
+      for (const view of ["all", "chef", "recipes"]) {
+        assert.deepEqual((await page(member, { q: "jeruk", view })).posts, []);
+      }
+      assert.equal((await page(chef, { view: "mine", q: "jeruk" })).posts[0].hidden, true);
+      const hidden = (await page(mod, { view: "hidden" })).posts[0];
+      assert.equal(hidden.review?.reasons.length, 2);
+      await request(app).get(path + "/photo").set(member.auth).expect(404);
+      await request(app).get(path + "/photo").set(mod.auth).expect(200);
+      await decide(mod, "restore", 3).expect(204);
+      await request(app).get(path + "/photo").set(member.auth).expect(200);
+      await decide(mod, "hide", 4).expect(409);
+      const second = await request(app).post(url).set(member.auth).send({ ...meal, photo }).expect(201);
+      const secondPath = url + "/" + second.body.id;
+      await request(app).post(secondPath + "/reports").set(other.auth).send({ reason: "spam" }).expect(204);
+      await request(app).post(secondPath + "/review").set(mod.auth).send({ decision: "dismiss", version: 1 }).expect(204);
+      assert.deepEqual(await queue(), []);
+      await request(app).get(secondPath + "/photo").set(other.auth).expect(200);
+    } finally {
+      if (previous === undefined) delete process.env.BETTER_LIFE_MODERATOR_IDS;
+      else process.env.BETTER_LIFE_MODERATOR_IDS = previous;
+    }
+  });
 });

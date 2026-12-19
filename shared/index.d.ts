@@ -110,7 +110,11 @@ export type FoodPostContent = {
   steps: string;
 };
 
+export type PostDecision = "dismiss" | "hide" | "restore";
 export type FoodPost = FoodPostContent & {
+  reported?: boolean;
+  hidden?: boolean;
+  review?: { version: number; reasons: { reason: string; count: number }[] };
   id: string;
   author: string;
   mine: boolean;
@@ -120,5 +124,6 @@ export type FoodPost = FoodPostContent & {
 export type FoodPostPage = {
   posts: FoodPost[];
   next: string | null;
+  canModerate: boolean;
   canPublishTemplate: boolean;
 };

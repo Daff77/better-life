@@ -80,3 +80,12 @@ Klien mengunggah pemulihan cadangan v1 dalam bagian yang masuk dalam batas permi
 Jalankan backend baru sebelum merilis aplikasi. Migrasi `0008_food_posts.sql` berjalan saat inisialisasi database. Paket `sharp` memerlukan dependensi opsional sesuai platform server. API menyimpan foto JPEG terkompresi berukuran maksimal 960 × 960 piksel di PostgreSQL dan menyajikannya terpisah dari daftar postingan. Foto dan nama pembuat terlihat oleh semua anggota yang masuk. Jurnal menyimpan nilai gizi saat dicatat sehingga penghapusan postingan tidak mengubah total sebelumnya.
 
 Untuk menetapkan chef, periksa akun staf yang bersangkutan dan salin nilai `users.id` ke variabel lingkungan backend `BETTER_LIFE_CHEF_IDS`. Pisahkan beberapa ID dengan koma, lalu mulai ulang backend. Biarkan kosong jika belum ada chef. Hanya akun yang terdaftar yang bisa mengaktifkan pilihan **Jadikan template Chef Better Life** pada formulir resep. Mengeluarkan ID dari daftar menghapus label resmi dan menyembunyikan resep dari filter Chef. Resep tetap terlihat sebagai unggahan komunitas.
+
+## Pelaporan dan moderasi komunitas
+
+Migrasi `0009_post_moderation.sql` berjalan saat inisialisasi backend. Isi `BETTER_LIFE_MODERATOR_IDS` di server dengan ID akun dari `users.id` yang telah ditunjuk sebagai moderator. Pisahkan ID dengan koma dan mulai ulang backend. Status chef tidak memberikan akses moderasi. Jika variabel kosong, laporan tetap tersimpan dan menunggu penunjukan moderator.
+
+- Anggota memilih **Laporkan** di postingan anggota lain. Satu akun hanya dapat melaporkan setiap postingan sekali. Jumlah laporan tidak otomatis menyembunyikan konten.
+- Buka **Komunitas → Tinjau laporan**. Antrean menampilkan jumlah per alasan tanpa identitas pelapor. Moderator tidak bisa meninjau unggahan sendiri. Jika ada laporan baru ketika keputusan dikirim, muat ulang antrean dan tinjau lagi.
+- **Tolak laporan** menutup laporan yang tertunda. **Sembunyikan** membatasi akses ke postingan dan foto untuk pemilik dan moderator. Pemilik dapat melihat status pada tab **Saya**. **Disembunyikan → Pulihkan** mengembalikan postingan ke komunitas. Tindakan ini tidak mengubah jurnal yang sudah dicatat.
+- Database menyimpan ID pelapor, keputusan, akun moderator dan waktu tindakan. Menghapus postingan juga menghapus laporan terkait.

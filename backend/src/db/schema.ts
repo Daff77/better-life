@@ -205,8 +205,23 @@ export const assistantChats = pgTable("assistant_chats", {
 export const foodPosts = pgTable("food_posts", {
   id: text("id").primaryKey(),
   authorId: text("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  hidden: boolean("hidden").notNull().default(false),
+  reviewVersion: integer("review_version").notNull().default(0),
   content: jsonb("content").$type<import("@better-life/shared").FoodPostContent>().notNull(),
   photo: text("photo").notNull(),
   chefTemplate: boolean("chef_template").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
+export const postReports = pgTable("food_post_reports", {
+  id: text("id").primaryKey(),
+  postId: text("post_id").notNull().references(() => foodPosts.id, { onDelete: "cascade" }),
+  reporterId: text("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  decision: text("decision"),
+  reviewedBy: text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  restoredBy: text("restored_by").references(() => users.id, { onDelete: "set null" }),
+  restoredAt: timestamp("restored_at", { withTimezone: true }),
 });

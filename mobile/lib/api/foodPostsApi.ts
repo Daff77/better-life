@@ -1,10 +1,10 @@
-import type { FoodPostContent, FoodPostPage } from "@better-life/shared";
+import type { FoodPostContent, FoodPostPage, PostDecision } from "@better-life/shared";
 import { accountRevision } from "@/lib/accountScope";
 import { sessionStorage } from "@/lib/sessionStorage";
 import { API_BASE_URL } from "./config";
 import { fetchApiWithTimeout } from "./transport";
 
-export type PostView = "all" | "recipes" | "chef" | "mine";
+export type PostView = "all" | "recipes" | "chef" | "mine" | "reports" | "hidden";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const revision = accountRevision();
@@ -22,6 +22,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (revision !== accountRevision()) throw new Error("Akun sudah berganti.");
   if (!response.ok) {
     if (response.status === 401) throw new Error("Silakan masuk kembali.");
+    if (response.status === 409) throw new Error("Laporan sudah berubah. Periksa kembali antrean.");
     if (response.status === 413) throw new Error("Foto terlalu besar. Pilih foto di bawah 4 MB.");
     if (response.status === 429) throw new Error("Terlalu banyak permintaan. Coba lagi nanti.");
     if (response.status === 400 || response.status === 403) {
@@ -44,6 +45,16 @@ export const foodPostsApi = {
   },
   photo(id: string, signal: AbortSignal) {
     return request<{ photo: string }>("/" + encodeURIComponent(id) + "/photo", { signal });
+  },
+  report(id: string, reason: string) {
+    return request<void>("/" + encodeURIComponent(id) + "/reports", {
+      method: "POST", body: JSON.stringify({ reason }),
+    });
+  },
+  review(id: string, decision: PostDecision, version: number) {
+    return request<void>("/" + encodeURIComponent(id) + "/review", {
+      method: "POST", body: JSON.stringify({ decision, version }),
+    });
   },
   remove(id: string) {
     return request<void>("/" + encodeURIComponent(id), { method: "DELETE" });

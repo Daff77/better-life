@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import type { FoodPost, FoodPostPage } from "@better-life/shared";
+import { PostModeration } from "./PostModeration";
 import { FoodPostPhoto } from "@/components/FoodPostPhoto";
 import {
   AppText, Header, LineIcon, PillButton, PressableScale, RingButton, SearchField, Surface,
@@ -86,8 +87,8 @@ const PostCard = memo(function PostCard({ post, onLog, onDelete, deleting }: {
               <LineIcon name={expanded ? "minus" : "chevronDown"} size={16} color="#0a6544" />
             </PressableScale>
           )}
-          <PillButton variant="primary" label="Catat" icon="plus" className="ml-auto"
-            accessibilityLabel={`Catat ${post.title}`} disabled={deleting} onPress={() => onLog(post)} />
+          {!post.review && !post.hidden && <PillButton variant="primary" label="Catat" icon="plus" className="ml-auto"
+            accessibilityLabel={`Catat ${post.title}`} disabled={deleting} onPress={() => onLog(post)} />}
         </View>
         {recipe && expanded && (
           <View className="border-t border-line pt-3 pb-1 gap-1.5">
@@ -97,6 +98,7 @@ const PostCard = memo(function PostCard({ post, onLog, onDelete, deleting }: {
             <AppText className="text-ink-2 leading-6">{post.steps}</AppText>
           </View>
         )}
+        <PostModeration post={post} />
       </View>
     </Surface>
   );
@@ -106,6 +108,8 @@ const emptyCopy: Record<PostView, string> = {
   all: "Belum ada postingan. Bagikan makanan atau resep pertama Anda.",
   recipes: "Belum ada resep yang dibagikan.",
   chef: "Belum ada template dari chef Better Life.",
+  reports: "Tidak ada laporan yang menunggu peninjauan.",
+  hidden: "Tidak ada postingan yang disembunyikan.",
   mine: "Anda belum membagikan makanan atau resep.",
 };
 
@@ -129,6 +133,13 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
     staleTime: 20_000,
   });
   const posts = useMemo(() => feed.data?.pages.flatMap(page => page.posts) ?? [], [feed.data]);
+  const reviewing = view === "reports" || view === "hidden";
+  const canModerate = feed.data?.pages[0]?.canModerate;
+  const switchView = (next: PostView) => {
+    setSearch("");
+    setTerm("");
+    setView(next);
+  };
   const canPublishTemplate = feed.data?.pages[0]?.canPublishTemplate ?? false;
   const create = () => onCreate(view === "recipes" || view === "chef" ? "recipe" : "meal", canPublishTemplate);
 
@@ -156,17 +167,22 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
 
   return (
     <>
-      <Header title="Komunitas" onBack={onBack} rightElement={
-        view === "chef" && !canPublishTemplate ? undefined : (
+      <Header title={reviewing ? "Moderasi" : "Komunitas"} onBack={reviewing ? () => switchView("all") : onBack} rightElement={
+        reviewing || (view === "chef" && !canPublishTemplate) ? undefined : (
           <PillButton label="Buat" accessibilityLabel="Buat postingan" size="sm" icon="plus"
             variant="primary" disabled={!feed.data} onPress={create} />
         )
       } />
       <View className="mb-3">
+        {canModerate && !reviewing && (
+          <PillButton label="Tinjau laporan" icon="shield" className="mb-2" onPress={() => switchView("reports")} />
+        )}
         <SearchField value={search} onChangeText={value => setSearch(value.slice(0, 100))}
           placeholder="Cari makanan atau chef" accessibilityLabel="Cari makanan atau chef" />
         <View className="flex-row items-stretch mt-1 border-b border-line">
-          {filters.map(({ id, label }) => (
+          {(reviewing ? [
+            { id: "reports", label: "Laporan" }, { id: "hidden", label: "Disembunyikan" },
+          ] as const : filters).map(({ id, label }) => (
             <PressableScale key={id} accessibilityRole="button" accessibilityState={{ selected: view === id }}
               accessibilityLabel={`Filter ${id === "chef" ? "Chef Better Life" : label}`}
               onPress={() => setView(id)}
@@ -203,7 +219,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
                 </AppText>
                 {term ? (
                   <PillButton label="Hapus filter pencarian" onPress={() => setSearch("")} />
-                ) : view === "chef" && !canPublishTemplate ? (
+                ) : reviewing ? null : view === "chef" && !canPublishTemplate ? (
                   <PillButton label="Lihat resep komunitas" onPress={() => setView("recipes")} />
                 ) : (
                   <PillButton label={view === "all" || view === "mine" ? "Bagikan makanan" : "Bagikan resep"}
