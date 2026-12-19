@@ -403,6 +403,19 @@ test("Stage 5, Stage 6 & Stage 7: per-account reminders, OS notification schedul
 
     const { subscriptionApi } = require("../api/subscriptionApi");
     const { setAccountScope } = require("../accountScope");
+    const checkoutMock = mock.method(subscriptionApi, "checkout", async () => {
+      throw new Error("Test checkout should never be offered");
+    });
+    try {
+      useSubscriptionStore.setState({
+        paymentReadiness: { ...plansReadinessPayload.paymentReadiness, sandboxEnabled: true, canCheckout: true },
+      });
+      assert.equal((await useSubscriptionStore.getState().upgradePlan("annual")).success, false);
+      assert.equal(checkoutMock.mock.callCount(), 0);
+    } finally {
+      checkoutMock.mock.restore();
+    }
+
     const verifyMock = mock.method(subscriptionApi, "verify", async () => {
       setAccountScope("another@example.com");
       useSubscriptionStore.getState().resetState();

@@ -10,7 +10,7 @@ export default function CheckoutReturn() {
   const { checkout, session_id } = useLocalSearchParams<{ checkout?: string; session_id?: string }>();
   const [openFailed, setOpenFailed] = useState(false);
   const paid = checkout === "success" && typeof session_id === "string" &&
-    /^cs_[A-Za-z0-9_]{1,240}$/.test(session_id);
+    /^cs_live_[A-Za-z0-9_]{1,235}$/.test(session_id);
   const params = paid ? { checkout: "success", session_id } : { checkout: "cancelled" };
   if (Platform.OS !== "web") {
     return <Redirect href={{ pathname: "/(app)/upgrade", params }} />;

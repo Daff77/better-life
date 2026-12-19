@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { activityApi } from "@/lib/api/activityApi";
-import { activityDateKey, withSteps } from "@/lib/activityDomain";
+import { activityDateKey, emptyActivity, withSteps } from "@/lib/activityDomain";
 import { ActivityStats } from "@/lib/schemas";
 import { readStepHistory, StepAccess, stepAccess, watchSteps } from "@/lib/stepSensor";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
 import { activityQueryKey, useActivityIdentity } from "./useActivityQuery";
 
+export const STEP_HISTORY_REFRESH_MS = 60_000;
 export const STEP_PERSIST_BATCH_MS = 10_000;
 export const STEP_PERSIST_BATCH_DELTA = 25;
 
@@ -49,10 +50,12 @@ export function createStepTrackingController(deps: StepTrackingControllerDeps) {
   let generation = 0;
   let subscription: { remove: () => void } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let historyTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingTotal: number | null = null;
   let lastQueuedTotal = 0;
   let lastPersistedTotal = 0;
   let baseline = 0;
+  let liveCount = 0;
   let explicitRequest = deps.explicitRequest;
   let disableRequested = deps.disableRequested;
   let starting = false;
@@ -111,13 +114,14 @@ export function createStepTrackingController(deps: StepTrackingControllerDeps) {
 
   const stop = (flushServerSync = false) => {
     generation++;
+    if (historyTimer !== undefined) clearTimeout(historyTimer);
+    historyTimer = undefined;
     subscription?.remove();
     subscription = undefined;
     flush(flushServerSync);
   };
 
-  const historyToday = async (request: boolean) => {
-    const end = new Date();
+  const historyToday = async (request: boolean, end = new Date()) => {
     const midnight = new Date(end);
     midnight.setHours(0, 0, 0, 0);
     try {
@@ -127,23 +131,39 @@ export function createStepTrackingController(deps: StepTrackingControllerDeps) {
     }
   };
 
-  // Re-registering Expo's counter resets its origin. On phones that batch
-  // readings, repeated refreshes can otherwise discard an entire walking interval.
-  const refreshHistory = async () => {
-    if (disposed || starting || !subscription) return;
-    const run = generation;
-    const current = () => !disposed && run === generation && deps.getTodayDateKey() === deps.date;
-    set({ status: "checking" });
-    const history = await historyToday(false);
-    if (!current()) return;
-    if (history !== null && history > lastQueuedTotal) {
-      baseline += history - lastQueuedTotal;
-      lastQueuedTotal = history;
-      pendingTotal = history;
-      deps.onQueryStepsUpdate(history);
-    }
-    flush(true);
-    set({ status: "tracking", historyAvailable: history !== null });
+  // Keep one sensor subscription. Only read history while this account and day
+  // are active, and schedule the next read after the previous one has settled.
+  const scheduleHistory = (current: () => boolean, sensorStart?: Date) => {
+    historyTimer = setTimeout(async () => {
+      historyTimer = undefined;
+      if (!current()) return;
+      const history = await historyToday(false);
+      if (!current()) return;
+
+      if (history !== null && history > lastQueuedTotal) {
+        // A provider may report steps before the phone emits its next batch.
+        // Only backfill steps from before this subscription into the baseline.
+        if (sensorStart) {
+          const prior = await historyToday(false, sensorStart);
+          if (!current()) return;
+          // A provider can round the cutoff or include an overlapping batch.
+          // The combined total must never exceed the history we just read.
+          baseline = Math.max(baseline, Math.min(prior ?? 0, history - liveCount));
+        }
+        if (history > lastQueuedTotal) {
+          lastQueuedTotal = history;
+          pendingTotal = history;
+          deps.onQueryStepsUpdate(history);
+          flush();
+        }
+      }
+      if (sensorStart) {
+        set({ historyAvailable: history !== null });
+      } else {
+        set({ historyAvailable: history !== null, status: history === null ? "unavailable" : "history-only" });
+      }
+      scheduleHistory(current, sensorStart);
+    }, STEP_HISTORY_REFRESH_MS);
   };
 
   const start = async (request: boolean) => {
@@ -178,13 +198,10 @@ export function createStepTrackingController(deps: StepTrackingControllerDeps) {
 
       const history = await historyToday(request);
       if (!current()) return;
-      if (access === "history-only" && history === null) {
-        set({ status: "unavailable", historyAvailable: false });
-        return;
-      }
       const stored = await deps.getSensorSteps(deps.account, deps.date);
       if (!current()) return;
       baseline = Math.max(stored, history ?? 0);
+      liveCount = 0;
       lastQueuedTotal = baseline;
       lastPersistedTotal = baseline;
       if (baseline > stored) {
@@ -197,11 +214,14 @@ export function createStepTrackingController(deps: StepTrackingControllerDeps) {
         return;
       }
       if (access === "history-only") {
-        set({ status: "history-only", historyAvailable: true });
+        set({ status: history === null ? "unavailable" : "history-only", historyAvailable: history !== null });
+        scheduleHistory(current);
         return;
       }
+      const sensorStart = new Date();
       subscription = deps.watchSteps((count) => {
         if (!current()) return;
+        liveCount = count;
         const nextTotal = baseline + count;
         if (nextTotal <= lastQueuedTotal) return;
         lastQueuedTotal = nextTotal;
@@ -218,6 +238,7 @@ export function createStepTrackingController(deps: StepTrackingControllerDeps) {
         }
       });
       set({ status: "tracking", historyAvailable: history !== null });
+      scheduleHistory(current, sensorStart);
     } catch {
       if (current()) fail();
     } finally {
@@ -264,7 +285,6 @@ export function createStepTrackingController(deps: StepTrackingControllerDeps) {
 
   return {
     startIfActive,
-    refreshHistory,
     handleAppStateChange,
     dispose,
     flush,
@@ -315,8 +335,8 @@ export function useStepTracking() {
               }
               return stats;
             }
-            if (!previous || total <= previous.steps) return previous;
-            return withSteps(previous, total);
+            if (previous && total <= previous.steps) return previous;
+            return withSteps(previous ?? emptyActivity(), total);
           }
         );
       },
@@ -336,12 +356,8 @@ export function useStepTracking() {
     });
 
     controller.startIfActive();
-    const unsubscribe = useStepTrackerStore.subscribe((state, previous) => {
-      if (state.refreshVersion !== previous.refreshVersion) void controller.refreshHistory();
-    });
     const listener = AppState.addEventListener("change", controller.handleAppStateChange);
     return () => {
-      unsubscribe();
       controller.dispose();
       listener.remove();
     };

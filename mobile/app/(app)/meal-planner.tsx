@@ -116,7 +116,7 @@ export default function MealPlannerScreen() {
     if (isPremium) {
       loadSavedPlan();
     }
-  }, [isPremium]);
+  }, [isPremium, loadSavedPlan]);
 
   useEffect(() => {
     setCalorieInput(String(preferences.dailyCalorieTarget || 2000));
@@ -191,12 +191,11 @@ export default function MealPlannerScreen() {
     [currentDay]
   );
 
-  // Free Teaser / Preview View
   if (!isPremium) {
     return (
       <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
         <Header
-          onBack={() => router.back()}
+          onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")}
           title="Rencana makan 7 hari"
           subtitle="Menu sesuai target, alergi, dan anggaran"
           rightComponent={<StatusPill tone="warn" label="Premium" />}
@@ -225,7 +224,7 @@ export default function MealPlannerScreen() {
                 Susun menu mingguan sesuai kalori & anggaran pasar lokal
               </AppText>
               <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-4">
-                Tanpa tebak-tebakan. Setiap sesi makan dihitung lengkap dengan kalori terverifikasi, makronutrisi presisi, dan daftar belanja terintegrasi.
+                Atur waktu makan dan anggaran, lalu lihat perkiraan gizi serta daftar belanja untuk setiap hari.
               </AppText>
               <View className="self-start">
                 <PillButton
@@ -233,86 +232,10 @@ export default function MealPlannerScreen() {
                   variant="dark"
                   icon={<LineIcon name="arrow-up-right" size={14} color="#ffffff" />}
                   onPress={() => router.push("/(app)/upgrade")}
-                  accessibilityLabel="Upgrade to Premium to Unlock Meal Planner"
+                  accessibilityLabel="Tingkatkan ke Premium untuk membuka rencana makan"
                 />
               </View>
             </ColorBlock>
-
-            {/* Sample 1-Day Schedule Preview */}
-            <Surface>
-              <CardHead
-                title="Contoh jadwal makan 1 hari"
-                subtitle="Total 1.540 kcal · Protein 100g · Estimasi Rp 83.000"
-                right={<StatusPill tone="ok" label="Pratinjau" />}
-              />
-
-              {[
-                {
-                  slot: "Sarapan",
-                  title: "Greek Yogurt Berry Bowl",
-                  meta: "Protein 22g · Karbo 38g · Lemak 6g",
-                  kcal: "320 kcal",
-                  cost: "Rp 28.000",
-                },
-                {
-                  slot: "Makan Siang",
-                  title: "Mediterranean Herb Chicken Bowl",
-                  meta: "Protein 48g · Karbo 45g · Lemak 18g",
-                  kcal: "580 kcal",
-                  cost: "Rp 24.000",
-                },
-                {
-                  slot: "Makan Malam",
-                  title: "Turmeric Coconut Tofu & Veg Curry",
-                  meta: "Protein 24g · Karbo 52g · Lemak 18g",
-                  kcal: "480 kcal",
-                  cost: "Rp 22.000",
-                },
-                {
-                  slot: "Camilan",
-                  title: "Cucumber Spears & Garlic Hummus",
-                  meta: "Protein 6g · Karbo 16g · Lemak 8g",
-                  kcal: "160 kcal",
-                  cost: "Rp 9.000",
-                },
-              ].map((sample, idx) => (
-                <ListRow
-                  key={sample.slot}
-                  first={idx === 0}
-                  last={idx === 3}
-                  left={
-                    <View className="w-12 h-12 rounded-[14px] overflow-hidden bg-[#dfe6e1] border border-[#e6eae7]">
-                      <Image
-                        source={getMealIllustration(sample.slot)}
-                        style={FULL_IMAGE_STYLE}
-                        resizeMode="cover"
-                        fadeDuration={ANDROID_ZERO_FADE}
-                      />
-                    </View>
-                  }
-                  title={`${sample.slot} · ${sample.title}`}
-                  subtitle={sample.meta}
-                  right={
-                    <View className="items-end">
-                      <AppText
-                        weight="semibold"
-                        className="text-xs text-[#121a16]"
-                        style={{ fontVariant: ["tabular-nums"] }}
-                      >
-                        {sample.kcal}
-                      </AppText>
-                      <AppText
-                        weight="regular"
-                        className="text-[11px] text-[#0e7a52]"
-                        style={{ fontVariant: ["tabular-nums"] }}
-                      >
-                        {sample.cost}
-                      </AppText>
-                    </View>
-                  }
-                />
-              ))}
-            </Surface>
 
             {/* Capabilities checklist */}
             <Surface>
@@ -351,7 +274,7 @@ export default function MealPlannerScreen() {
   return (
     <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
       <Header
-        onBack={() => router.back()}
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")}
         title="Rencana makan 7 hari"
         rightComponent={
           <PillButton

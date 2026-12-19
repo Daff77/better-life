@@ -55,6 +55,7 @@ function checkoutReturnUrls() {
 
 export interface PaymentReadinessReport {
   configuredProviders: BillingProvider[];
+  liveCheckoutAvailable: boolean;
   stripeConfigured: boolean;
   sandboxEnabled: boolean;
   canCheckout: boolean;
@@ -228,6 +229,7 @@ export class SubscriptionService {
     if (isProd && !checkoutReturnUrls()) missingRequirements.push("stripe_return_url_not_configured");
     return {
       configuredProviders,
+      liveCheckoutAvailable: stripeCanCheckout && /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY?.trim() ?? ""),
       stripeConfigured,
       sandboxEnabled,
       canCheckout: configuredProviders.length > 0,

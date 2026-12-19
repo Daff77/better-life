@@ -14,6 +14,7 @@ import {
   TextLink,
   PressableScale,
 } from "@/components/ui";
+import { supportsGoogleSignIn } from "@/lib/googleAuth";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { BrandImages, IconRenderer } from "@/constants/Assets";
 
@@ -184,25 +185,29 @@ export default function LoginScreen() {
           />
         </View>
 
-        <Divider label="ATAU" className="my-5" />
+        {supportsGoogleSignIn() && (
+          <>
+            <Divider label="ATAU" className="my-5" />
 
-        <PressableScale
-          onPress={() => setShowGoogleModal(true)}
-          pressedScale={0.98}
-          style={{
-            backgroundColor: "#fbfdfc",
-            borderWidth: 1,
-            borderColor: "#d5dbd7",
-          }}
-          className="w-full h-[52px] flex-row items-center justify-center rounded-full gap-x-3 mt-1"
-          accessibilityRole="button"
-          accessibilityLabel="Masuk dengan Google"
-        >
-          <IconRenderer name="Google" size={20} />
-          <AppText weight="bold" className="text-[15px] text-ink">
-            Lanjutkan dengan Google
-          </AppText>
-        </PressableScale>
+            <PressableScale
+              onPress={() => setShowGoogleModal(true)}
+              pressedScale={0.98}
+              style={{
+                backgroundColor: "#fbfdfc",
+                borderWidth: 1,
+                borderColor: "#d5dbd7",
+              }}
+              className="w-full h-[52px] flex-row items-center justify-center rounded-full gap-x-3 mt-1"
+              accessibilityRole="button"
+              accessibilityLabel="Masuk dengan Google"
+            >
+              <IconRenderer name="Google" size={20} />
+              <AppText weight="bold" className="text-[15px] text-ink">
+                Lanjutkan dengan Google
+              </AppText>
+            </PressableScale>
+          </>
+        )}
       </FadeInView>
 
       <GoogleSignInModal

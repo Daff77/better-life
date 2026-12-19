@@ -1,13 +1,9 @@
 import React, { useState } from "react";
-import { Linking, Platform, ScrollView, View } from "react-native";
+import { Linking, Platform, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
-import { AnimatedNumber, AppText, Button, Header, Input, ProgressBar, Surface } from "@/components/ui";
-import {
-  useActivityIdentity,
-  useActivityStats,
-  useSetStepsMutation,
-} from "@/hooks/useActivityQuery";
+import { AnimatedNumber, AppText, Button, Header, ProgressBar, Surface } from "@/components/ui";
+import { useActivityStats } from "@/hooks/useActivityQuery";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
 
 function trackingDescription(
@@ -16,7 +12,7 @@ function trackingDescription(
   error: string | null
 ) {
   if (Platform.OS === "web")
-    return "Sensor langkah tersedia di aplikasi ponsel. Isi total langkah secara manual.";
+    return "Aktifkan pelacakan di aplikasi Better Life di HP. Langkah akan muncul otomatis di sini.";
   if (status === "tracking") {
     if (historyAvailable) {
       return Platform.OS === "ios"
@@ -26,90 +22,24 @@ function trackingDescription(
     return "Sensor aktif selama aplikasi terbuka.";
   }
   if (status === "history-only")
-    return "Langkah dibaca dari Health Connect saat aplikasi dibuka. Perbarui untuk membaca data terbaru.";
+    return "Langkah diperbarui otomatis dari Health Connect.";
   if (status === "build-required")
-    return "Pelacakan otomatis memerlukan build aplikasi Android.";
+    return "Buka Better Life di aplikasi Android untuk menghitung langkah.";
   if (status === "unavailable")
     return Platform.OS === "android"
-      ? "Sensor tidak tersedia. Izinkan akses ke riwayat Health Connect atau isi total harian manual."
-      : "Sensor tidak tersedia. Catat total harian secara manual.";
+      ? "Izinkan Better Life membaca langkah dari Health Connect."
+      : "Penghitung langkah tidak tersedia di perangkat ini.";
   if (status === "denied" || status === "blocked")
     return "Izinkan akses aktivitas fisik untuk menghitung langkah otomatis.";
   return (
     error ??
-    "Aktifkan penghitung langkah otomatis atau masukkan manual."
-  );
-}
-
-function ManualStepsForm({ disabled }: { disabled: boolean }) {
-  const mutation = useSetStepsMutation();
-  const [input, setInput] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-  const [validation, setValidation] = useState<string | null>(null);
-
-  const save = async () => {
-    if (disabled || mutation.isPending) return;
-    setMessage(null);
-    const trimmed = input.trim();
-    const numeric = Number(trimmed);
-    if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(numeric) || numeric > 200000) {
-      setValidation("Isi total langkah dengan angka bulat antara 0 hingga 200.000.");
-      return;
-    }
-    setValidation(null);
-    try {
-      const updated = await mutation.mutateAsync(numeric);
-      setMessage(
-        `Tersimpan. Total hari ini ${updated.steps.toLocaleString("id-ID")} langkah.`
-      );
-    } catch {
-      setValidation("Langkah belum tersimpan. Coba simpan lagi.");
-    }
-  };
-
-  return (
-    <View style={{ gap: 12 }}>
-      <AppText weight="semibold" className="text-[18px] text-ink">
-        Catat total manual
-      </AppText>
-      <AppText className="text-muted">
-        Angka terbesar antara manual dan sensor digunakan.
-      </AppText>
-      <Input
-        label="Total langkah hari ini"
-        accessibilityLabel="Total langkah hari ini"
-        placeholder="Contoh: 4350"
-        keyboardType="number-pad"
-        value={input}
-        onChangeText={(value) => {
-          setInput(value);
-          setValidation(null);
-          setMessage(null);
-        }}
-        error={validation ?? undefined}
-        editable={!disabled && !mutation.isPending}
-        onSubmitEditing={() => void save()}
-      />
-      <Button
-        title="Simpan total langkah"
-        variant="outline"
-        loading={mutation.isPending}
-        disabled={disabled}
-        onPress={() => void save()}
-      />
-      {message && (
-        <AppText accessibilityLiveRegion="polite" className="text-primary">
-          {message}
-        </AppText>
-      )}
-    </View>
+    "Izinkan Better Life membaca aktivitas fisik untuk menghitung langkah harian."
   );
 }
 
 export default function StepsScreen() {
   const router = useRouter();
   const activity = useActivityStats();
-  const { account, date } = useActivityIdentity();
   const { status, enabled, historyAvailable, error, requestTracking, stopTracking } =
     useStepTrackerStore();
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -144,7 +74,6 @@ export default function StepsScreen() {
           paddingBottom: 64,
         }}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
       >
         <Surface style={{ gap: 12 }}>
           {activity.isPending ? (
@@ -158,6 +87,7 @@ export default function StepsScreen() {
           ) : (
             <AnimatedNumber
               value={steps}
+              accessibilityLabel={`${steps.toLocaleString("id-ID")} langkah hari ini`}
               formatter={(v) => Math.round(v).toLocaleString("id-ID")}
               duration={420}
               weight="bold"
@@ -189,16 +119,14 @@ export default function StepsScreen() {
           <AppText className="text-muted leading-5" accessibilityLiveRegion="polite">
             {busy ? "Memeriksa izin dan sensor…" : description}
           </AppText>
-          {!unsupported && (
+          {!unsupported && !active && (
             <Button
               title={
                 status === "blocked"
                   ? "Buka pengaturan izin"
                   : status === "unavailable"
                     ? "Coba Health Connect lagi"
-                    : active
-                      ? "Perbarui langkah"
-                      : "Aktifkan pelacakan langkah"
+                    : "Aktifkan pelacakan langkah"
               }
               loading={busy}
               onPress={() => {
@@ -221,17 +149,16 @@ export default function StepsScreen() {
           {enabled && !busy && Platform.OS !== "web" && (
             <Button title="Hentikan pelacakan" variant="ghost" onPress={stopTracking} />
           )}
-          <AppText className="text-[12px] text-muted leading-4">
-            {Platform.OS === "android"
-              ? "Saat aplikasi ditutup, langkah yang terlewat hanya bisa dipulihkan dari riwayat Health Connect."
-              : "Data langkah tersimpan per hari."}
-          </AppText>
-        </Surface>
-        <Surface>
-          <ManualStepsForm
-            key={`${account}-${date}`}
-            disabled={activity.isPending || activity.isError}
-          />
+          {active && Platform.OS === "android" && (
+            <AppText className="text-[12px] text-muted leading-4">
+              {historyAvailable
+                ? "Saat aplikasi dibuka kembali, langkah yang tercatat di Health Connect ikut dihitung."
+                : "Hubungkan Health Connect untuk melengkapi langkah saat aplikasi ditutup."}
+            </AppText>
+          )}
+          {status === "tracking" && !historyAvailable && Platform.OS === "android" && (
+            <Button title="Hubungkan Health Connect" variant="outline" onPress={requestTracking} />
+          )}
         </Surface>
       </ScrollView>
     </ScreenWrapper>

@@ -58,9 +58,10 @@ import { ActivityMetricsGrid } from "@/components/dashboard/ActivityMetricsGrid"
 import { Colors } from "@/constants/DesignTokens";
 import { MealIllustrations, getMealIllustration } from "@/constants/Assets";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
-import { MOCK_RECIPES, FoodItem } from "@/data/mockRecipes";
+import type { FoodItem } from "@/lib/schemas";
+import { useRecipes } from "@/hooks/useRecipesQuery";
 import { JournalEntry } from "@/lib/schemas";
-import { shiftCalendarDateKey } from "@better-life/shared";
+import { filterEligibleRecipes, shiftCalendarDateKey } from "@better-life/shared";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 
@@ -201,6 +202,14 @@ export default function HomeScreen() {
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
   const favoriteIdSet = useMemo(() => new Set(favorites.map((f) => f.itemId)), [favorites]);
 
+  const { data: recipes } = useRecipes();
+  const suggestions = useMemo(
+    () => filterEligibleRecipes(recipes, {
+      allergies: personalization.allergies,
+      dietaryRestrictions: personalization.dietType ? [personalization.dietType] : [],
+    }).slice(0, 8),
+    [recipes, personalization]
+  );
   const [selectedMealForLog, setSelectedMealForLog] = useState<FoodItem | null>(null);
   const [isLogModalVisible, setIsLogModalVisible] = useState<boolean>(false);
 
@@ -863,7 +872,7 @@ export default function HomeScreen() {
               </PressableScale>
             </View>
             {allEntries.map(({ entry: item, slot }, i) => {
-              const matchedRecipe = MOCK_RECIPES.find(
+              const matchedRecipe = recipes.find(
                 (r) => r.id === item.mealId || r.title.toLowerCase() === item.title.toLowerCase()
               );
               const photoUrl = (item as any).imageUrl || matchedRecipe?.imageUrl;
@@ -1025,7 +1034,7 @@ export default function HomeScreen() {
   };
 
   /* --------------------------------------------------------- Inspiration */
-  const renderInspiration = () => (
+  const renderInspiration = () => suggestions.length === 0 ? null : (
     <View>
       <View className="flex-row items-center justify-between mb-3">
         <AppText weight="semibold" className="text-[18px] text-ink" style={{ letterSpacing: -0.2 }}>
@@ -1044,7 +1053,7 @@ export default function HomeScreen() {
         snapToInterval={hasDesktopNav ? undefined : 222}
         {...horizontalScrollTouchProps}
       >
-        {MOCK_RECIPES.slice(0, 8).map((meal) => (
+        {suggestions.map((meal) => (
           <View key={meal.id} className="w-[210px]">
             <MealCard
               title={meal.title}

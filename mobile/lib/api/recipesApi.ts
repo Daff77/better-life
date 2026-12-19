@@ -34,7 +34,7 @@ export const recipesApi = {
         return data.map((item: any) => FoodItemSchema.parse(item));
       }
     } catch {
-      // Graceful fallback to mock data if backend server is unreachable
+      // Keep the bundled catalog available offline.
     }
     return MOCK_RECIPES.map((recipe) => applyOfflineEntitlementGate(FoodItemSchema.parse(recipe)));
   },
@@ -51,8 +51,9 @@ export const recipesApi = {
         const data = await res.json();
         return FoodItemSchema.parse(data);
       }
+      if (res.status === 404) return null;
     } catch {
-      // Graceful fallback to mock data if backend server is unreachable
+      // Keep the bundled catalog available offline.
     }
     const found = MOCK_RECIPES.find((r) => r.id === id);
     if (!found) return null;

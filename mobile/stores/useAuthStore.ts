@@ -379,7 +379,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (response.status >= 500) {
           return {
             success: false,
-            error: "Server backend belum aktif atau sedang gangguan. Pastikan backend berjalan lalu coba lagi.",
+            error: "Layanan masuk sedang tidak tersedia. Coba lagi nanti.",
           };
         }
         return {

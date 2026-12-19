@@ -34,7 +34,6 @@ import {
   ProgressBar,
   SURFACE_SHADOW,
 } from "@/components/ui";
-import { MOCK_RECIPES } from "@/data/mockRecipes";
 import { getMealIllustration } from "@/constants/Assets";
 import { mealLabel, DIFFICULTY_LABELS } from "@/constants/MealLabels";
 import { useRecipe } from "@/hooks/useRecipesQuery";
@@ -104,7 +103,7 @@ export default function RecipeDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: queriedRecipe, isLoading } = useRecipe(id || "");
+  const { data: recipe, isLoading } = useRecipe(id || "");
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
   const favorites = useFavoritesStore((state) => state.favorites);
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
@@ -114,7 +113,6 @@ export default function RecipeDetailScreen() {
   const [activeTab, setActiveTab] = useState<"instructions" | "ingredients">("instructions");
   const [isLogModalVisible, setIsLogModalVisible] = useState<boolean>(false);
 
-  const recipe = queriedRecipe || MOCK_RECIPES.find((r) => r.id === id);
   const isCustomRecipe = Boolean(recipe?.id.startsWith("custom-recipe-"));
   const isLocked = Boolean((recipe as any)?.isPremium && !hasEntitlement(Entitlement.PREMIUM_RECIPES));
   const requiresConnection = Boolean(recipe?.isLocked && !isLocked);

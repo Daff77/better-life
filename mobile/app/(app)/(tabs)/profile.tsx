@@ -516,15 +516,11 @@ export default function ProfileScreen() {
                 onPress={() => router.push("/(app)/upgrade")}
                 accessibilityLabel={isPremium ? "Kelola langganan Premium" : "Lihat paket Premium"}
                 leading={<RowIcon icon="crown" tone="amber" />}
-                title={isPremium ? "Better Life Premium" : "Upgrade ke Premium"}
+                title="Better Life Premium"
                 subtitle={isPremium ? "Semua fitur terbuka" : "Rencana makan & analitik penuh"}
                 trailing={
                   <View className="flex-row items-center gap-2">
-                    <StatusPill
-                      label={isPremium ? "Aktif" : "Coba"}
-                      tone={isPremium ? "good" : "warn"}
-                      dot={false}
-                    />
+                    {isPremium && <StatusPill label="Aktif" tone="good" dot={false} />}
                     <LineIcon name="chevronRight" size={18} color="#7d8781" />
                   </View>
                 }

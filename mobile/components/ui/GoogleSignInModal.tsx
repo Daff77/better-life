@@ -88,7 +88,7 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
       setIsLoading(false);
       setErrorMessage(
         result.error === "NO_CLIENT_ID"
-          ? "Login Google belum tersedia pada konfigurasi ini."
+          ? "Masuk dengan Google sedang tidak tersedia. Gunakan email dan kata sandi."
           : result.error || "Gagal melakukan autentikasi Google."
       );
     }

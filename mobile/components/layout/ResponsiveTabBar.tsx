@@ -287,7 +287,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                   } as ViewStyle}
                 />
                 <AppText weight="semibold" className="text-[13px] lg:text-[13.5px] text-ink">
-                  {isCompactDesktop ? "Premium" : isPremium ? "Premium aktif" : "Coba Premium"}
+                  {isCompactDesktop ? "Premium" : isPremium ? "Premium aktif" : "Lihat Premium"}
                 </AppText>
               </PressableScale>
               <PressableScale

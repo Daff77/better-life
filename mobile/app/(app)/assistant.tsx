@@ -54,6 +54,7 @@ export default function AssistantScreen() {
     try {
       const response = await fetchApi(`${API_BASE_URL}/assistant/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` }, body: JSON.stringify(body), signal: abort.signal });
       if (revision !== accountRevision() || !mounted.current) throw new Error("Sesi telah berubah.");
+      if (response.status >= 500) throw new Error("Asisten sedang tidak tersedia. Coba lagi nanti.");
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Permintaan gagal. Coba lagi.");
       return data;

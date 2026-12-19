@@ -15,6 +15,7 @@ import {
   LineIcon,
   PressableScale,
 } from "@/components/ui";
+import { supportsGoogleSignIn } from "@/lib/googleAuth";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { BrandImages, IconRenderer } from "@/constants/Assets";
 import { Colors } from "@/constants/DesignTokens";
@@ -259,25 +260,29 @@ export default function SignupScreen() {
             accessibilityLabel="Input alamat email pendaftaran"
           />
 
-          <Divider label="ATAU" className="my-5" />
+          {supportsGoogleSignIn() && (
+            <>
+              <Divider label="ATAU" className="my-5" />
 
-          <PressableScale
-            onPress={() => setShowGoogleModal(true)}
-            pressedScale={0.98}
-            style={{
-              backgroundColor: "#fbfdfc",
-              borderWidth: 1,
-              borderColor: "#d5dbd7",
-            }}
-            className="w-full h-[52px] flex-row items-center justify-center rounded-full gap-x-3"
-            accessibilityRole="button"
-            accessibilityLabel="Daftar dengan Google"
-          >
-            <IconRenderer name="Google" size={20} />
-            <AppText weight="bold" className="text-[15px] text-ink">
-              Daftar Cepat dengan Google
-            </AppText>
-          </PressableScale>
+              <PressableScale
+                onPress={() => setShowGoogleModal(true)}
+                pressedScale={0.98}
+                style={{
+                  backgroundColor: "#fbfdfc",
+                  borderWidth: 1,
+                  borderColor: "#d5dbd7",
+                }}
+                className="w-full h-[52px] flex-row items-center justify-center rounded-full gap-x-3"
+                accessibilityRole="button"
+                accessibilityLabel="Daftar dengan Google"
+              >
+                <IconRenderer name="Google" size={20} />
+                <AppText weight="bold" className="text-[15px] text-ink">
+                  Daftar Cepat dengan Google
+                </AppText>
+              </PressableScale>
+            </>
+          )}
         </FadeInView>
       )}
 

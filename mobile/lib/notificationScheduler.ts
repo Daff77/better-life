@@ -246,18 +246,18 @@ const defaultAdapter: NotificationAdapter = {
           platform: "web",
           mode: "unsupported",
           supportsBackgroundDelivery: false,
-          headline: "Browser ini tidak mendukung Web Notification API",
+          headline: "Notifikasi tidak tersedia di browser ini",
           detail:
-            "Pengaturan jam pengingat tetap tersimpan ke akun Anda, tetapi notifikasi otomatis memerlukan aplikasi native iOS/Android atau browser yang mendukung Notification API.",
+            "Jadwal Anda tetap tersimpan. Gunakan aplikasi di HP untuk menerima pengingat.",
         };
       }
       return {
         platform: "web",
         mode: "web_browser",
         supportsBackgroundDelivery: false,
-        headline: "Mode Web: aktif selama tab browser terbuka",
+        headline: "Pengingat di browser",
         detail:
-          "Browser menampilkan pengingat saat tab Better Life terbuka dan izin diberikan. Notifikasi latar belakang saat aplikasi ditutup memerlukan build native iOS/Android.",
+          "Biarkan tab Better Life terbuka untuk menerima pengingat.",
       };
     }
 
@@ -267,9 +267,9 @@ const defaultAdapter: NotificationAdapter = {
         platform,
         mode: "native_expo_go",
         supportsBackgroundDelivery: false,
-        headline: "Mode Expo Go: penjadwalan lokal terbatas",
+        headline: "Pengingat di perangkat ini",
         detail:
-          "Notifikasi lokal dijadwalkan melalui sistem operasi, tetapi pengiriman latar belakang penuh wajib diuji pada development build atau APK/IPA fisik.",
+          "Pengingat mungkin tertunda saat aplikasi ditutup.",
       };
     }
 
@@ -277,9 +277,9 @@ const defaultAdapter: NotificationAdapter = {
       platform,
       mode: "native_os",
       supportsBackgroundDelivery: true,
-      headline: `Aplikasi Native (${platform === "ios" ? "iOS" : "Android"})`,
+      headline: "Pengingat di perangkat ini",
       detail:
-        "Notifikasi dijadwalkan langsung pada penjadwal lokal sistem operasi perangkat dan diperbarui otomatis saat jadwal berubah.",
+        "Notifikasi mengikuti jadwal yang Anda pilih.",
     };
   },
 

@@ -64,10 +64,10 @@ export default function UpgradeScreen() {
   }, [fetchStatus]);
 
   const returnedSessionId = checkout === "success" && typeof session_id === "string" &&
-    /^cs_[A-Za-z0-9_]{1,240}$/.test(session_id) ? session_id : null;
+    /^cs_live_[A-Za-z0-9_]{1,235}$/.test(session_id) ? session_id : null;
   const sessionToVerify = returnedSessionId ?? (checkout === "cancelled" ? null : pendingSessionId);
   const statusInfo = getStatusDisplayLabel(status, cancelAtPeriodEnd);
-  const canChoosePlan = !isPremium && paymentReadiness.canCheckout;
+  const canChoosePlan = !isPremium && paymentReadiness.liveCheckoutAvailable;
 
   const openCheckout = async (url: string) => {
     setErrorMessage(null);
@@ -84,16 +84,8 @@ export default function UpgradeScreen() {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    if (!paymentReadiness.canCheckout) {
-      setErrorMessage(
-        "Gateway pembayaran terverifikasi belum dikonfigurasi pada server. Aktivasi tanpa verifikasi pembayaran dinonaktifkan demi keamanan akun."
-      );
-      return;
-    }
-
-    const provider = paymentReadiness.stripeConfigured ? "stripe" : "mock_sandbox";
-    const result = await upgradePlan(selectedPlan, provider);
-
+    if (!canChoosePlan) return;
+    const result = await upgradePlan(selectedPlan, "stripe");
     if (!result.success) {
       setErrorMessage(
         result.error || "Tidak dapat memulai proses pembayaran. Silakan coba lagi."
@@ -103,13 +95,6 @@ export default function UpgradeScreen() {
 
     if (result.checkoutUrl) {
       await openCheckout(result.checkoutUrl);
-      return;
-    }
-
-    if (result.sandboxMode) {
-      setSuccessMessage(
-        `Mode Sandbox Pengujian aktif: paket ${SUBSCRIPTION_PLANS[selectedPlan].name} diaktifkan khusus untuk pengujian lokal (bukan transaksi uang nyata).`
-      );
       return;
     }
 
@@ -288,7 +273,7 @@ export default function UpgradeScreen() {
             </Surface>
           </FadeInView>
 
-          {!isPremium && !isLoading && !paymentReadiness.canCheckout && (
+          {!isPremium && !isLoading && !canChoosePlan && !sessionToVerify && (
             <FadeInView duration={220} translateY={4}>
               <Surface className="py-3 px-4 bg-card-2 border-line">
                 <AppText weight="medium" className="text-xs text-muted">
@@ -543,20 +528,12 @@ export default function UpgradeScreen() {
                 <AppText weight="semibold" className="text-sm text-[#121a16]">
                   {SUBSCRIPTION_PLANS[selectedPlan].name}
                 </AppText>
-                  <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
-                  {paymentReadiness.stripeConfigured
-                    ? "Pembayaran diproses melalui Stripe Checkout."
-                    : "Mode uji coba lokal aktif."}
+                <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
+                  Pembayaran diproses melalui Stripe.
                 </AppText>
               </View>
               <PillButton
-                label={
-                  isUpgrading
-                    ? "Memproses..."
-                    : paymentReadiness.stripeConfigured
-                    ? `Lanjut ke Checkout`
-                    : `Uji di Sandbox`
-                }
+                label={isUpgrading ? "Memproses..." : "Lanjut ke pembayaran"}
                 variant="primary"
                 icon={<LineIcon name="crown" size={15} color="#ffffff" />}
                 onPress={handleUpgrade}

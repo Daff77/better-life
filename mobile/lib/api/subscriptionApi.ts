@@ -13,6 +13,7 @@ import {
 
 export interface PaymentReadiness {
   configuredProviders: BillingProvider[];
+  liveCheckoutAvailable: boolean;
   stripeConfigured: boolean;
   sandboxEnabled: boolean;
   canCheckout: boolean;
@@ -21,6 +22,7 @@ export interface PaymentReadiness {
 
 export const DEFAULT_PAYMENT_READINESS: PaymentReadiness = {
   configuredProviders: [],
+  liveCheckoutAvailable: false,
   stripeConfigured: false,
   sandboxEnabled: false,
   canCheckout: false,
@@ -138,7 +140,7 @@ export const subscriptionApi = {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(
-        data.message || "Checkout tidak dapat diproses karena gateway pembayaran belum dikonfigurasi."
+        data.message || "Pembayaran online belum tersedia saat ini."
       );
     }
 

@@ -59,25 +59,25 @@ function getDayPhase(time: string): { icon: LineIconName; color: string; bg: str
 
 interface WheelColumnProps {
   values: string[];
-  initialIndex: number;
+  selectedIndex: number;
   onChange: (index: number) => void;
   accessibilityLabel: string;
 }
 
 const WheelColumn: React.FC<WheelColumnProps> = ({
   values,
-  initialIndex,
+  selectedIndex,
   onChange,
   accessibilityLabel,
 }) => {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [liveIndex, setLiveIndex] = useState(initialIndex);
+  const lastIndex = useRef(selectedIndex);
   const maxIndex = values.length - 1;
 
   useEffect(() => {
     const t = setTimeout(() => {
-      scrollRef.current?.scrollTo({ y: initialIndex * ITEM_HEIGHT, animated: false });
+      scrollRef.current?.scrollTo({ y: lastIndex.current * ITEM_HEIGHT, animated: false });
     }, 40);
     return () => {
       clearTimeout(t);
@@ -88,8 +88,10 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
     const idx = Math.max(0, Math.min(maxIndex, Math.round(y / ITEM_HEIGHT)));
-    setLiveIndex((prev) => (prev === idx ? prev : idx));
-    onChange(idx);
+    if (lastIndex.current !== idx) {
+      lastIndex.current = idx;
+      onChange(idx);
+    }
 
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
@@ -111,9 +113,20 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
       contentContainerStyle={{ paddingVertical: WHEEL_PADDING }}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="adjustable"
+      accessibilityValue={{ min: 0, max: maxIndex, now: selectedIndex, text: values[selectedIndex] }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        const delta = nativeEvent.actionName === "increment" ? 1 : -1;
+        const next = Math.max(0, Math.min(maxIndex, lastIndex.current + delta));
+        if (next === lastIndex.current) return;
+        if (settleTimer.current) clearTimeout(settleTimer.current);
+        lastIndex.current = next;
+        scrollRef.current?.scrollTo({ y: next * ITEM_HEIGHT, animated: false });
+        onChange(next);
+      }}
     >
       {values.map((v, idx) => {
-        const distance = Math.abs(idx - liveIndex);
+        const distance = Math.abs(idx - selectedIndex);
         const opacity = distance === 0 ? 1 : distance === 1 ? 0.45 : 0.18;
         return (
           <View key={v} style={{ height: ITEM_HEIGHT }} className="items-center justify-center">
@@ -387,7 +400,7 @@ export default function RemindersScreen() {
                   </AppText>
                   <StatusPill tone={permissionTone} label={permissionLabel} dot={false} />
                 </View>
-                {permissionStatus !== "granted" && (
+                {(permissionStatus !== "granted" || !platformSupport.supportsBackgroundDelivery) && (
                   <AppText weight="regular" className="text-[12px] text-muted leading-relaxed">
                     {permissionStatus === "denied" && Platform.OS === "web"
                       ? "Izinkan notifikasi di pengaturan situs browser, lalu muat ulang halaman ini."
@@ -648,7 +661,7 @@ export default function RemindersScreen() {
               <WheelColumn
                 key={`h-${editingTarget.label}`}
                 values={HOURS}
-                initialIndex={selectedHour}
+                selectedIndex={selectedHour}
                 onChange={setSelectedHour}
                 accessibilityLabel="Pilih jam"
               />
@@ -658,7 +671,7 @@ export default function RemindersScreen() {
               <WheelColumn
                 key={`m-${editingTarget.label}`}
                 values={MINUTES}
-                initialIndex={selectedMinute}
+                selectedIndex={selectedMinute}
                 onChange={setSelectedMinute}
                 accessibilityLabel="Pilih menit"
               />

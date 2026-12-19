@@ -44,7 +44,6 @@ interface SubscriptionState {
     error?: string;
     checkoutUrl?: string;
     sessionId?: string;
-    sandboxMode?: boolean;
     message?: string;
   }>;
   verifyCheckoutSession: (
@@ -115,23 +114,22 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       if (revision !== accountRevision()) return changedAccount;
       const token = session?.token || null;
       const readiness = get().paymentReadiness;
-      const resolvedProvider: BillingProvider =
-        explicitProvider ??
-        (readiness.stripeConfigured
-          ? "stripe"
-          : readiness.sandboxEnabled
-          ? "mock_sandbox"
-          : "stripe");
-
-      const res = await subscriptionApi.checkout(planId, resolvedProvider, token);
+      if (!readiness.liveCheckoutAvailable ||
+          (explicitProvider && explicitProvider !== "stripe")) {
+        throw new Error("Pembayaran online belum tersedia saat ini.");
+      }
+      const res = await subscriptionApi.checkout(planId, "stripe", token);
       if (revision !== accountRevision()) return changedAccount;
+      if (res.sandboxMode || res.sessionId?.startsWith("cs_test_")) {
+        throw new Error("Pembayaran online belum tersedia saat ini.");
+      }
 
       set({
         tier: res.subscription.tier,
         status: res.subscription.status,
         isPremium: res.subscription.isPremium,
         planId: res.subscription.planId ?? planId,
-        billingProvider: res.subscription.billingProvider ?? resolvedProvider,
+        billingProvider: res.subscription.billingProvider ?? "stripe",
         currentPeriodEnd: res.subscription.currentPeriodEnd ?? null,
         cancelAtPeriodEnd: Boolean(res.subscription.cancelAtPeriodEnd),
         entitlements: res.subscription.entitlements,
@@ -145,7 +143,6 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         success: true,
         checkoutUrl: res.checkoutUrl,
         sessionId: res.sessionId,
-        sandboxMode: res.sandboxMode,
         message: res.message,
       };
     } catch (err: any) {

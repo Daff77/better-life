@@ -241,7 +241,7 @@ const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
   const stepsPct = Math.min(100, Math.round((steps / Math.max(1, stepGoal)) * 100));
   const caption = activity.isError
     ? "Gagal memuat"
-    : trackingStatus === "tracking"
+    : trackingStatus === "tracking" || trackingStatus === "history-only"
     ? `Otomatis · ${fmt(stepGoal)}`
     : `Target ${fmt(stepGoal)}`;
 

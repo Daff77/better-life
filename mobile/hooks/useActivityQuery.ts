@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Platform } from "react-native";
 import {
   focusManager,
   QueryClient,
@@ -47,7 +48,7 @@ export function attachActivitySyncBridge(client: QueryClient): () => void {
         activityQueryKey(syncAccount, syncDate),
         (previous: ActivityStats | undefined) => {
           const next =
-            meta?.source === "sensor" && previous && previous.steps > stats.steps
+            meta?.source !== "manual" && previous && previous.steps > stats.steps
               ? withSteps(stats, previous.steps)
               : stats;
           if (
@@ -116,9 +117,15 @@ export function useActivityStats<TData = ActivityStats>(
 
   return useQuery({
     queryKey: activityQueryKey(account, date),
-    queryFn: () => activityApi.getActivityStats(account, date),
+    queryFn: async () => {
+      const stats = await activityApi.getActivityStats(account, date);
+      // Live samples may be newer than the current request or the batched disk write.
+      const live = client.getQueryData<ActivityStats>(activityQueryKey(account, date));
+      return live && live.steps > stats.steps ? withSteps(stats, live.steps) : stats;
+    },
     select,
     staleTime: 0,
+    refetchInterval: Platform.OS === "web" ? 60_000 : false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
@@ -139,23 +146,6 @@ export function useWeeklySummary() {
   });
 }
 
-export function useSetStepsMutation() {
-  const { account, date } = useActivityIdentity();
-  const client = useQueryClient();
-  const mutation = useMutation({
-    mutationFn: (input: { account: string; date: string; total: number }) =>
-      activityApi.setManualSteps(input.account, input.date, input.total),
-    onSuccess: (stats, input) => {
-      client.setQueryData(activityQueryKey(input.account, input.date), stats);
-      void client.invalidateQueries({ queryKey: WEEKLY_SUMMARY_QUERY_KEY });
-    },
-  });
-  return {
-    ...mutation,
-    mutateAsync: (total: number) => mutation.mutateAsync({ account, date, total }),
-  };
-}
-
 export function useAddWaterMutation() {
   const { account, date } = useActivityIdentity();
   const client = useQueryClient();
@@ -163,7 +153,9 @@ export function useAddWaterMutation() {
     mutationFn: (input: { account: string; date: string; glasses: number }) =>
       activityApi.addWater(input.account, input.date, input.glasses),
     onSuccess: (stats, input) => {
-      client.setQueryData(activityQueryKey(input.account, input.date), stats);
+      client.setQueryData<ActivityStats>(activityQueryKey(input.account, input.date), (previous) =>
+        previous && previous.steps > stats.steps ? withSteps(stats, previous.steps) : stats
+      );
       void client.invalidateQueries({ queryKey: WEEKLY_SUMMARY_QUERY_KEY });
     },
   });

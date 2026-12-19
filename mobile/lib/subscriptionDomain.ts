@@ -80,7 +80,7 @@ export interface SubscriptionPlan {
 export const SUBSCRIPTION_PLANS: Record<PlanId, SubscriptionPlan> = {
   monthly: {
     id: "monthly",
-    name: "Monthly Membership",
+    name: "Paket bulanan",
     interval: "month",
     currency: "IDR",
     priceAmount: 49000,
@@ -97,7 +97,7 @@ export const SUBSCRIPTION_PLANS: Record<PlanId, SubscriptionPlan> = {
   },
   annual: {
     id: "annual",
-    name: "Annual Membership",
+    name: "Paket tahunan",
     badge: "Save 32%",
     interval: "year",
     currency: "IDR",
@@ -114,7 +114,7 @@ export const SUBSCRIPTION_PLANS: Record<PlanId, SubscriptionPlan> = {
   },
   lifetime: {
     id: "lifetime",
-    name: "Lifetime Wellness",
+    name: "Paket seumur hidup",
     badge: "One-time",
     interval: "lifetime",
     currency: "IDR",
@@ -181,52 +181,52 @@ export function getStatusDisplayLabel(status: SubscriptionStatus, cancelAtPeriod
     case "premium_active":
       if (cancelAtPeriodEnd) {
         return {
-          label: "Cancels at period end",
+          label: "Berakhir di akhir periode",
           badgeVariant: "warning",
-          description: "Your membership will remain active until the end of your billing cycle.",
+          description: "Akses Premium Anda berlaku hingga akhir periode tagihan.",
         };
       }
       return {
-        label: "Premium Active",
+        label: "Premium aktif",
         badgeVariant: "success",
-        description: "Your account has full access to all premium nutrition features.",
+        description: "Semua fitur Premium tersedia untuk akun Anda.",
       };
     case "canceled":
       return {
-        label: "Canceled (Active)",
+        label: "Perpanjangan dibatalkan",
         badgeVariant: "warning",
-        description: "Auto-renew is turned off. Access continues until your period ends.",
+        description: "Akses Premium tetap tersedia hingga akhir periode ini.",
       };
     case "pending_verification":
       return {
-        label: "Verifying Payment",
+        label: "Menunggu verifikasi",
         badgeVariant: "warning",
-        description: "Your transaction is being confirmed with the billing provider.",
+        description: "Penyedia pembayaran sedang memeriksa transaksi Anda.",
       };
     case "payment_failed":
       return {
-        label: "Payment Issue",
+        label: "Pembayaran gagal",
         badgeVariant: "error",
-        description: "A renewal payment failed. Please update your billing method.",
+        description: "Periksa metode pembayaran untuk memperpanjang langganan.",
       };
     case "expired":
       return {
-        label: "Expired",
+        label: "Berakhir",
         badgeVariant: "neutral",
-        description: "Your previous subscription has ended. Upgrade to regain premium access.",
+        description: "Masa langganan Premium Anda sudah berakhir.",
       };
     case "revoked":
       return {
-        label: "Revoked",
+        label: "Akses berakhir",
         badgeVariant: "error",
-        description: "Your entitlement has been revoked or refunded.",
+        description: "Akses Premium dicabut atau pembayaran telah dikembalikan.",
       };
     case "free":
     default:
       return {
-        label: "Free Member",
+        label: "Gratis",
         badgeVariant: "neutral",
-        description: "Enjoying core food logging and daily calorie tracking.",
+        description: "Anda bisa mencatat makanan dan memantau kalori harian.",
       };
   }
 }

@@ -19,7 +19,8 @@ import { RingButton, PillButton, MixBar, StatusPill, SURFACE_SHADOW } from "./Su
 import { getMealIllustration } from "@/constants/Assets";
 import { Colors } from "@/constants/DesignTokens";
 import { mealLabel } from "@/constants/MealLabels";
-import { FoodItem, MOCK_RECIPES } from "@/data/mockRecipes";
+import type { FoodItem } from "@/data/mockRecipes";
+import { useRecipes } from "@/hooks/useRecipesQuery";
 import { JournalCategory, JournalEntry } from "@/lib/schemas";
 import { useJournalStore } from "@/stores/useJournalStore";
 import { useActivityIdentity } from "@/hooks/useActivityIdentity";
@@ -60,7 +61,6 @@ const QUICK_MENU_PRESETS: Record<string, FoodItem[]> = {
       ingredients: [],
       instructions: [],
     },
-    ...MOCK_RECIPES.filter((r) => r.category === "Breakfast"),
     {
       id: "id-nasi-uduk-telur",
       title: "Nasi Uduk & Telur Dadar",
@@ -89,7 +89,6 @@ const QUICK_MENU_PRESETS: Record<string, FoodItem[]> = {
       ingredients: [],
       instructions: [],
     },
-    ...MOCK_RECIPES.filter((r) => r.category === "Lunch"),
     {
       id: "id-gado-gado-telur",
       title: "Gado-Gado Siram & Telur",
@@ -118,10 +117,8 @@ const QUICK_MENU_PRESETS: Record<string, FoodItem[]> = {
       ingredients: [],
       instructions: [],
     },
-    ...MOCK_RECIPES.filter((r) => r.category === "Dinner"),
   ],
   Snack: [
-    ...MOCK_RECIPES.filter((r) => r.category === "Snack"),
     {
       id: "id-pisang-rebus-keju",
       title: "Pisang Kukus & Chia",
@@ -189,7 +186,6 @@ const QUICK_MENU_PRESETS: Record<string, FoodItem[]> = {
       ingredients: [],
       instructions: [],
     },
-    ...MOCK_RECIPES.filter((r) => r.category === "Drink"),
     {
       id: "id-air-kelapa",
       title: "Air Kelapa Muda Segar",
@@ -268,16 +264,18 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
   const currentMeal = activeMeal || meal;
 
+  const { data: recipes } = useRecipes();
   const menuOptions = useMemo(() => {
     if (!meal) return [];
     const key = isDrinkSlot ? "Drink" : selectedMealType || "Breakfast";
-    const list = QUICK_MENU_PRESETS[key] || QUICK_MENU_PRESETS.Breakfast;
+    const presets = QUICK_MENU_PRESETS[key] ?? [];
+    const list = [...presets, ...recipes.filter((recipe) => recipe.category === key)];
     // If opened from a specific recipe not in the top presets, put it first
     if (!isSlotTrigger && !list.some((item) => item.id === meal.id)) {
       return [meal, ...list];
     }
     return list;
-  }, [meal, isDrinkSlot, selectedMealType, isSlotTrigger]);
+  }, [meal, isDrinkSlot, selectedMealType, isSlotTrigger, recipes]);
 
   const menuImageSources = useMemo(
     () =>

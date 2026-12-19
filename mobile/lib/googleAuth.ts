@@ -84,6 +84,11 @@ export function extractGoogleUserFromIdToken(idToken: string): GoogleUser | null
   };
 }
 
+export function supportsGoogleSignIn() {
+  return Platform.OS === "web" ||
+    (Platform.OS === "android" && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient);
+}
+
 export const googleAuthService = {
   getClientId(): string {
     const webId = (process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || "").trim();
@@ -210,10 +215,10 @@ export const googleAuthService = {
       }
       return this.signInWebPopup(this.buildAuthUrl(clientId, "popup"));
     }
-    if (Platform.OS === "android" && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient) {
+    if (supportsGoogleSignIn()) {
       return this.signInAndroid(clientId);
     }
-    return { success: false, error: "Gunakan development build Android untuk masuk dengan Google." };
+    return { success: false, error: "Masuk dengan Google belum tersedia di perangkat ini. Gunakan email dan kata sandi." };
   },
 
   signInWebPopup(authUrl: string): Promise<{
@@ -283,7 +288,7 @@ export const googleAuthService = {
             cleanup();
             resolve({
               success: false,
-              error: "Verifikasi nonce Google ID token gagal.",
+              error: "Sesi Google tidak dapat diverifikasi. Silakan masuk lagi.",
             });
             return;
           }
@@ -333,7 +338,7 @@ export const googleAuthService = {
           if (!isResolved) {
             resolve({
               success: false,
-              error: "Google Sign-In popup was closed before completion.",
+              error: "Jendela masuk Google ditutup sebelum proses selesai.",
             });
           }
         }
@@ -355,7 +360,7 @@ export const googleAuthService = {
         photoUrl: user.photo || undefined, googleId: user.id, idToken,
       } };
     } catch {
-      return { success: false, error: "Login Google memerlukan development build Android dan konfigurasi SHA-1 yang sesuai." };
+      return { success: false, error: "Gagal masuk dengan Google. Coba lagi atau gunakan email dan kata sandi." };
     }
   },
 };

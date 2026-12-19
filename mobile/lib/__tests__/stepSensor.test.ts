@@ -126,7 +126,8 @@ test("sensor access handles web, Expo Go, permission denial, native history and 
   }
 });
 
-test("Health Connect can provide steps without a live counter and a denied request can be stopped", async () => {
+test("Health Connect can provide steps without a live counter and automatic updates stop with tracking", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const loader = Module as unknown as { _load: (name: string, ...args: unknown[]) => unknown };
   const original = loader._load;
   const replacement = mock.method(loader, "_load", function (this: unknown, name: string, ...args: unknown[]) {
@@ -137,7 +138,7 @@ test("Health Connect can provide steps without a live counter and a denied reque
   });
 
   try {
-    const { createStepTrackingController } =
+    const { createStepTrackingController, STEP_HISTORY_REFRESH_MS } =
       require("../../hooks/useStepTracking") as typeof import("../../hooks/useStepTracking");
     let enabled = false;
     let history: number | null = 900;
@@ -171,12 +172,28 @@ test("Health Connect can provide steps without a live counter and a denied reque
     assert.equal(saved, 900);
     assert.equal(enabled, true);
 
+    history = 925;
+    t.mock.timers.tick(STEP_HISTORY_REFRESH_MS);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(saved, 925, "History-only devices update without a button press");
     history = null;
     controller.handleAppStateChange("active");
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(state.status, "unavailable");
-    assert.equal(saved, 900);
+    assert.equal(saved, 925);
     assert.equal(state.enabled, true);
+    history = 940;
+    t.mock.timers.tick(STEP_HISTORY_REFRESH_MS);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(saved, 940, "Recover automatically after a temporary history outage");
+    controller.handleAppStateChange("background");
+    history = 950;
+    t.mock.timers.tick(STEP_HISTORY_REFRESH_MS);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(saved, 940, "Stop reading while in the background");
+    controller.handleAppStateChange("active");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(saved, 950, "Resume reads immediately on foreground");
     controller.dispose();
 
     const stop = createStepTrackingController({ ...deps, explicitRequest: false, disableRequested: true });
@@ -187,6 +204,7 @@ test("Health Connect can provide steps without a live counter and a denied reque
     assert.equal(state.enabled, false);
     stop.dispose();
 
+    saved = 900;
     history = 900;
     const listeners: Array<(steps: number) => void> = [];
     let removals = 0;
@@ -201,10 +219,12 @@ test("Health Connect can provide steps without a live counter and a denied reque
     live.startIfActive();
     await new Promise<void>((resolve) => setImmediate(resolve));
     listeners[0](10);
-    await live.refreshHistory();
+    t.mock.timers.tick(STEP_HISTORY_REFRESH_MS);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(saved, 910, "Older history must not override live steps");
     history = 930;
-    await live.refreshHistory();
+    t.mock.timers.tick(STEP_HISTORY_REFRESH_MS);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(saved, 930);
     assert.equal(listeners.length, 1);
     assert.equal(removals, 0, "Refresh must not reset Android's counter");
@@ -212,6 +232,10 @@ test("Health Connect can provide steps without a live counter and a denied reque
     live.dispose();
     assert.equal(saved, 935, "Only the next five live steps are new");
     assert.equal(removals, 1);
+    history = 1100;
+    t.mock.timers.tick(STEP_HISTORY_REFRESH_MS);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(saved, 935, "Disposed controllers cannot accept late history");
   } finally {
     replacement.mock.restore();
   }

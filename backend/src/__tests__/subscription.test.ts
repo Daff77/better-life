@@ -344,6 +344,11 @@ describe("Backend Premium Membership & Entitlements Security Suite", () => {
         return Response.json({ id: "cs_test_return", url: "https://checkout.stripe.com/fixture" });
       });
       assert.equal(subscriptionService.getPaymentReadiness().canCheckout, true);
+      process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+      assert.equal(subscriptionService.getPaymentReadiness().liveCheckoutAvailable, false);
+      process.env.STRIPE_SECRET_KEY = "sk_live_fixture";
+      assert.equal(subscriptionService.getPaymentReadiness().liveCheckoutAvailable, true);
+      process.env.STRIPE_SECRET_KEY = overrides.STRIPE_SECRET_KEY;
       const checkout = await subscriptionService.checkout(freeUserId, "monthly");
       assert.equal(stripe.mock.callCount(), 1);
       assert.equal(checkout.isPremium, false);

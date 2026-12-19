@@ -1,16 +1,16 @@
 # Pelacakan langkah
 
-Kartu Langkah di Beranda membuka `/steps`. Pengguna dapat mengaktifkan sensor, menyinkronkan riwayat, menghentikan pelacakan, atau memasukkan total harian.
+Kartu Langkah di Beranda membuka `/steps`. Aktifkan pelacakan sekali dan berikan izin di HP. Aplikasi memperbarui angka otomatis hingga pengguna menghentikan pelacakan.
 
 - Saat aplikasi aktif, hitungan berubah setiap kali sensor mengirim data. Beberapa HP mengirim beberapa langkah sekaligus. Perubahan disimpan setiap 10 detik atau setelah 25 langkah, mana yang lebih dulu. Sinkronisasi sensor rutin dibatasi sekali setiap 20 detik. Saat aplikasi masuk latar belakang atau pelacakan berhenti, aplikasi segera mencoba menyimpan dan mengirim perubahan tersisa.
 - iOS: Core Motion menyediakan total sejak tengah malam, dibaca kembali saat aplikasi aktif.
 - Android: Health Connect dibaca dengan izin `READ_STEPS`, menggunakan agregasi total untuk menghindari penjumlahan record tumpang tindih dari beberapa sumber. Riwayat memerlukan penyedia data langkah yang menulis ke Health Connect; ketersediaan Health Connect saja tidak menjamin ada data.
-- Di Android tanpa sensor penghitung langkah, Better Life masih bisa membaca total dari Health Connect saat aplikasi dibuka kembali atau pengguna mengetuk **Perbarui langkah**. Sumbernya bisa berupa jam tangan yang mengirim data ke Health Connect.
+- Di Android tanpa sensor penghitung langkah, Better Life masih bisa membaca total dari Health Connect setiap menit selama aplikasi aktif dan saat aplikasi dibuka kembali. Sumbernya bisa berupa jam tangan yang mengirim data ke Health Connect.
 - Expo Sensors 58 di Android mengirim nilai awal 1 setiap kali sensor didaftarkan. Better Life memakai nilai itu sebagai titik awal sehingga membuka ulang sensor saat HP diam tidak menaikkan total. Periksa lagi perilaku ini saat memperbarui Expo Sensors.
 - Tidak ada layanan penghitung langkah milik Better Life yang berjalan terus setelah aplikasi ditutup. Langkah yang terlewat dilengkapi dari riwayat yang tersedia ketika aplikasi dibuka kembali. Tanpa riwayat, aplikasi hanya menjamin penghitungan selama sensor aktif.
 - Data tersimpan lokal per akun dan tanggal kalender perangkat: SecureStore di Android/iOS dan localStorage di web. Perangkat menyimpan aktivitas per ID akun. Aplikasi mengirim aktivitas ke backend dan mencoba lagi ketika koneksi tersedia. Perangkat baru memuat total yang tersimpan di server.
 - Tidak ada batas 8.000 langkah. Target tetap 6.000, sedangkan progres visual maksimal 100%.
-- Total manual dan sensor memakai angka terbesar, tidak dijumlahkan. Total manual dapat dikoreksi turun, tetapi tidak menghapus langkah dari sensor.
+- Angka dari versi lama dan hasil sensor tetap memakai total tertinggi pada tanggal yang sama. Web memeriksa angka akun setiap menit saat tab aktif.
 - Preferensi aktif/nonaktif disimpan per akun. Pergantian hari membuat catatan baru dan mengganti langganan sensor; pergantian akun menghentikan listener akun sebelumnya. Menonaktifkan pelacakan menghentikan pembacaan aplikasi, tanpa mencabut izin sistem atau menghapus data.
 
 ## Menjalankan di HP
@@ -29,10 +29,10 @@ Sebelum distribusi publik, verifikasi halaman penjelasan izin/kebijakan privasi 
 
 ### Uji pada HP fisik
 
-1. Aktifkan pelacakan, tolak izin, lalu periksa bahwa total manual tetap dapat disimpan. Izinkan kembali melalui pengaturan HP dan buka aplikasi.
-2. Dengan HP diam, ketuk **Perbarui langkah** tiga kali. Pastikan angka tetap sama jika riwayat perangkat juga tetap.
+1. Aktifkan pelacakan, tolak izin, lalu periksa bahwa petunjuk izin muncul. Izinkan kembali melalui pengaturan HP dan buka aplikasi.
+2. Dengan HP diam, tunggu dua siklus pembaruan otomatis. Pastikan angka tetap sama jika riwayat perangkat juga tetap.
 3. Bawa HP dan berjalan 30 langkah dengan aplikasi aktif. Tunggu pembaruan sensor, lalu bandingkan angka di Beranda dan layar Langkah. Gunakan akun dengan total manual nol agar hasil sensor terlihat.
-4. Matikan layar dan berjalan lagi. Setelah membuka aplikasi, bandingkan total dengan sumber riwayat perangkat. Di Android, tunggu penyedia selesai menulis ke Health Connect dan ketuk **Perbarui langkah**.
+4. Matikan layar dan berjalan lagi. Setelah membuka aplikasi, bandingkan total dengan sumber riwayat perangkat. Di Android, tunggu penyedia selesai menulis ke Health Connect dan tunggu pembaruan otomatis.
 5. Ketuk **Hentikan pelacakan**, tutup dan buka aplikasi. Pastikan pembacaan otomatis tetap berhenti sampai diaktifkan kembali.
 
 ## Uji perangkat 19 Desember 2026
