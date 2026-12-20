@@ -20,6 +20,7 @@ export async function activateAccount(email?: string) {
   const { useCustomRecipesStore } = require("../stores/useCustomRecipesStore");
   const { useReminderStore } = require("../stores/useReminderStore");
   const { useFavoritesStore } = require("../stores/useFavoritesStore");
+  const { useCookingTimerStore } = require("../stores/useCookingTimerStore");
 
   // Synchronous store resets before any async boundary prevent stale-account flashes
   useJournalStore.setState(useJournalStore.getInitialState());
@@ -29,6 +30,7 @@ export async function activateAccount(email?: string) {
   useMealPlannerStore.setState(useMealPlannerStore.getInitialState());
   useSubscriptionStore.getState().resetState();
   useFavoritesStore.getState().resetForLogout();
+  useCookingTimerStore.getState().resetForAccountChange();
 
   require("./api/subscriptionApi").resetSubscriptionCache();
   require("./api/mealPlannerApi").resetMealPlanCache();

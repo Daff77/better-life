@@ -184,7 +184,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     ],
     instructions: [
       { step: 1, text: "Whisk eggs gently with a pinch of sea salt." },
-      { step: 2, text: "Wilt spinach in olive oil on low heat for 1 minute." },
+      { step: 2, text: "Wilt spinach in olive oil on low heat for 1 minute.", timerMinutes: 1 },
       { step: 3, text: "Pour in eggs and gently fold on low heat until soft curds form.", timerMinutes: 2 },
     ],
     dietaryTags: ["Vegetarian", "Keto", "Gluten-Free", "Dairy-Free", "Budget-Friendly", "High-Protein"],
@@ -216,7 +216,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     instructions: [
       { step: 1, text: "Marinate chicken with garlic, oregano, and olive oil." },
       { step: 2, text: "Grill for 6-7 minutes on each side." },
-      { step: 3, text: "Rest for 5 minutes and slice." },
+      { step: 3, text: "Rest for 5 minutes and slice.", timerMinutes: 5 },
       { step: 4, text: "Serve over warm brown rice with fresh veggies." },
     ],
     dietaryTags: ["High-Protein", "Gluten-Free", "Dairy-Free", "Halal"],
@@ -249,7 +249,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     instructions: [
       { step: 1, text: "Dice tempeh and tofu into 2cm cubes." },
       { step: 2, text: "Sauté with garlic, shallots, and turmeric in coconut oil until golden.", timerMinutes: 6 },
-      { step: 3, text: "Toss in green beans and cook for 3 minutes." },
+      { step: 3, text: "Toss in green beans and cook for 3 minutes.", timerMinutes: 3 },
       { step: 4, text: "Serve over warm rice for complete plant protein." },
     ],
     dietaryTags: ["Vegan", "Vegetarian", "Gluten-Free", "Dairy-Free", "Budget-Friendly", "Halal"],
@@ -279,7 +279,7 @@ export const MOCK_RECIPES: FoodItem[] = [
       { name: "Lemon Tahini Dressing", amount: "1.5 tbsp" },
     ],
     instructions: [
-      { step: 1, text: "Rinse and warm cooked brown lentils in a pan for 2 minutes." },
+      { step: 1, text: "Rinse and warm cooked brown lentils in a pan for 2 minutes.", timerMinutes: 2 },
       { step: 2, text: "Chop cucumbers and halve cherry tomatoes." },
       { step: 3, text: "Toss warm lentils with fresh vegetables, parsley, and lemon tahini dressing." },
     ],
@@ -342,7 +342,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     ],
     instructions: [
       { step: 1, text: "Pat salmon dry. Season with sea salt and pepper." },
-      { step: 2, text: "Sear in hot olive oil skin-side down for 4 minutes." },
+      { step: 2, text: "Sear in hot olive oil skin-side down for 4 minutes.", timerMinutes: 4 },
       { step: 3, text: "Flip and cook for 3-4 minutes." },
       { step: 4, text: "Serve with warm quinoa and roasted asparagus." },
     ],
@@ -409,7 +409,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     instructions: [
       { step: 1, text: "Sauté turmeric paste and lemongrass until fragrant in 1 tsp coconut oil." },
       { step: 2, text: "Add coconut milk and pumpkin cubes, simmering for 10 minutes until tender.", timerMinutes: 10 },
-      { step: 3, text: "Fold in tofu cubes and green beans, cooking for another 4 minutes." },
+      { step: 3, text: "Fold in tofu cubes and green beans, cooking for another 4 minutes.", timerMinutes: 4 },
       { step: 4, text: "Serve warm over steamed jasmine rice." },
     ],
     dietaryTags: ["Vegan", "Vegetarian", "Gluten-Free", "Dairy-Free", "Budget-Friendly", "Halal"],
@@ -441,7 +441,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     instructions: [
       { step: 1, text: "Place fish on heatproof dish with ginger strips and scallions." },
       { step: 2, text: "Steam for 8 minutes until tender and opaque.", timerMinutes: 8 },
-      { step: 3, text: "Steam bok choy for 3 minutes alongside the fish." },
+      { step: 3, text: "Steam bok choy for 3 minutes alongside the fish.", timerMinutes: 3 },
       { step: 4, text: "Drizzle with sesame oil and tamari." },
     ],
     dietaryTags: ["Pescatarian", "Gluten-Free", "Dairy-Free", "High-Protein", "Halal"],
@@ -529,7 +529,7 @@ export const MOCK_RECIPES: FoodItem[] = [
       { name: "Sea Salt & Black Pepper", amount: "to taste" },
     ],
     instructions: [
-      { step: 1, text: "Boil eggs for 6.5 minutes, plunge into cold water.", timerMinutes: 7 },
+      { step: 1, text: "Boil eggs for 6.5 minutes, plunge into cold water.", timerMinutes: 6.5 },
       { step: 2, text: "Steam edamame pods for 5 minutes with pinch of salt.", timerMinutes: 5 },
       { step: 3, text: "Peel eggs, slice in half, enjoy fresh." },
     ],

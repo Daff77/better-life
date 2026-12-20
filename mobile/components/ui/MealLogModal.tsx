@@ -42,6 +42,8 @@ import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 export interface MealLogModalProps {
   visible: boolean;
   meal: FoodItem | null;
+  nutritionNotice?: string | null;
+  isModifiedRecipe?: boolean;
   onClose: () => void;
   onSuccess?: (entry: JournalEntry) => void;
 }
@@ -219,6 +221,8 @@ const QUICK_MENU_PRESETS: Record<string, FoodItem[]> = {
 export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   visible,
   meal,
+  nutritionNotice,
+  isModifiedRecipe = false,
   onClose,
   onSuccess,
 }) => {
@@ -309,12 +313,16 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     const key = isDrinkSlot ? "Drink" : selectedMealType || "Breakfast";
     const presets = QUICK_MENU_PRESETS[key] ?? [];
     const list = [...presets, ...recipes.filter((recipe) => recipe.category === key)];
+    // When opened with a modified cooking snapshot, keep it first and exclude the unmodified copy.
+    if (!isSlotTrigger && isModifiedRecipe) {
+      return [meal, ...list.filter((item) => item.id !== meal.id)];
+    }
     // If opened from a specific recipe not in the top presets, put it first
     if (!isSlotTrigger && !list.some((item) => item.id === meal.id)) {
       return [meal, ...list];
     }
     return list;
-  }, [meal, postId, isDrinkSlot, selectedMealType, isSlotTrigger, recipes, favoritesOnly, favorites]);
+  }, [meal, postId, isDrinkSlot, selectedMealType, isSlotTrigger, isModifiedRecipe, recipes, favoritesOnly, favorites]);
 
   const menuImageSources = useMemo(
     () =>
@@ -560,6 +568,18 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                     <View className="p-3 bg-bad-soft rounded-2xl">
                       <AppText weight="semibold" className="text-xs text-bad text-center">
                         {errorMessage}
+                      </AppText>
+                    </View>
+                  )}
+
+                  {Boolean(nutritionNotice) && !isCustomMode && (!activeMeal || activeMeal.id === meal.id) && (
+                    <View
+                      accessibilityRole="alert"
+                      className="p-3 bg-warn-soft border border-warn/20 rounded-2xl flex-row items-start gap-2"
+                    >
+                      <LineIcon name="alert" size={15} color="#8f4e00" />
+                      <AppText weight="medium" className="text-xs text-warn flex-1 leading-relaxed">
+                        {nutritionNotice}
                       </AppText>
                     </View>
                   )}
