@@ -550,9 +550,9 @@ describe("Settings, Profile, BirthDate, Timer Notification Isolation, Dietary Fi
 
       // Custom avoided ingredient & diet filtering works consistently
       const sampleRecipes = [
-        { id: "r1", title: "Sambal Kangkung", dietaryTags: ["Vegan"], ingredients: [{ name: "Kangkung" }, { name: "Terasi bakar" }] },
-        { id: "r2", title: "Tumis Tahu Jamur", dietaryTags: ["Vegan"], ingredients: [{ name: "Tahu" }, { name: "Jamur tiram" }] },
-        { id: "r3", title: "Ayam Panggang", dietaryTags: ["Omnivore"], ingredients: [{ name: "Ayam" }] },
+        { id: "r1", title: "Sambal Kangkung", category: "Lunch", calories: 220, dietaryTags: ["Vegan"], ingredients: [{ name: "Kangkung" }, { name: "Terasi bakar" }] },
+        { id: "r2", title: "Tumis Tahu Jamur", category: "Lunch", calories: 280, dietaryTags: ["Vegan"], ingredients: [{ name: "Tahu" }, { name: "Jamur tiram" }] },
+        { id: "r3", title: "Ayam Panggang", category: "Lunch", calories: 420, dietaryTags: ["Omnivore"], ingredients: [{ name: "Ayam" }] },
       ];
       const eligible = filterEligibleRecipes(sampleRecipes, {
         dietaryRestrictions: [updated.metrics!.dietType],
