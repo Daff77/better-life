@@ -9,6 +9,8 @@ export interface StoredUser {
   email: string;
   phone?: string;
   photoUrl?: string;
+  hasPassword?: boolean;
+  googleLinked?: boolean;
 }
 
 /**
@@ -20,6 +22,9 @@ export interface StoredAccountMeta {
   name: string;
   email: string;
   phone?: string;
+  photoUrl?: string;
+  hasPassword?: boolean;
+  googleLinked?: boolean;
   onboardingCompleted: boolean;
 }
 
@@ -65,6 +70,12 @@ export const sessionStorage = {
       email: session.user.email,
       ...(session.user.phone ? { phone: session.user.phone } : {}),
       ...(session.user.photoUrl ? { photoUrl: session.user.photoUrl } : {}),
+      ...(typeof session.user.hasPassword === "boolean"
+        ? { hasPassword: session.user.hasPassword }
+        : {}),
+      ...(typeof session.user.googleLinked === "boolean"
+        ? { googleLinked: session.user.googleLinked }
+        : {}),
     };
     await setStorageItem(
       SESSION_KEY,
@@ -138,6 +149,9 @@ export const sessionStorage = {
         name: String(item.name || ""),
         email: String(item.email || "").toLowerCase(),
         phone: typeof item.phone === "string" ? item.phone : undefined,
+        photoUrl: typeof item.photoUrl === "string" ? item.photoUrl : undefined,
+        hasPassword: typeof item.hasPassword === "boolean" ? item.hasPassword : undefined,
+        googleLinked: typeof item.googleLinked === "boolean" ? item.googleLinked : undefined,
         onboardingCompleted: Boolean(item.onboardingCompleted),
       }));
     } catch {
@@ -159,6 +173,9 @@ export const sessionStorage = {
       name: meta.name,
       email: normEmail,
       ...(meta.phone ? { phone: meta.phone } : {}),
+      ...(meta.photoUrl ? { photoUrl: meta.photoUrl } : {}),
+      ...(typeof meta.hasPassword === "boolean" ? { hasPassword: meta.hasPassword } : {}),
+      ...(typeof meta.googleLinked === "boolean" ? { googleLinked: meta.googleLinked } : {}),
       onboardingCompleted: Boolean(meta.onboardingCompleted),
     };
     const idx = list.findIndex((a) => a.email.toLowerCase() === normEmail);
@@ -168,6 +185,18 @@ export const sessionStorage = {
       list.push(clean);
     }
     await setStorageItem(ACCOUNT_META_KEY, JSON.stringify(list));
+  },
+
+  async removeAccountMeta(email: string): Promise<void> {
+    const normEmail = email.trim().toLowerCase();
+    if (!normEmail) return;
+    const list = await this.getAccountMetaList();
+    const filtered = list.filter((a) => a.email.toLowerCase() !== normEmail);
+    if (filtered.length === 0) {
+      await deleteStorageItem(ACCOUNT_META_KEY);
+      return;
+    }
+    await setStorageItem(ACCOUNT_META_KEY, JSON.stringify(filtered));
   },
 
   async updateAccountOnboarding(email: string, onboardingCompleted: boolean): Promise<void> {

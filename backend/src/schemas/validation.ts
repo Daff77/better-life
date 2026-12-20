@@ -81,11 +81,35 @@ export const CheckEmailInputSchema = z.object({
 export const GoogleAuthInputSchema = z.object({
   idToken: z.string().min(1).max(16000),
   password: z.string().min(6).max(128).optional(),
+  existingOnly: z.boolean().optional(),
 });
 
 export const UpdateProfileInputSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   phone: z.union([z.literal(""), z.string().trim().min(6).max(30)]).optional(),
+  photoUrl: z
+    .union([
+      z.null(),
+      z.literal(""),
+      SafeImageUrlSchema,
+      z
+        .string()
+        .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/)
+        .max(950_000, "Profile photo data is too large."),
+    ])
+    .optional(),
+});
+
+export const DeleteAccountInputSchema = z.object({
+  confirmation: z
+    .string()
+    .trim()
+    .refine((val) => val.toUpperCase() === "HAPUS AKUN", {
+      message: "Ketik HAPUS AKUN untuk mengonfirmasi penghapusan akun.",
+    }),
+  password: z.string().min(1).max(128).optional(),
+  confirmEmail: z.string().trim().email("Email konfirmasi tidak valid.").max(254).optional(),
+  googleIdToken: z.string().min(1).max(16000).optional(),
 });
 
 export const PersonalizationInputSchema = z.object({
@@ -189,6 +213,7 @@ export const ReminderSettingsInputSchema = z.object({
   eveningJournalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   weeklyWeightEnabled: z.boolean(),
   weeklyWeightTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  cookingTimerAlertEnabled: z.boolean().optional(),
   updatedAt: z.string().max(64).optional(),
 });
 

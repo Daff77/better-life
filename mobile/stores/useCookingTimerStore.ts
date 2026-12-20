@@ -5,6 +5,7 @@ import {
   getStorageItem,
   setStorageItem,
 } from "@/lib/journalStorage";
+import { notificationScheduler } from "@/lib/notificationScheduler";
 import {
   type CookingTimerState,
   MAX_TIMER_MINUTES,
@@ -131,6 +132,41 @@ function toSafeDurationMs(durationMinutes: number): number {
   return Math.round(safeMinutes * 60_000);
 }
 
+function syncTimerAlertSchedule(timer: CookingTimerState): void {
+  try {
+    const { useReminderStore } = require("./useReminderStore") as typeof import("./useReminderStore");
+    const enabled = useReminderStore.getState().cookingTimerAlertEnabled;
+    if (enabled && timer.status === "running" && timer.remainingMs > 0) {
+      void notificationScheduler.scheduleCookingTimerAlert(
+        timer.id,
+        timer.label,
+        timer.remainingMs
+      );
+      return;
+    }
+  } catch {
+    // non-fatal in headless test environments
+  }
+  void notificationScheduler.cancelCookingTimerAlert(timer.id);
+}
+
+export function syncRunningCookingTimerAlerts(enabled: boolean): void {
+  if (!enabled) {
+    void notificationScheduler.cancelAllCookingTimerAlerts();
+    return;
+  }
+  const now = Date.now();
+  for (const timer of Object.values(useCookingTimerStore.getState().timers)) {
+    if (timer.status === "running" && timer.deadlineMs && timer.deadlineMs > now) {
+      void notificationScheduler.scheduleCookingTimerAlert(
+        timer.id,
+        timer.label,
+        timer.deadlineMs - now
+      );
+    }
+  }
+}
+
 export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) => ({
   timers: {},
   focusedTimerByRecipe: {},
@@ -180,6 +216,16 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
         focusedTimerByRecipe: focused,
         isHydrated: true,
       });
+
+      const now = Date.now();
+      for (const timer of Object.values(merged)) {
+        if (timer.status === "running" && timer.deadlineMs && timer.deadlineMs > now) {
+          syncTimerAlertSchedule({
+            ...timer,
+            remainingMs: Math.max(0, timer.deadlineMs - now),
+          });
+        }
+      }
     })().finally(() => {
       if (inflightHydrate && inflightHydrate.revision === rev) {
         inflightHydrate = null;
@@ -193,6 +239,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
   resetForAccountChange: () => {
     hydratedRevision = null;
     inflightHydrate = null;
+    void notificationScheduler.cancelAllCookingTimerAlerts();
     set({
       timers: {},
       focusedTimerByRecipe: {},
@@ -321,6 +368,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
         focusedTimerByRecipe: { ...state.focusedTimerByRecipe, [cleanId]: timerId },
         lastEvent: nextEvent(timerId, "started"),
       });
+      syncTimerAlertSchedule(started);
       void persistTimers(nextTimers, rev);
       return;
     }
@@ -333,6 +381,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
         focusedTimerByRecipe: { ...state.focusedTimerByRecipe, [cleanId]: timerId },
         lastEvent: nextEvent(timerId, paused.status === "completed" ? "completed" : "paused"),
       });
+      syncTimerAlertSchedule(paused);
       void persistTimers(nextTimers, rev);
       return;
     }
@@ -348,6 +397,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
       focusedTimerByRecipe: { ...state.focusedTimerByRecipe, [cleanId]: timerId },
       lastEvent: nextEvent(timerId, kind),
     });
+    syncTimerAlertSchedule(nextTimer);
     void persistTimers(nextTimers, rev);
   },
 
@@ -378,6 +428,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
       },
       lastEvent: nextEvent(timerId, kind),
     });
+    syncTimerAlertSchedule(nextTimer);
     void persistTimers(nextTimers, rev);
   },
 
@@ -393,6 +444,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
       timers: nextTimers,
       lastEvent: nextEvent(timerId, paused.status === "completed" ? "completed" : "paused"),
     });
+    syncTimerAlertSchedule(paused);
     void persistTimers(nextTimers, rev);
   },
 
@@ -408,6 +460,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
       timers: nextTimers,
       lastEvent: nextEvent(timerId, "reset"),
     });
+    syncTimerAlertSchedule(updated);
     void persistTimers(nextTimers, rev);
   },
 
@@ -422,6 +475,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
 
     const nextTimers = { ...state.timers, [timerId]: updated };
     set({ timers: nextTimers });
+    syncTimerAlertSchedule(updated);
     void persistTimers(nextTimers, rev);
   },
 
@@ -437,6 +491,7 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
     for (const [id, timer] of Object.entries(state.timers)) {
       if (timer.recipeId === cleanId) {
         changed = true;
+        void notificationScheduler.cancelCookingTimerAlert(id);
       } else {
         nextTimers[id] = timer;
       }
@@ -463,21 +518,30 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
     const { timers: nextTimers, changed } = reconcileTimerMap(state.timers, nowMs);
     if (!changed) return;
 
-    let completedId: string | null = null;
+    const newlyCompletedIds: string[] = [];
     for (const [id, timer] of Object.entries(nextTimers)) {
       const prev = state.timers[id];
       if (prev && prev.status === "running" && timer.status === "completed") {
-        completedId = id;
-        break;
+        newlyCompletedIds.push(id);
       }
     }
 
+    const latestCompletedId =
+      newlyCompletedIds.length > 0
+        ? newlyCompletedIds[newlyCompletedIds.length - 1]
+        : null;
+
     set({
       timers: nextTimers,
-      lastEvent: completedId ? nextEvent(completedId, "completed") : state.lastEvent,
+      lastEvent: latestCompletedId
+        ? nextEvent(latestCompletedId, "completed")
+        : state.lastEvent,
     });
 
-    if (completedId !== null) {
+    for (const completedId of newlyCompletedIds) {
+      void notificationScheduler.cancelCookingTimerAlert(completedId);
+    }
+    if (changed) {
       void persistTimers(nextTimers, rev);
     }
   },

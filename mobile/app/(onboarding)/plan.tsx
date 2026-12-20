@@ -33,6 +33,14 @@ const SKILL_LABELS: Record<string, string> = {
   High: "Mahir",
 };
 
+const DIET_LABELS: Record<string, string> = {
+  Omnivore: "Omnivora",
+  Mediterranean: "Mediterania",
+  Pescatarian: "Pescatarian",
+  Vegetarian: "Vegetarian",
+  Vegan: "Vegan",
+};
+
 export default function PersonalizedPlanScreen() {
   const router = useRouter();
   const personalization = useOnboardingStore((state) => state.personalization);
@@ -274,7 +282,7 @@ export default function PersonalizedPlanScreen() {
               title="Pola makan"
               right={
                 <AppText weight="semibold" className="text-[13px] text-primary-text">
-                  {personalization.dietType || "Omnivore"}
+                  {DIET_LABELS[personalization.dietType] || personalization.dietType || "Omnivora"}
                 </AppText>
               }
             />

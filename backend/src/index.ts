@@ -18,6 +18,7 @@ import { mealPlansRouter } from "./routes/mealPlans.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
 import { assistantRouter } from "./routes/assistant.js";
+import { webAccountDeletionRouter } from "./routes/accountDeletionWeb.js";
 
 export const app: Express = express();
 
@@ -167,6 +168,8 @@ export function createExpoWebRouter(webRoot: string): express.Router {
   });
   return web;
 }
+
+app.use(webAccountDeletionRouter);
 
 if (process.env.SERVE_EXPO_WEB === "true") {
   const webRoot = path.resolve(__dirname, "../../mobile/dist");

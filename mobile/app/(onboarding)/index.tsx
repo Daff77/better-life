@@ -24,6 +24,7 @@ import {
   MaleIconSvg,
 } from "@/constants/Assets";
 import { Colors } from "@/constants/DesignTokens";
+import { validateBirthDate } from "@/lib/birthDate";
 
 const MONTHS_LIST = [
   "January",
@@ -161,20 +162,9 @@ export default function OnboardingScreen() {
       case 4: {
         const d = parseInt(birthDay, 10);
         const y = parseInt(birthYear, 10);
-        const age = ageOn({ day: d, month: birthMonth, year: y });
-        const monthIdx = MONTHS_LIST.indexOf(birthMonth.trim());
-        if (!birthMonth.trim() || monthIdx === -1) {
-          setStepError("Pilih bulan kelahiran Anda.");
-          return false;
-        }
-        if (!Number.isInteger(y) || (age !== null && (age < 14 || age > 100))) {
-          setStepError("Usia harus berada di antara 14 hingga 100 tahun.");
-          return false;
-        }
-        const maxDaysInMonth = new Date(y, monthIdx + 1, 0).getDate();
-        if (age === null || d < 1 || d > maxDaysInMonth) {
-          const monthLabel = MONTHS_ID[birthMonth.trim()] || birthMonth;
-          setStepError(`Tanggal lahir untuk bulan ${monthLabel} ${y} harus antara 1 hingga ${maxDaysInMonth}.`);
+        const check = validateBirthDate({ day: d, month: birthMonth, year: y });
+        if (!check.valid) {
+          setStepError(check.error);
           return false;
         }
         return true;

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { FoodPost } from "@better-life/shared";
@@ -18,6 +18,12 @@ export default function FoodPostsScreen() {
   const [tab, setTab] = useState<PostView>(
     view === "recipes" || view === "chef" || view === "mine" ? view : "all"
   );
+
+  useEffect(() => {
+    const resolved: PostView =
+      view === "recipes" || view === "chef" || view === "mine" ? view : "all";
+    setTab(resolved);
+  }, [view]);
   const [composer, setComposer] = useState<{
     initialKind: "meal" | "recipe"; canPublishTemplate: boolean;
   } | null>(null);

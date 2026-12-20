@@ -1,7 +1,7 @@
 import { FoodPostLinks } from "@/components/FoodPostLinks";
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { View, ScrollView, FlatList, Image, Platform, Alert, useWindowDimensions } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
@@ -15,9 +15,12 @@ import {
   CreateRecipeModal,
   SkeletonPulse,
 } from "@/components/ui";
+import { isRecipeEligible } from "@better-life/shared";
 import { useRecipes } from "@/hooks/useRecipesQuery";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
+import { useFavoritesStore } from "@/stores/useFavoritesStore";
+import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { Entitlement } from "@/lib/subscriptionDomain";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
@@ -100,6 +103,7 @@ RecipeListItem.displayName = "RecipeListItem";
 
 export default function RecipesScreen() {
   const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
   const { width } = useWindowDimensions();
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
   const isMobileStack = width < 640;
@@ -107,15 +111,65 @@ export default function RecipesScreen() {
 
   const { data: recipes = [], customIds, isLoading, isError, refetch } = useRecipes();
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
+  const favorites = useFavoritesStore((state) => state.favorites);
+  const personalization = useOnboardingStore((state) => state.personalization);
   const hasEntitlement = useSubscriptionStore((state) => state.hasEntitlement);
 
+  const dietaryRestrictions = useMemo(
+    () =>
+      personalization.dietType && personalization.dietType !== "Omnivore"
+        ? [personalization.dietType]
+        : [],
+    [personalization.dietType]
+  );
+  const hasFoodFilterPrefs =
+    dietaryRestrictions.length > 0 || personalization.allergies.length > 0;
+
+  const [onlyMine, setOnlyMine] = useState<boolean>(view === "mine");
+  const [onlySuitable, setOnlySuitable] = useState<boolean>(hasFoodFilterPrefs);
+  const hadFoodFilterPrefsRef = React.useRef<boolean>(hasFoodFilterPrefs);
   const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
 
+  useEffect(() => {
+    if (!hasFoodFilterPrefs) {
+      if (onlySuitable) setOnlySuitable(false);
+    } else if (!hadFoodFilterPrefsRef.current) {
+      setOnlySuitable(true);
+    }
+    hadFoodFilterPrefsRef.current = hasFoodFilterPrefs;
+  }, [hasFoodFilterPrefs, onlySuitable]);
+
+  useEffect(() => {
+    if (view === "mine") {
+      setOnlyMine(true);
+    } else if (view === "all") {
+      setOnlyMine(false);
+    }
+  }, [view]);
+
+  const favoriteIds = useMemo(
+    () => new Set(favorites.map((item) => item.itemId)),
+    [favorites]
+  );
+
   const filteredRecipes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return recipes.filter((r) => {
+      if (onlyMine && !customIds.has(r.id) && !favoriteIds.has(r.id)) {
+        return false;
+      }
+      if (
+        onlySuitable &&
+        hasFoodFilterPrefs &&
+        !isRecipeEligible(r, {
+          allergies: personalization.allergies,
+          dietaryRestrictions,
+        })
+      ) {
+        return false;
+      }
       const matchCat =
         selectedCategory === "Semua" || r.category.toLowerCase() === selectedCategory.toLowerCase();
       const matchSearch =
@@ -126,9 +180,22 @@ export default function RecipesScreen() {
         r.ingredients?.some((ing) => ing.name.toLowerCase().includes(q));
       return matchCat && matchSearch;
     });
-  }, [recipes, selectedCategory, searchQuery]);
+  }, [
+    recipes,
+    onlyMine,
+    onlySuitable,
+    hasFoodFilterPrefs,
+    personalization.allergies,
+    dietaryRestrictions,
+    customIds,
+    favoriteIds,
+    selectedCategory,
+    searchQuery,
+  ]);
 
   const resetFilters = useCallback(() => {
+    setOnlyMine(false);
+    setOnlySuitable(false);
     setSearchQuery("");
     setSelectedCategory("Semua");
   }, []);
@@ -207,6 +274,25 @@ export default function RecipesScreen() {
       />
 
       <View className="mb-3"><FoodPostLinks recipes /></View>
+      <View className="flex-row flex-wrap items-center gap-2 mb-3">
+        <FilterChip
+          label="Semua resep"
+          selected={!onlyMine}
+          onPress={() => setOnlyMine(false)}
+        />
+        <FilterChip
+          label="Resep saya"
+          selected={onlyMine}
+          onPress={() => setOnlyMine(true)}
+        />
+        {hasFoodFilterPrefs && (
+          <FilterChip
+            label="Sesuai diet & alergi"
+            selected={onlySuitable}
+            onPress={() => setOnlySuitable((prev) => !prev)}
+          />
+        )}
+      </View>
       <SearchField
         value={searchQuery}
         onChangeText={setSearchQuery}
@@ -278,7 +364,7 @@ export default function RecipesScreen() {
         )}
       </View>
     </View>
-  ), [searchQuery, selectedCategory]);
+  ), [searchQuery, selectedCategory, onlyMine, onlySuitable, hasFoodFilterPrefs]);
 
   const listEmpty = useMemo(() => (isLoading ? (
     <View className={isMobileStack ? "gap-3.5" : "flex-row flex-wrap -mx-2"}>
@@ -317,6 +403,10 @@ export default function RecipesScreen() {
       <AppText weight="medium" className="text-[13px] text-muted text-center max-w-xs mt-1 mb-4">
         {searchQuery
           ? `Tidak ada resep untuk "${searchQuery}".`
+          : onlySuitable
+          ? "Tidak ada resep yang cocok dengan filter pola makan dan alergi Anda."
+          : onlyMine
+          ? "Belum ada resep pribadi atau favorit tersimpan."
           : `Belum ada resep ${mealLabel(selectedCategory).toLowerCase()}.`}
       </AppText>
       <View className="flex-row flex-wrap items-center justify-center gap-2">
@@ -330,7 +420,7 @@ export default function RecipesScreen() {
         />
       </View>
     </Surface>
-  )), [isLoading, isMobileStack, isError, searchQuery, selectedCategory, refetch, resetFilters]);
+  )), [isLoading, isMobileStack, isError, searchQuery, onlySuitable, onlyMine, selectedCategory, refetch, resetFilters]);
 
   const contentContainerStyle = useMemo(
     () => ({

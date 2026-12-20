@@ -116,8 +116,46 @@ def check_layout(browser, origin, captures):
 
     for width, height in [(320, 568), (360, 640), (360, 800), (412, 915)]:
         page.set_viewport_size({"width": width, "height": height})
+        page.goto(origin + "/profile")
+        gear = page.get_by_label("Pengaturan", exact=True).first
+        gear.wait_for()
+        page.wait_for_timeout(450)
+        record(f"{width}x{height}-profile", reachable(gear), gear.bounding_box())
+        gear.click()
+        page.wait_for_url("**/settings")
+        logout = page.get_by_label("Keluar akun", exact=True).last
+        logout.wait_for()
+        page.wait_for_timeout(600)
+        record(f"{width}x{height}-settings", reachable(logout), logout.bounding_box())
+        if width == 320:
+            for title, target in [
+                ("Pola makan dan alergi", "food-preferences"),
+                ("Pengingat", "reminders"),
+                ("Langkah dan perangkat", "steps"),
+                ("Akun dan data", "account-data"),
+                ("Bantuan", "help"),
+            ]:
+                page.get_by_label(title, exact=True).last.click()
+                page.wait_for_url("**/" + target)
+                page.wait_for_timeout(550)
+                record(f"320-{target}", not errors and page.evaluate(
+                    "document.documentElement.scrollWidth <= innerWidth"
+                ), errors.copy())
+                if target == "food-preferences":
+                    page.get_by_label("Masukkan bahan yang dihindari", exact=True).last.fill("daun ketumbar")
+                    page.get_by_label("Tambahkan bahan yang dihindari", exact=True).last.click()
+                    page.get_by_label("Simpan pola makan dan alergi", exact=True).last.click()
+                    page.get_by_text("Preferensi disimpan.", exact=False).last.wait_for()
+                    page.reload()
+                    ingredient = page.get_by_label("Hapus daun ketumbar dari bahan yang dihindari", exact=True).last
+                    ingredient.wait_for()
+                    ingredient.click()
+                    page.get_by_label("Simpan pola makan dan alergi", exact=True).last.click()
+                    page.get_by_text("Preferensi disimpan.", exact=False).last.wait_for()
+                page.go_back()
+                page.wait_for_url("**/settings")
         for flow, route, action in [
-            ("target", "profile", "Ubah target"),
+            ("target", "profile", "Ubah data dan target"),
             ("meal", "meals", "Catat Greek-Yogurt Berry Parfait"),
             ("manual", "meals", "Catat Greek-Yogurt Berry Parfait"),
         ]:

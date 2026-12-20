@@ -10,6 +10,15 @@ export const AuthUserSchema = z.object({
   name: z.string().min(2, "Name must have at least 2 characters"),
   email: z.string().email("Invalid email address"),
   phone: z.string().optional(),
+  photoUrl: z
+    .string()
+    .max(960_000)
+    .refine((val) => isSafeImageUrl(val, { allowDataImage: true, allowHttpLocalhost: true, maxLength: 960_000 }), {
+      message: "URL foto profil tidak valid.",
+    })
+    .optional(),
+  hasPassword: z.boolean().optional(),
+  googleLinked: z.boolean().optional(),
   isAuthenticated: z.boolean().default(false),
 });
 

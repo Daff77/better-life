@@ -21,6 +21,7 @@ export async function activateAccount(email?: string) {
   const { useReminderStore } = require("../stores/useReminderStore");
   const { useFavoritesStore } = require("../stores/useFavoritesStore");
   const { useCookingTimerStore } = require("../stores/useCookingTimerStore");
+  const { useStepTrackerStore } = require("../stores/useStepTrackerStore");
 
   // Synchronous store resets before any async boundary prevent stale-account flashes
   useJournalStore.setState(useJournalStore.getInitialState());
@@ -28,6 +29,7 @@ export async function activateAccount(email?: string) {
   useCustomRecipesStore.setState(useCustomRecipesStore.getInitialState());
   useAnalyticsStore.setState(useAnalyticsStore.getInitialState());
   useMealPlannerStore.setState(useMealPlannerStore.getInitialState());
+  useStepTrackerStore.setState(useStepTrackerStore.getInitialState());
   useSubscriptionStore.getState().resetState();
   useFavoritesStore.getState().resetForLogout();
   useCookingTimerStore.getState().resetForAccountChange();
@@ -44,7 +46,8 @@ export async function activateAccount(email?: string) {
   if (email) {
     hydrationTasks.push(
       useReminderStore.getState().hydrateForAccount(),
-      useFavoritesStore.getState().hydrateForAccount()
+      useFavoritesStore.getState().hydrateForAccount(),
+      useCookingTimerStore.getState().hydrate()
     );
   } else {
     hydrationTasks.push(useReminderStore.getState().resetForLogout());

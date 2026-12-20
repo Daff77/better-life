@@ -34,8 +34,14 @@ import {
   WaterIntervalHours,
   CustomTimeTarget,
 } from "@/stores/useReminderStore";
+import { useCookingTimerStore } from "@/stores/useCookingTimerStore";
 import { useJournalStore } from "@/stores/useJournalStore";
 import { computeAdaptiveReminderInsight } from "@/lib/adaptiveReminderDomain";
+import {
+  formatTimerDisplay,
+  getTimerDisplaySeconds,
+  getTimerStatusLabel,
+} from "@/lib/cookingTimer";
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
 
@@ -264,7 +270,16 @@ export default function RemindersScreen() {
     setOtherReminderTime,
     setEveningJournalEnabled,
     setWeeklyWeightEnabled,
+    cookingTimerAlertEnabled,
+    setCookingTimerAlertEnabled,
   } = useReminderStore();
+
+  const cookingTimers = useCookingTimerStore((state) => state.timers);
+  const hydrateTimers = useCookingTimerStore((state) => state.hydrate);
+  const reconcileTimers = useCookingTimerStore((state) => state.reconcileAll);
+  const pauseTimerById = useCookingTimerStore((state) => state.pauseTimerById);
+  const startOrResumeTimer = useCookingTimerStore((state) => state.startOrResumeTimer);
+  const resetTimerById = useCookingTimerStore((state) => state.resetTimerById);
 
   const journals = useJournalStore((state) => state.journals);
 
@@ -273,14 +288,42 @@ export default function RemindersScreen() {
   const [selectedMinute, setSelectedMinute] = useState(0);
   const [isRequestingPerm, setIsRequestingPerm] = useState(false);
   const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const activeCookingTimers = useMemo(
+    () =>
+      Object.values(cookingTimers)
+        .filter((t) => t.status === "running" || t.status === "paused")
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs),
+    [cookingTimers]
+  );
+
+  const hasRunningCookingTimer = useMemo(
+    () => activeCookingTimers.some((t) => t.status === "running"),
+    [activeCookingTimers]
+  );
 
   useEffect(() => {
+    void hydrateTimers();
     void refreshNotificationStatus();
     const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") void refreshNotificationStatus();
+      if (state === "active") {
+        void refreshNotificationStatus();
+        reconcileTimers(Date.now());
+      }
     });
     return () => listener.remove();
-  }, [refreshNotificationStatus]);
+  }, [refreshNotificationStatus, hydrateTimers, reconcileTimers]);
+
+  useEffect(() => {
+    if (!hasRunningCookingTimer) return;
+    const interval = setInterval(() => {
+      const currentNow = Date.now();
+      setNowMs(currentNow);
+      reconcileTimers(currentNow);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [hasRunningCookingTimer, reconcileTimers]);
 
   const adaptiveInsight = useMemo(
     () =>
@@ -357,7 +400,7 @@ export default function RemindersScreen() {
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas" testID="reminders-screen">
       <Header
-        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/profile")}
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/settings" as any)}
         title="Pengingat"
         rightComponent={
           <StatusPill
@@ -603,6 +646,108 @@ export default function RemindersScreen() {
                   })
                 }
               />
+            </Surface>
+          </FadeInView>
+
+          {/* Cooking Timer Section */}
+          <FadeInView index={5}>
+            <Surface>
+              <View className="flex-row items-center justify-between gap-3 mb-2">
+                <View className="flex-row items-center gap-3 flex-1 min-w-0">
+                  <RowIcon icon="clock" tone={cookingTimerAlertEnabled ? "amber" : "plain"} />
+                  <View className="flex-1 min-w-0">
+                    <AppText weight="semibold" className="text-[15px] text-ink">
+                      Timer memasak
+                    </AppText>
+                    <AppText weight="medium" className="text-[12.5px] text-muted mt-0.5">
+                      Notifikasi saat hitungan mundur resep selesai
+                    </AppText>
+                  </View>
+                </View>
+                <ToggleSwitch
+                  value={cookingTimerAlertEnabled !== false}
+                  onValueChange={setCookingTimerAlertEnabled}
+                  accessibilityLabel="Aktifkan notifikasi timer memasak"
+                />
+              </View>
+
+              {activeCookingTimers.length > 0 ? (
+                <View className="mt-2 pt-3 border-t border-line gap-2.5">
+                  {activeCookingTimers.map((timer) => {
+                    const effectiveRemaining =
+                      timer.status === "running" && timer.deadlineMs
+                        ? Math.max(0, timer.deadlineMs - nowMs)
+                        : timer.remainingMs;
+                    const display = formatTimerDisplay(
+                      getTimerDisplaySeconds({ ...timer, remainingMs: effectiveRemaining })
+                    );
+                    return (
+                      <View
+                        key={timer.id}
+                        className="p-3 rounded-2xl bg-card-2 border border-line flex-row items-center justify-between gap-2.5"
+                      >
+                        <PressableScale
+                          onPress={() =>
+                            router.push({
+                              pathname: "/(app)/recipe-detail",
+                              params: { id: timer.recipeId },
+                            })
+                          }
+                          className="flex-1 min-w-0 min-h-[44px] justify-center"
+                          accessibilityRole="button"
+                          accessibilityLabel={`Buka resep ${timer.label}`}
+                        >
+                          <AppText weight="bold" className="text-[18px] text-ink" style={tnum}>
+                            {display}
+                          </AppText>
+                          <AppText weight="medium" className="text-xs text-muted" numberOfLines={1}>
+                            {timer.label} · {getTimerStatusLabel(timer.status)}
+                          </AppText>
+                        </PressableScale>
+
+                        <View className="flex-row items-center gap-1.5">
+                          <PillButton
+                            size="sm"
+                            variant="soft"
+                            icon={timer.status === "running" ? "pause" : "play"}
+                            label={timer.status === "running" ? "Jeda" : "Lanjut"}
+                            onPress={() =>
+                              timer.status === "running"
+                                ? pauseTimerById(timer.id)
+                                : startOrResumeTimer(timer.id)
+                            }
+                            accessibilityLabel={
+                              timer.status === "running"
+                                ? `Jeda ${timer.label}`
+                                : `Lanjutkan ${timer.label}`
+                            }
+                          />
+                          <PillButton
+                            size="sm"
+                            variant="plain"
+                            icon="refresh"
+                            label="Reset"
+                            onPress={() => resetTimerById(timer.id)}
+                            accessibilityLabel={`Reset ${timer.label}`}
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : (
+                <View className="mt-2 pt-3 border-t border-line flex-row items-center justify-between gap-3">
+                  <AppText weight="medium" className="text-xs text-muted flex-1">
+                    Belum ada timer memasak yang berjalan.
+                  </AppText>
+                  <PillButton
+                    size="sm"
+                    variant="soft"
+                    label="Buka resep"
+                    onPress={() => router.push("/(app)/(tabs)/recipes")}
+                  />
+                </View>
+              )}
             </Surface>
           </FadeInView>
         </View>

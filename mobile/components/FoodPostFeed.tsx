@@ -189,6 +189,10 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
   const [activePostId, setActivePostId] = useState<string | null>(null);
   const revision = accountRevision();
   const client = useQueryClient();
+
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView]);
   useEffect(() => {
     const id = setTimeout(() => setTerm(search.trim()), 300);
     return () => clearTimeout(id);

@@ -43,6 +43,7 @@ const BackupReminderSchema = z.object({
   eveningJournalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   weeklyWeightEnabled: z.boolean(),
   weeklyWeightTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  cookingTimerAlertEnabled: z.boolean().optional(),
   updatedAt: z.string().optional(),
 });
 

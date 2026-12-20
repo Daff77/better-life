@@ -16,8 +16,16 @@ import {
   LoginInputSchema,
   CheckEmailInputSchema,
   GoogleAuthInputSchema,
+  DeleteAccountInputSchema,
 } from "../schemas/validation.js";
-import { userRepository, profileRepository } from "../repositories/index.js";
+import { isSafeImageUrl } from "@better-life/shared";
+import {
+  userRepository,
+  profileRepository,
+  subscriptionRepository,
+  serializeAuthUser,
+} from "../repositories/index.js";
+import { subscriptionService } from "../services/subscriptionService.js";
 import { env } from "../config/env.js";
 import { authMiddleware, issueSession, revokeSession } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
@@ -71,6 +79,37 @@ const loginLimit = rateLimit({
   },
   skip: () => env.NODE_ENV === "test",
 });
+
+const deleteAccountLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user!.userId,
+  message: {
+    error: "Too Many Requests",
+    message: "Terlalu banyak percobaan penghapusan akun. Coba lagi setelah 15 menit.",
+  },
+  skip: () => env.NODE_ENV === "test",
+});
+
+export const ACCOUNT_DELETION_POLICY = {
+  confirmationPhrase: "HAPUS AKUN",
+  timeframe: "Segera (real-time) di server Better Life dan perangkat aktif setelah konfirmasi disetujui.",
+  deletedData: [
+    "Data akun dan identitas (nama, email, nomor telepon, foto profil, kredensial sandi, dan tautan Google)",
+    "Sesi login aktif dan token autentikasi di server",
+    "Profil kesehatan, tanggal lahir, tinggi, berat, target berat, preferensi pola makan, dan alergi",
+    "Jurnal makan harian, log aktivitas dan langkah, favorit, rencana makan, pengingat, serta riwayat obrolan asisten",
+    "Postingan komunitas makanan, komentar, penilaian, laporan, dan preferensi komunitas milik akun",
+  ],
+  retainedData: [
+    "Catatan audit transaksi pembayaran dan webhook yang telah dianonimkan (user_id dihapus dan email/nama/telepon dibersihkan) untuk keperluan akuntansi, pajak, dan pencegahan penipuan.",
+    "Riwayat transaksi pada penyedia pembayaran eksternal (Google Play, Apple App Store, atau Stripe) disimpan oleh penyedia masing-masing sesuai kebijakan privasi mereka.",
+  ],
+  subscriptionNotice:
+    "Menghapus akun Better Life tidak otomatis membatalkan langganan berbayar di Google Play Store atau Apple App Store. Batalkan langganan aktif langsung di toko aplikasi agar tidak tertagih otomatis.",
+};
 
 authRouter.post("/email-verification", verificationLimit, asyncHandler(async (req, res) => {
   const { email } = CheckEmailInputSchema.parse(req.body);
@@ -154,12 +193,7 @@ authRouter.post(
 
     return res.status(201).json({
       message: "User registered successfully",
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        phone: newUser.phone,
-      },
+      user: serializeAuthUser(newUser),
       onboardingCompleted: false,
       token,
     });
@@ -209,12 +243,7 @@ authRouter.post(
 
     return res.json({
       message: "Login successful",
-      user: {
-        id: matchedUser.id,
-        name: matchedUser.name,
-        email: matchedUser.email,
-        phone: matchedUser.phone,
-      },
+      user: serializeAuthUser(matchedUser),
       onboardingCompleted: Boolean(profile?.onboardingCompleted),
       profile: profile || null,
       token,
@@ -261,7 +290,19 @@ authRouter.post(
         .json({ error: "Unauthorized", message: "Google account does not match." });
     }
 
+    const safeGooglePhoto =
+      photoUrl && isSafeImageUrl(photoUrl, { allowHttpLocalhost: env.NODE_ENV !== "production" })
+        ? photoUrl
+        : null;
+
     if (!matchedUser) {
+      if (parseResult.data.existingOnly) {
+        return res.status(404).json({
+          error: "Not Found",
+          code: "ACCOUNT_NOT_FOUND",
+          message: "Akun Better Life yang terhubung dengan Google ini tidak ditemukan atau sudah dihapus.",
+        });
+      }
       isNewUser = true;
       const dummyHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
       try {
@@ -271,6 +312,8 @@ authRouter.post(
           email: normalizedEmail,
           phone: "",
           passwordHash: dummyHash,
+          hasPassword: false,
+          photoUrl: safeGooglePhoto,
           googleSubject: identity.sub,
         });
       } catch (err) {
@@ -283,6 +326,12 @@ authRouter.post(
         throw err;
       }
     } else if (!matchedUser.googleSubject) {
+      if (parseResult.data.existingOnly) {
+        return res.status(409).json({
+          code: "GOOGLE_LINK_REAUTH_REQUIRED",
+          message: "Email ini terdaftar dengan kata sandi. Silakan masuk menggunakan email dan kata sandi pada formulir di atas.",
+        });
+      }
       const password = parseResult.data.password;
       if (!password || !(await bcrypt.compare(password, matchedUser.passwordHash))) {
         return res.status(409).json({
@@ -298,18 +347,17 @@ authRouter.post(
       matchedUser = linked;
     }
 
+    if (!isNewUser && !matchedUser.photoUrl && safeGooglePhoto) {
+      const withPhoto = await userRepository.update(matchedUser.id, { photoUrl: safeGooglePhoto });
+      if (withPhoto) matchedUser = withPhoto;
+    }
+
     const profile = await profileRepository.findByUserId(matchedUser.id);
     const token = await issueSession(req, res, matchedUser.id, matchedUser.email);
 
     return res.json({
       message: "Google login successful",
-      user: {
-        id: matchedUser.id,
-        name: matchedUser.name,
-        email: matchedUser.email,
-        phone: matchedUser.phone,
-        photoUrl: photoUrl || undefined,
-      },
+      user: serializeAuthUser(matchedUser),
       isNewUser,
       onboardingCompleted: Boolean(profile?.onboardingCompleted),
       profile: profile || null,
@@ -341,14 +389,135 @@ authRouter.get(
     const profile = await profileRepository.findByUserId(userId);
 
     return res.json({
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-      },
+      user: serializeAuthUser(user),
       onboardingCompleted: Boolean(profile?.onboardingCompleted),
       profile: profile || null,
     });
   })
 );
+
+authRouter.get("/account/deletion-info", (_req, res) => {
+  return res.json(ACCOUNT_DELETION_POLICY);
+});
+
+const handleDeleteAccount = asyncHandler(async (req: Request, res: Response) => {
+  const parseResult = DeleteAccountInputSchema.safeParse(req.body ?? {});
+  if (!parseResult.success) {
+    return res.status(400).json({
+      error: "Validation Error",
+      message: "Ketik HAPUS AKUN untuk mengonfirmasi penghapusan akun.",
+      details: parseResult.error.flatten(),
+    });
+  }
+
+  const userId = req.user!.userId;
+  const user = await userRepository.findById(userId);
+  if (!user) {
+    return res.status(404).json({
+      error: "Not Found",
+      message: "Akun tidak ditemukan.",
+    });
+  }
+
+  const { password, confirmEmail, googleIdToken } = parseResult.data;
+  const hasLocalPassword = user.hasPassword !== false;
+
+  let verifiedIdentity = false;
+  if (googleIdToken) {
+    if (!user.googleSubject) {
+      return res.status(401).json({
+        error: "Unauthorized",
+        code: "REAUTH_REQUIRED",
+        message: "Token Google tidak terkait dengan akun ini.",
+      });
+    }
+    try {
+      const identity = await googleIdentity.verify(googleIdToken);
+      if (identity.sub !== user.googleSubject) {
+        return res.status(401).json({
+          error: "Unauthorized",
+          code: "REAUTH_REQUIRED",
+          message: "Akun Google tidak cocok dengan akun yang sedang masuk.",
+        });
+      }
+      verifiedIdentity = true;
+    } catch {
+      return res.status(401).json({
+        error: "Unauthorized",
+        code: "REAUTH_REQUIRED",
+        message: "Verifikasi identitas Google gagal atau kedaluwarsa.",
+      });
+    }
+  }
+
+  if (hasLocalPassword) {
+    if (!verifiedIdentity && password) {
+      try {
+        verifiedIdentity = await bcrypt.compare(password, user.passwordHash);
+      } catch {
+        verifiedIdentity = false;
+      }
+    }
+    if (!verifiedIdentity) {
+      return res.status(401).json({
+        error: "Unauthorized",
+        code: "REAUTH_REQUIRED",
+        message: "Masukkan kata sandi akun yang benar untuk menghapus akun secara permanen.",
+      });
+    }
+  } else {
+    if (!verifiedIdentity && confirmEmail) {
+      verifiedIdentity = confirmEmail.trim().toLowerCase() === user.email.trim().toLowerCase();
+    }
+    if (!verifiedIdentity) {
+      return res.status(401).json({
+        error: "Unauthorized",
+        code: "REAUTH_REQUIRED",
+        message: "Masukkan alamat email akun yang terdaftar untuk mengonfirmasi penghapusan akun.",
+      });
+    }
+  }
+
+  const existingSub = await subscriptionRepository.findByUserId(userId);
+  if (
+    existingSub &&
+    existingSub.billingProvider === "stripe" &&
+    existingSub.status === "premium_active" &&
+    !existingSub.cancelAtPeriodEnd &&
+    existingSub.planId !== "lifetime" &&
+    /^sub_[A-Za-z0-9_]+$/.test(existingSub.externalSubscriptionId ?? "")
+  ) {
+    try {
+      await subscriptionService.cancelSubscription(userId, "Account deleted by user");
+    } catch (err) {
+      if (env.NODE_ENV !== "test") {
+        console.warn("[auth/delete-account] Best-effort Stripe cancellation failed", {
+          userId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
+  const result = await userRepository.deleteAccount(userId);
+  if (!result.deleted) {
+    return res.status(404).json({
+      error: "Not Found",
+      message: "Akun sudah dihapus atau tidak ditemukan.",
+    });
+  }
+
+  await revokeSession(req, res);
+
+  return res.json({
+    deleted: true,
+    deletedAt: new Date().toISOString(),
+    message: "Akun Better Life dan seluruh data pribadi Anda telah dihapus permanen.",
+    retainedData: ACCOUNT_DELETION_POLICY.retainedData,
+    subscriptionNotice: ACCOUNT_DELETION_POLICY.subscriptionNotice,
+    timeframe: ACCOUNT_DELETION_POLICY.timeframe,
+  });
+});
+
+authRouter.delete("/account", authMiddleware, deleteAccountLimit, handleDeleteAccount);
+authRouter.post("/account/delete", authMiddleware, deleteAccountLimit, handleDeleteAccount);

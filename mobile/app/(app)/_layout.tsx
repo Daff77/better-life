@@ -56,6 +56,10 @@ export default function AppLayout() {
         <Stack.Screen name="community" options={{ headerShown: false }} />
         <Stack.Screen name="reminders" options={{ headerShown: false }} />
         <Stack.Screen name="steps" options={{ headerShown: false }} />
+        <Stack.Screen name="settings" options={{ headerShown: false }} />
+        <Stack.Screen name="food-preferences" options={{ headerShown: false }} />
+        <Stack.Screen name="account-data" options={{ headerShown: false }} />
+        <Stack.Screen name="help" options={{ headerShown: false }} />
         <Stack.Screen name="upgrade" options={{ headerShown: false, presentation: "modal" }} />
       </Stack>
     </View>

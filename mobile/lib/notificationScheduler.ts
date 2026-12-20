@@ -1,3 +1,5 @@
+import { accountRevision } from "./accountScope";
+
 function getPlatformOS(): "ios" | "android" | "web" {
   try {
     const os = require("react-native")?.Platform?.OS;
@@ -29,6 +31,7 @@ export interface ReminderScheduleConfig {
   eveningJournalTime: string;
   weeklyWeightEnabled: boolean;
   weeklyWeightTime: string;
+  cookingTimerAlertEnabled?: boolean;
 }
 
 export type NotificationPermissionState = "granted" | "denied" | "undetermined" | "unsupported";
@@ -58,6 +61,9 @@ export interface NotificationAdapter {
   requestPermission: () => Promise<NotificationPermissionState>;
   cancelAll: () => Promise<void>;
   scheduleSpecs: (specs: ScheduledNotificationSpec[]) => Promise<number>;
+  scheduleCookingTimer?: (timerId: string, label: string, delayMs: number) => Promise<void>;
+  cancelCookingTimer?: (timerId: string) => Promise<void>;
+  cancelAllCookingTimers?: () => Promise<void>;
 }
 
 function parseTimeString(value: string): { hour: number; minute: number } {
@@ -202,6 +208,15 @@ function scheduleWebReminder(spec: ScheduledNotificationSpec) {
 
 let handlerConfigured = false;
 const ANDROID_CHANNEL_ID = "betterlife-reminders";
+const ANDROID_COOKING_CHANNEL_ID = "betterlife-cooking-timers";
+export const COOKING_TIMER_NOTIFICATION_PREFIX = "betterlife-cook-";
+const trackedReminderNotificationIds = new Set<string>();
+
+function isCookingTimerNotificationEntry(item: any): boolean {
+  const id = typeof item?.identifier === "string" ? item.identifier : "";
+  const kind = item?.content?.data?.kind;
+  return id.startsWith(COOKING_TIMER_NOTIFICATION_PREFIX) || kind === "cooking_timer";
+}
 
 function loadExpoNotifications(): any | null {
   if (getPlatformOS() === "web") return null;
@@ -354,7 +369,34 @@ const defaultAdapter: NotificationAdapter = {
     const Notifications = loadExpoNotifications();
     if (!Notifications) return;
     try {
-      await Notifications.cancelAllScheduledNotificationsAsync();
+      if (
+        typeof Notifications.getAllScheduledNotificationsAsync === "function" &&
+        typeof Notifications.cancelScheduledNotificationAsync === "function"
+      ) {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        const idsToCancel = new Set<string>(trackedReminderNotificationIds);
+        if (Array.isArray(scheduled)) {
+          for (const item of scheduled) {
+            if (!isCookingTimerNotificationEntry(item) && typeof item?.identifier === "string" && item.identifier) {
+              idsToCancel.add(item.identifier);
+            }
+          }
+        }
+        trackedReminderNotificationIds.clear();
+        for (const id of idsToCancel) {
+          await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+        }
+        return;
+      }
+      if (typeof Notifications.cancelScheduledNotificationAsync === "function" && trackedReminderNotificationIds.size > 0) {
+        const ids = Array.from(trackedReminderNotificationIds);
+        trackedReminderNotificationIds.clear();
+        for (const id of ids) {
+          await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+        }
+        return;
+      }
+      await Notifications.cancelAllScheduledNotificationsAsync?.();
     } catch {
       // Ignore if native module unavailable in test runner
     }
@@ -408,16 +450,19 @@ const defaultAdapter: NotificationAdapter = {
                 channelId: currentOS === "android" ? ANDROID_CHANNEL_ID : undefined,
               };
 
-        await Notifications.scheduleNotificationAsync({
+        const scheduledId = await Notifications.scheduleNotificationAsync({
           identifier: `betterlife-${spec.key}`,
           content: {
             title: spec.title,
             body: spec.body,
             sound: "default",
-            data: { reminderKey: spec.key },
+            data: { reminderKey: spec.key, kind: "reminder" },
           },
           trigger,
         });
+        trackedReminderNotificationIds.add(
+          typeof scheduledId === "string" && scheduledId ? scheduledId : `betterlife-${spec.key}`
+        );
         scheduled++;
       } catch {
         // Continue scheduling remaining items if one trigger fails on specific OS version
@@ -435,6 +480,10 @@ export function setNotificationAdapterForTests(adapter: NotificationAdapter | nu
 }
 
 let scheduleChain: Promise<unknown> = Promise.resolve();
+const activeCookingNotificationIds = new Map<string, string>();
+const activeCookingWebTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let cookingGlobalSeq = 0;
+const cookingTimerOpSeq = new Map<string, number>();
 
 export const notificationScheduler = {
   getPlatformSupport(): PlatformNotificationSupport {
@@ -449,7 +498,192 @@ export const notificationScheduler = {
     return activeAdapter.requestPermission();
   },
 
+  async scheduleCookingTimerAlert(
+    timerId: string,
+    label: string,
+    delayMs: number
+  ): Promise<void> {
+    const rev = accountRevision();
+    const opSeq = (cookingTimerOpSeq.get(timerId) ?? 0) + 1;
+    cookingTimerOpSeq.set(timerId, opSeq);
+    const globalSeq = cookingGlobalSeq;
+    const isStale = () =>
+      rev !== accountRevision() ||
+      globalSeq !== cookingGlobalSeq ||
+      cookingTimerOpSeq.get(timerId) !== opSeq;
+
+    // Clear prior alert without bumping opSeq again
+    const existingWeb = activeCookingWebTimers.get(timerId);
+    if (existingWeb) {
+      clearTimeout(existingWeb);
+      activeCookingWebTimers.delete(timerId);
+    }
+    if (typeof activeAdapter.cancelCookingTimer === "function") {
+      await activeAdapter.cancelCookingTimer(timerId).catch(() => undefined);
+    } else {
+      const prevNativeId = activeCookingNotificationIds.get(timerId);
+      activeCookingNotificationIds.delete(timerId);
+      const Notifications = loadExpoNotifications();
+      if (Notifications?.cancelScheduledNotificationAsync) {
+        if (prevNativeId) {
+          await Notifications.cancelScheduledNotificationAsync(prevNativeId).catch(() => undefined);
+        }
+        await Notifications.cancelScheduledNotificationAsync(
+          `${COOKING_TIMER_NOTIFICATION_PREFIX}${timerId}`
+        ).catch(() => undefined);
+      }
+    }
+
+    if (isStale() || !Number.isFinite(delayMs) || delayMs < 500) return;
+
+    if (typeof activeAdapter.scheduleCookingTimer === "function") {
+      await activeAdapter.scheduleCookingTimer(timerId, label, delayMs).catch(() => undefined);
+      if (isStale() && typeof activeAdapter.cancelCookingTimer === "function") {
+        await activeAdapter.cancelCookingTimer(timerId).catch(() => undefined);
+      }
+      return;
+    }
+
+    const currentOS = getPlatformOS();
+    if (currentOS === "web") {
+      if (
+        typeof globalThis !== "undefined" &&
+        "Notification" in globalThis &&
+        globalThis.Notification?.permission === "granted"
+      ) {
+        const handle = setTimeout(() => {
+          if (activeCookingWebTimers.get(timerId) === handle) {
+            activeCookingWebTimers.delete(timerId);
+          }
+          if (isStale() || globalThis.Notification?.permission !== "granted") return;
+          try {
+            new globalThis.Notification("Timer Memasak Selesai", {
+              body: `${label} sudah selesai.`,
+              tag: `${COOKING_TIMER_NOTIFICATION_PREFIX}${timerId}`,
+            });
+          } catch {
+            // Browser suppressed notification
+          }
+        }, delayMs);
+        activeCookingWebTimers.set(timerId, handle);
+      }
+      return;
+    }
+
+    const permission = await this.getPermissionStatus();
+    if (isStale() || permission !== "granted") return;
+
+    const Notifications = loadExpoNotifications();
+    if (!Notifications?.scheduleNotificationAsync) return;
+
+    try {
+      if (currentOS === "android" && Notifications.setNotificationChannelAsync) {
+        await Notifications.setNotificationChannelAsync(ANDROID_COOKING_CHANNEL_ID, {
+          name: "Timer Memasak Better Life",
+          importance: Notifications.AndroidImportance?.HIGH ?? 4,
+          vibrationPattern: [0, 250, 120, 250],
+          sound: "default",
+        }).catch(() => undefined);
+        if (isStale()) return;
+      }
+
+      const deterministicId = `${COOKING_TIMER_NOTIFICATION_PREFIX}${timerId}`;
+      const id = await Notifications.scheduleNotificationAsync({
+        identifier: deterministicId,
+        content: {
+          title: "Timer Memasak Selesai",
+          body: `${label} sudah selesai.`,
+          sound: true,
+          data: { kind: "cooking_timer", timerId },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes?.TIME_INTERVAL ?? "timeInterval",
+          seconds: Math.max(1, Math.ceil(delayMs / 1000)),
+          repeats: false,
+          ...(currentOS === "android" ? { channelId: ANDROID_COOKING_CHANNEL_ID } : {}),
+        },
+      });
+      const resolvedId = typeof id === "string" && id ? id : deterministicId;
+      if (isStale()) {
+        await Notifications.cancelScheduledNotificationAsync?.(resolvedId).catch(() => undefined);
+        await Notifications.cancelScheduledNotificationAsync?.(deterministicId).catch(() => undefined);
+        return;
+      }
+      activeCookingNotificationIds.set(timerId, resolvedId);
+    } catch {
+      // Non-fatal
+    }
+  },
+
+  async cancelCookingTimerAlert(timerId: string): Promise<void> {
+    cookingTimerOpSeq.set(timerId, (cookingTimerOpSeq.get(timerId) ?? 0) + 1);
+    const webHandle = activeCookingWebTimers.get(timerId);
+    if (webHandle) {
+      clearTimeout(webHandle);
+      activeCookingWebTimers.delete(timerId);
+    }
+    if (typeof activeAdapter.cancelCookingTimer === "function") {
+      await activeAdapter.cancelCookingTimer(timerId).catch(() => undefined);
+      return;
+    }
+    const nativeId = activeCookingNotificationIds.get(timerId);
+    activeCookingNotificationIds.delete(timerId);
+    const Notifications = loadExpoNotifications();
+    if (Notifications?.cancelScheduledNotificationAsync) {
+      if (nativeId) {
+        await Notifications.cancelScheduledNotificationAsync(nativeId).catch(() => undefined);
+      }
+      await Notifications.cancelScheduledNotificationAsync(
+        `${COOKING_TIMER_NOTIFICATION_PREFIX}${timerId}`
+      ).catch(() => undefined);
+    }
+  },
+
+  async cancelAllCookingTimerAlerts(): Promise<void> {
+    cookingGlobalSeq += 1;
+    for (const [id, webHandle] of Array.from(activeCookingWebTimers.entries())) {
+      clearTimeout(webHandle);
+      activeCookingWebTimers.delete(id);
+    }
+    if (typeof activeAdapter.cancelAllCookingTimers === "function") {
+      await activeAdapter.cancelAllCookingTimers().catch(() => undefined);
+      return;
+    }
+    const idsToCancel = new Set<string>(activeCookingNotificationIds.values());
+    for (const timerId of activeCookingNotificationIds.keys()) {
+      idsToCancel.add(`${COOKING_TIMER_NOTIFICATION_PREFIX}${timerId}`);
+    }
+    activeCookingNotificationIds.clear();
+
+    const Notifications = loadExpoNotifications();
+    if (!Notifications?.cancelScheduledNotificationAsync) return;
+    try {
+      if (typeof Notifications.getAllScheduledNotificationsAsync === "function") {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        if (Array.isArray(scheduled)) {
+          for (const item of scheduled) {
+            if (isCookingTimerNotificationEntry(item) && typeof item?.identifier === "string" && item.identifier) {
+              idsToCancel.add(item.identifier);
+            }
+          }
+        }
+      }
+      for (const id of idsToCancel) {
+        await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+      }
+    } catch {
+      // Non-fatal
+    }
+  },
+
+  async cancelReminderNotifications(): Promise<void> {
+    const op = scheduleChain.then(() => activeAdapter.cancelAll());
+    scheduleChain = op.catch(() => undefined);
+    return op;
+  },
+
   async cancelAllNotifications(): Promise<void> {
+    await this.cancelAllCookingTimerAlerts();
     const op = scheduleChain.then(() => activeAdapter.cancelAll());
     scheduleChain = op.catch(() => undefined);
     return op;

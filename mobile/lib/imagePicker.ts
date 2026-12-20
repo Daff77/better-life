@@ -31,7 +31,8 @@ export function isLocalUploadedUri(uri: string): boolean {
  * This resizes and converts the picked image into a compact persistent JPEG data URL.
  */
 async function convertWebAssetToPersistentDataUrl(
-  asset: ImagePicker.ImagePickerAsset
+  asset: ImagePicker.ImagePickerAsset,
+  maxDimension = MAX_WEB_DIMENSION
 ): Promise<string> {
   if (typeof document === "undefined" || typeof window === "undefined") {
     return asset.uri;
@@ -51,9 +52,9 @@ async function convertWebAssetToPersistentDataUrl(
     const img = new ImgConstructor();
     img.onload = () => {
       try {
-        const srcW = img.naturalWidth || img.width || MAX_WEB_DIMENSION;
-        const srcH = img.naturalHeight || img.height || MAX_WEB_DIMENSION;
-        const scale = Math.min(1, MAX_WEB_DIMENSION / Math.max(srcW, srcH));
+        const srcW = img.naturalWidth || img.width || maxDimension;
+        const srcH = img.naturalHeight || img.height || maxDimension;
+        const scale = Math.min(1, maxDimension / Math.max(srcW, srcH));
         const targetW = Math.max(1, Math.round(srcW * scale));
         const targetH = Math.max(1, Math.round(srcH * scale));
 
@@ -96,7 +97,8 @@ async function convertWebAssetToPersistentDataUrl(
 }
 
 async function normalizePickedResult(
-  result: ImagePicker.ImagePickerResult
+  result: ImagePicker.ImagePickerResult,
+  options?: { maxDimension?: number; preferDataUrl?: boolean }
 ): Promise<PickedImageResult> {
   if (result.canceled || !result.assets || result.assets.length === 0) {
     return { canceled: true };
@@ -108,7 +110,34 @@ async function normalizePickedResult(
   }
 
   if (Platform.OS === "web") {
-    const dataUrl = await convertWebAssetToPersistentDataUrl(asset);
+    const dataUrl = await convertWebAssetToPersistentDataUrl(
+      asset,
+      options?.maxDimension ?? MAX_WEB_DIMENSION
+    );
+    return { uri: dataUrl };
+  }
+
+  if (options?.preferDataUrl) {
+    const b64 = asset.base64 ?? "";
+    if (!b64) {
+      return { error: "Foto tidak dapat diproses. Pilih gambar JPG, PNG, atau WebP." };
+    }
+    const mime = b64.startsWith("/9j/")
+      ? "image/jpeg"
+      : b64.startsWith("iVBORw0KGgo")
+      ? "image/png"
+      : b64.startsWith("UklGR")
+      ? "image/webp"
+      : null;
+    if (!mime) {
+      return { error: "Pilih foto JPG, PNG, atau WebP." };
+    }
+    const dataUrl = `data:${mime};base64,${b64}`;
+    if (dataUrl.length > 940_000) {
+      return {
+        error: "Ukuran foto terlalu besar. Pilih foto yang lebih kecil atau potong ulang.",
+      };
+    }
     return { uri: dataUrl };
   }
 
@@ -170,6 +199,62 @@ export async function takePhotoWithCamera(): Promise<PickedImageResult> {
     });
 
     return await normalizePickedResult(result);
+  } catch {
+    return {
+      error: "Gagal membuka kamera perangkat.",
+    };
+  }
+}
+
+export async function pickAvatarFromGallery(): Promise<PickedImageResult> {
+  try {
+    if (Platform.OS !== "web") {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted && permission.accessPrivileges !== "limited") {
+        return {
+          error:
+            "Izin akses galeri foto ditolak. Aktifkan izin galeri di pengaturan perangkat untuk memilih foto profil.",
+        };
+      }
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.55,
+      base64: true,
+    });
+
+    return await normalizePickedResult(result, { maxDimension: 360, preferDataUrl: true });
+  } catch {
+    return {
+      error: "Gagal membuka galeri foto. Pastikan perangkat memiliki galeri yang aktif.",
+    };
+  }
+}
+
+export async function takeAvatarPhotoWithCamera(): Promise<PickedImageResult> {
+  try {
+    if (Platform.OS !== "web") {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        return {
+          error:
+            "Izin akses kamera ditolak. Aktifkan izin kamera di pengaturan perangkat untuk memotret foto profil.",
+        };
+      }
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.55,
+      base64: true,
+    });
+
+    return await normalizePickedResult(result, { maxDimension: 360, preferDataUrl: true });
   } catch {
     return {
       error: "Gagal membuka kamera perangkat.",

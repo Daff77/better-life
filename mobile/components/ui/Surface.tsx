@@ -711,7 +711,7 @@ export interface PillButtonProps {
   label: string;
   onPress?: () => void;
   icon?: LineIconName | React.ReactNode;
-  variant?: "primary" | "plain" | "soft" | "ghost";
+  variant?: "primary" | "plain" | "soft" | "ghost" | "danger";
   size?: "sm" | "md";
   disabled?: boolean;
   accessibilityLabel?: string;
@@ -732,6 +732,8 @@ export const PillButton: React.FC<PillButtonProps> = ({
   const skin =
     variant === "primary"
       ? { box: "bg-primary", text: "text-white", icon: "#ffffff" }
+      : variant === "danger"
+      ? { box: "bg-bad", text: "text-white", icon: "#ffffff" }
       : variant === "soft"
       ? { box: "bg-selected", text: "text-primary-dark", icon: Colors.primary.dark }
       : variant === "ghost"

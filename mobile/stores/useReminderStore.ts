@@ -79,6 +79,7 @@ export const DEFAULT_REMINDER_SNAPSHOT: ReminderSettingsSnapshot = {
   eveningJournalTime: "21:00",
   weeklyWeightEnabled: true,
   weeklyWeightTime: "07:00",
+  cookingTimerAlertEnabled: true,
 };
 
 const REMINDER_STORAGE_PREFIX = "betterlife_reminders_v1";
@@ -191,6 +192,10 @@ export function sanitizeSnapshot(input: Partial<ReminderSettingsSnapshot>): Remi
     weeklyWeightTime: isValidHHMM(input.weeklyWeightTime)
       ? input.weeklyWeightTime
       : DEFAULT_REMINDER_SNAPSHOT.weeklyWeightTime,
+    cookingTimerAlertEnabled:
+      typeof input.cookingTimerAlertEnabled === "boolean"
+        ? input.cookingTimerAlertEnabled
+        : DEFAULT_REMINDER_SNAPSHOT.cookingTimerAlertEnabled,
     updatedAt: typeof input.updatedAt === "string" ? input.updatedAt : new Date().toISOString(),
   };
 }
@@ -209,6 +214,7 @@ function extractSnapshot(state: ReminderState): ReminderSettingsSnapshot {
     eveningJournalTime: state.eveningJournalTime,
     weeklyWeightEnabled: state.weeklyWeightEnabled,
     weeklyWeightTime: state.weeklyWeightTime,
+    cookingTimerAlertEnabled: state.cookingTimerAlertEnabled,
     updatedAt: state.updatedAt,
   };
 }
@@ -291,6 +297,7 @@ interface ReminderState extends ReminderSettingsSnapshot {
   ) => void;
   setEveningJournalEnabled: (enabled: boolean) => void;
   setWeeklyWeightEnabled: (enabled: boolean) => void;
+  setCookingTimerAlertEnabled: (enabled: boolean) => void;
 }
 
 export const useReminderStore = create<ReminderState>((set, get) => {
@@ -345,7 +352,7 @@ export const useReminderStore = create<ReminderState>((set, get) => {
 
     hydrateForAccount: async (syncLocal = true) => {
       const rev = accountRevision();
-      await notificationScheduler.cancelAllNotifications();
+      await notificationScheduler.cancelReminderNotifications();
       if (rev !== accountRevision()) return;
 
       const local = await readReminderStorage();
@@ -397,6 +404,13 @@ export const useReminderStore = create<ReminderState>((set, get) => {
         scheduledCount: scheduleResult.scheduledCount,
         platformSupport: notificationScheduler.getPlatformSupport(),
       });
+
+      try {
+        const { syncRunningCookingTimerAlerts } = require("./useCookingTimerStore") as typeof import("./useCookingTimerStore");
+        syncRunningCookingTimerAlerts(chosen.cookingTimerAlertEnabled !== false);
+      } catch {
+        // non-fatal
+      }
     },
 
     resetForLogout: async () => {
@@ -509,5 +523,16 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       mutateSettings(() => ({ eveningJournalEnabled: enabled })),
     setWeeklyWeightEnabled: (enabled) =>
       mutateSettings(() => ({ weeklyWeightEnabled: enabled })),
+    setCookingTimerAlertEnabled: (enabled) => {
+      mutateSettings(() => ({ cookingTimerAlertEnabled: enabled }));
+      try {
+        const { syncRunningCookingTimerAlerts } = require("./useCookingTimerStore") as typeof import("./useCookingTimerStore");
+        syncRunningCookingTimerAlerts(enabled);
+      } catch {
+        if (!enabled) {
+          void notificationScheduler.cancelAllCookingTimerAlerts();
+        }
+      }
+    },
   };
 });

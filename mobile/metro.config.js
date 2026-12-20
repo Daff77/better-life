@@ -95,7 +95,11 @@ config.server = {
         req.url &&
         (req.url.startsWith("/api/") ||
           req.url === "/api" ||
-          req.url === "/health")
+          req.url === "/health" ||
+          req.url === "/hapus-akun" ||
+          req.url === "/delete-account" ||
+          req.url === "/hapus-akun-web.css" ||
+          req.url === "/hapus-akun-web.js")
       ) {
         const proxyReq = http.request(
           {

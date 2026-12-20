@@ -10,6 +10,7 @@ import { mealPlannerApi } from "../lib/api/mealPlannerApi";
 import { sessionStorage } from "../lib/sessionStorage";
 import { useOnboardingStore } from "./useOnboardingStore";
 import { accountRevision } from "../lib/accountScope";
+import { PersonalizationMetrics } from "../lib/schemas";
 
 interface SubstitutionModalState {
   isOpen: boolean;
@@ -37,6 +38,7 @@ interface MealPlannerState {
   setSelectedDayIndex: (index: number) => void;
   setPreferenceModalOpen: (open: boolean) => void;
   updatePreferences: (partial: Partial<MealPlanPreferences>) => void;
+  syncProfilePreferences: (profile: Partial<PersonalizationMetrics>) => void;
   loadSavedPlan: () => Promise<void>;
   generatePlan: (preferences?: MealPlanPreferences) => Promise<void>;
   savePlan: () => Promise<void>;
@@ -76,6 +78,28 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
       preferences: { ...state.preferences, ...partial },
       hasUnsavedChanges: true,
     })),
+
+  syncProfilePreferences: (profile: Partial<PersonalizationMetrics>) => {
+    const state = get();
+    if (state.activePlan || state.hasUnsavedChanges) return;
+    const profileDiet = profile.dietType?.trim();
+    const derivedRestrictions =
+      profileDiet && profileDiet !== "Omnivore" ? [profileDiet] : [];
+    const derivedAllergies = Array.isArray(profile.allergies) ? [...profile.allergies] : [];
+    const derivedCalories =
+      profile.targetCalories && profile.targetCalories >= 800
+        ? Math.min(6000, Math.round(profile.targetCalories))
+        : state.preferences.dailyCalorieTarget;
+
+    set({
+      preferences: {
+        ...state.preferences,
+        dailyCalorieTarget: derivedCalories,
+        allergies: derivedAllergies,
+        dietaryRestrictions: derivedRestrictions,
+      },
+    });
+  },
 
   loadSavedPlan: async () => {
     const revision = accountRevision();

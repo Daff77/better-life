@@ -215,11 +215,18 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
     const merged = { ...current, ...data };
 
     if (merged.weight <= 0 || isNaN(merged.weight) || merged.weight < 30 || merged.weight > 300) {
-      return { success: false, error: "Weight must be between 30 and 300 kg." };
+      return { success: false, error: "Berat badan harus antara 30 dan 300 kg." };
+    }
+
+    if (
+      merged.targetWeight !== undefined &&
+      (isNaN(merged.targetWeight) || merged.targetWeight < 30 || merged.targetWeight > 300)
+    ) {
+      return { success: false, error: "Berat sasaran harus antara 30 dan 300 kg." };
     }
 
     if (merged.height <= 0 || isNaN(merged.height) || merged.height < 100 || merged.height > 250) {
-      return { success: false, error: "Height must be between 100 and 250 cm." };
+      return { success: false, error: "Tinggi badan harus antara 100 dan 250 cm." };
     }
 
     if (merged.gender !== "Female" && merged.gender !== "Male") {
@@ -282,6 +289,13 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       await journalStore.setTargetCalories(updatedMetrics.targetCalories, today);
     } catch {
       // Non-fatal if journal store is not yet ready
+    }
+
+    try {
+      const { useMealPlannerStore } = require("@/stores/useMealPlannerStore");
+      useMealPlannerStore.getState().syncProfilePreferences(updatedMetrics);
+    } catch {
+      // Non-fatal if meal planner store is not loaded
     }
 
     return { success: true, metrics: updatedMetrics };

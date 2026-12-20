@@ -1,7 +1,8 @@
 import { accountRevision } from "@/lib/accountScope";
 import { fetchApiWithTimeout } from "@/lib/api/transport";
 import { ActivityStatsSchema } from "@/lib/schemas";
-import { getStorageItem, setStorageItem } from "@/lib/journalStorage";
+import { deleteStorageItem, getStorageItem, setStorageItem } from "@/lib/journalStorage";
+import { shiftCalendarDateKey } from "@better-life/shared";
 import {
   activityDateKey,
   DailyActivity,
@@ -144,7 +145,12 @@ async function read(key: string): Promise<string | null> {
   return getStorageItem(key);
 }
 
+const recordedActivityKeys = new Set<string>();
+
 async function write(key: string, value: string): Promise<void> {
+  if (key.startsWith("betterlife_activity_")) {
+    recordedActivityKeys.add(key);
+  }
   const { Platform } = require("react-native");
   if (Platform.OS === "web") {
     const ls =
@@ -840,4 +846,73 @@ export const activityApi = {
         // Pending activity remains scoped to the originating account.
       }
     }),
+  clearLocalAccountData: async (account: string): Promise<void> => {
+    const clean = account.trim().toLowerCase();
+    if (!clean) return;
+    clearAllSensorSyncTimersForAccount(clean);
+    const encoded = Array.from(clean)
+      .map((c) => c.codePointAt(0)!.toString(16))
+      .join("-");
+    const prefix = `betterlife_activity_v2_${encoded}_`;
+
+    const keysToDelete = new Set<string>([
+      pendingSyncStorageKey(clean),
+      pendingPatchStorageKey(clean),
+      storageKey(clean, "tracking"),
+    ]);
+
+    const [pendingDates, pendingPatches] = await Promise.all([
+      readPendingSyncDates(clean).catch(() => []),
+      readPendingPatchMap(clean).catch(() => ({})),
+    ]);
+    for (const date of pendingDates) {
+      keysToDelete.add(storageKey(clean, date));
+    }
+    for (const date of Object.keys(pendingPatches)) {
+      keysToDelete.add(storageKey(clean, date));
+    }
+
+    const ls =
+      typeof localStorage !== "undefined"
+        ? localStorage
+        : (globalThis as any)?.window?.localStorage;
+    if (ls && typeof ls.length === "number" && typeof ls.key === "function") {
+      for (let i = 0; i < ls.length; i++) {
+        const k = ls.key(i);
+        if (typeof k === "string" && k.startsWith(prefix)) {
+          keysToDelete.add(k);
+        }
+      }
+    }
+
+    for (const k of recordedActivityKeys) {
+      if (k.startsWith(prefix)) {
+        keysToDelete.add(k);
+        recordedActivityKeys.delete(k);
+      }
+    }
+
+    const today = activityDateKey();
+    for (let i = 0; i <= 731; i++) {
+      keysToDelete.add(storageKey(clean, shiftCalendarDateKey(today, -i)));
+    }
+
+    await serialized(async () => {
+      const allKeys = Array.from(keysToDelete);
+      if (ls && typeof ls.removeItem === "function") {
+        for (const k of allKeys) {
+          try {
+            ls.removeItem(k);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      for (let i = 0; i < allKeys.length; i += 32) {
+        await Promise.allSettled(
+          allKeys.slice(i, i + 32).map((k) => deleteStorageItem(k))
+        );
+      }
+    });
+  },
 };

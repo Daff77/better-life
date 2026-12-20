@@ -3,7 +3,18 @@ import { Linking, Platform, ScrollView, View } from "react-native";
 import { Mascot } from "@/components/ui/Mascot";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
-import { AnimatedNumber, AppText, Button, Header, ProgressBar, Surface } from "@/components/ui";
+import {
+  AnimatedNumber,
+  AppText,
+  Button,
+  Header,
+  LineIcon,
+  ListRow,
+  ProgressBar,
+  RowIcon,
+  StatusPill,
+  Surface,
+} from "@/components/ui";
 import { useActivityStats } from "@/hooks/useActivityQuery";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
 
@@ -57,15 +68,49 @@ export default function StepsScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/(app)/(tabs)");
+      router.replace("/(app)/settings" as any);
     }
   };
+
+  const sensorProviderLabel =
+    Platform.OS === "ios"
+      ? "Apple CoreMotion (Gerak & Kebugaran)"
+      : Platform.OS === "android"
+      ? "Pedometer perangkat & Health Connect"
+      : "Peramban web (ringkasan dari ponsel)";
+
+  const permissionStatusText =
+    status === "tracking"
+      ? "Aktif otomatis"
+      : status === "history-only"
+      ? "Health Connect aktif"
+      : status === "denied"
+      ? "Izin ditolak"
+      : status === "blocked"
+      ? "Izin diblokir di OS"
+      : status === "unavailable"
+      ? Platform.OS === "android"
+        ? "Perlu izin Health Connect"
+        : "Tidak tersedia"
+      : status === "checking"
+      ? "Memeriksa..."
+      : "Siap diaktifkan";
+
+  const permissionTone =
+    active
+      ? "good"
+      : status === "denied" || status === "blocked"
+      ? "bad"
+      : status === "unavailable"
+      ? "warn"
+      : "plain";
 
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas">
       <Header
         onBack={handleBack}
-        title="Langkah hari ini"
+        title="Langkah dan perangkat"
+        rightComponent={<StatusPill label={permissionStatusText} tone={permissionTone} />}
       />
       <ScrollView
         contentContainerStyle={{
@@ -165,6 +210,44 @@ export default function StepsScreen() {
           {status === "tracking" && !historyAvailable && Platform.OS === "android" && (
             <Button title="Hubungkan Health Connect" variant="outline" onPress={requestTracking} />
           )}
+        </Surface>
+
+        <Surface dense>
+          <AppText weight="semibold" className="text-[15px] text-ink px-4 pt-3 pb-1">
+            Sensor & izin perangkat
+          </AppText>
+          <ListRow
+            first
+            leading={<RowIcon icon="steps" tone="green" />}
+            title="Sumber langkah"
+            caption={sensorProviderLabel}
+          />
+          <ListRow
+            leading={<RowIcon icon="shield" tone={active ? "accent" : "plain"} />}
+            title="Status izin aktivitas"
+            caption={permissionStatusText}
+          />
+          <ListRow
+            last
+            onPress={() => {
+              setSettingsError(null);
+              if (Platform.OS === "web") {
+                setSettingsError(
+                  "Buka pengaturan situs browser atau aplikasi Better Life di HP untuk mengatur izin sensor langkah."
+                );
+                return;
+              }
+              void Linking.openSettings().catch(() =>
+                setSettingsError(
+                  "Pengaturan tidak bisa dibuka. Buka izin Better Life dari pengaturan HP."
+                )
+              );
+            }}
+            accessibilityLabel="Buka pengaturan izin perangkat"
+            leading={<RowIcon icon="settings" tone="plain" />}
+            title="Pengaturan izin sistem"
+            trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+          />
         </Surface>
       </ScrollView>
     </ScreenWrapper>

@@ -5,12 +5,37 @@ import { sessionStorage } from "@/lib/sessionStorage";
 import { API_BASE_URL } from "@/lib/api/config";
 import { activateAccount } from "@/lib/accountLifecycle";
 import { accountRevision } from "@/lib/accountScope";
+import { wipeLocalAccountData } from "@/lib/accountDeletion";
 import { flushAllBackgroundSync, initBackgroundSyncListeners } from "@/lib/backgroundSync";
 import {
   isJwtTokenExpired,
   registerUnauthorizedSessionHandler,
 } from "@/lib/authToken";
 import { calculatePersonalizedPlan } from "@/lib/nutritionDomain";
+
+export interface DeleteAccountResult {
+  success: boolean;
+  error?: string;
+  code?: string;
+  deletedAt?: string;
+  message?: string;
+  retainedData?: string[];
+  subscriptionNotice?: string;
+  timeframe?: string;
+}
+
+function buildAuthUser(raw: any): AuthUser {
+  return {
+    id: raw?.id,
+    name: String(raw?.name || "").trim(),
+    email: String(raw?.email || "").trim().toLowerCase(),
+    phone: raw?.phone ? String(raw.phone) : undefined,
+    photoUrl: typeof raw?.photoUrl === "string" && raw.photoUrl ? raw.photoUrl : undefined,
+    hasPassword: typeof raw?.hasPassword === "boolean" ? raw.hasPassword : undefined,
+    googleLinked: typeof raw?.googleLinked === "boolean" ? raw.googleLinked : undefined,
+    isAuthenticated: true,
+  };
+}
 
 interface AuthState {
   user: AuthUser | null;
@@ -36,6 +61,17 @@ interface AuthState {
   }) => Promise<{ success: boolean; error?: string }>;
   requestEmailVerification: (email: string) => Promise<{ success: boolean; error?: string }>;
   logout: (options?: { reason?: string }) => Promise<void>;
+  updateProfileIdentity: (patch: {
+    name?: string;
+    phone?: string;
+    photoUrl?: string | null;
+  }) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
+  deleteAccount: (payload: {
+    confirmation: string;
+    password?: string;
+    confirmEmail?: string;
+    googleIdToken?: string;
+  }) => Promise<DeleteAccountResult>;
   clearSessionNotice: () => void;
   setOnboardingCompleted: (completed: boolean) => Promise<void>;
   updateUser: (data: Partial<AuthUser>) => void;
@@ -212,21 +248,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             const meData: any = await res.json();
             if (rev !== accountRevision()) return;
             if (meData?.user && AuthUserSchema.safeParse(meData.user).success) {
-              const verifiedUser: AuthUser = {
-                ...meData.user,
-                isAuthenticated: true,
-              };
+              const verifiedUser = buildAuthUser(meData.user);
               const resolvedOnboarding =
                 typeof meData.onboardingCompleted === "boolean"
                   ? meData.onboardingCompleted || Boolean(session.onboardingCompleted)
                   : Boolean(session.onboardingCompleted);
 
-              await sessionStorage.saveSession({
-                user: verifiedUser,
-                isAuthenticated: true,
-                onboardingCompleted: resolvedOnboarding,
-                token: session.token,
-              });
+              await Promise.all([
+                sessionStorage.saveAccountMeta({
+                  id: String(verifiedUser.id || ""),
+                  name: verifiedUser.name,
+                  email: verifiedUser.email,
+                  phone: verifiedUser.phone,
+                  photoUrl: verifiedUser.photoUrl,
+                  hasPassword: verifiedUser.hasPassword,
+                  googleLinked: verifiedUser.googleLinked,
+                  onboardingCompleted: resolvedOnboarding,
+                }),
+                sessionStorage.saveSession({
+                  user: verifiedUser,
+                  isAuthenticated: true,
+                  onboardingCompleted: resolvedOnboarding,
+                  token: session.token,
+                }),
+              ]);
 
               if (rev === accountRevision()) {
                 set({
@@ -299,25 +344,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       };
     }
 
-    const verifiedEmail = String(authData.user.email).trim().toLowerCase();
+    const sessionUser = buildAuthUser(authData.user);
+    const verifiedEmail = sessionUser.email;
     const cachedMeta = await sessionStorage.getAccountMeta(verifiedEmail);
     const onboardingCompleted =
       Boolean(authData.onboardingCompleted) || Boolean(cachedMeta?.onboardingCompleted);
 
-    const sessionUser: AuthUser = {
-      id: authData.user.id,
-      name: authData.user.name,
-      email: verifiedEmail,
-      phone: authData.user.phone || undefined,
-      isAuthenticated: true,
-    };
-
     await Promise.all([
       sessionStorage.saveAccountMeta({
         id: String(authData.user.id),
-        name: authData.user.name,
+        name: sessionUser.name,
         email: verifiedEmail,
-        phone: authData.user.phone || undefined,
+        phone: sessionUser.phone,
+        photoUrl: sessionUser.photoUrl,
+        hasPassword: sessionUser.hasPassword,
+        googleLinked: sessionUser.googleLinked,
         onboardingCompleted,
       }),
       sessionStorage.saveSession({
@@ -398,24 +439,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       };
     }
 
-    const trimmedEmail = String(verified.user.email).trim().toLowerCase();
+    const sessionUser = buildAuthUser(verified.user);
+    const trimmedEmail = sessionUser.email;
     const existingMeta = await sessionStorage.getAccountMeta(trimmedEmail);
     const isNew = verified.isNewUser ?? !existingMeta;
     const onboardingCompleted =
       Boolean(verified.onboardingCompleted) || Boolean(existingMeta?.onboardingCompleted);
 
-    const sessionUser: AuthUser = {
-      ...verified.user,
-      email: trimmedEmail,
-      isAuthenticated: true,
-    };
-
     await Promise.all([
       sessionStorage.saveAccountMeta({
         id: String(verified.user.id),
-        name: verified.user.name,
+        name: sessionUser.name,
         email: trimmedEmail,
-        phone: verified.user.phone || undefined,
+        phone: sessionUser.phone,
+        photoUrl: sessionUser.photoUrl,
+        hasPassword: sessionUser.hasPassword,
+        googleLinked: sessionUser.googleLinked,
         onboardingCompleted,
       }),
       sessionStorage.saveSession({
@@ -528,14 +567,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       };
     }
 
-    const verifiedEmail = String(resData.user.email).trim().toLowerCase();
-    const sessionUser: AuthUser = {
-      id: resData.user.id,
-      name: resData.user.name,
-      email: verifiedEmail,
+    const sessionUser = buildAuthUser({
+      ...resData.user,
       phone: resData.user.phone || data.phone?.trim() || undefined,
-      isAuthenticated: true,
-    };
+    });
+    const verifiedEmail = sessionUser.email;
 
     await Promise.all([
       sessionStorage.saveAccountMeta({
@@ -543,6 +579,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         name: sessionUser.name,
         email: verifiedEmail,
         phone: sessionUser.phone,
+        photoUrl: sessionUser.photoUrl,
+        hasPassword: sessionUser.hasPassword,
+        googleLinked: sessionUser.googleLinked,
         onboardingCompleted: false,
       }),
       sessionStorage.saveSession({
@@ -586,6 +625,137 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isLoading: false,
     });
     await revoke;
+  },
+
+  updateProfileIdentity: async (patch) => {
+    const rev = accountRevision();
+    const session = await sessionStorage.getSession();
+    const current = get().user;
+    if (!session?.token || !current) {
+      return { success: false, error: "Masuk ke akun terlebih dahulu." };
+    }
+
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/profile/me`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(patch),
+      });
+
+      const body: any = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.user) {
+        return {
+          success: false,
+          error: body?.message || "Gagal memperbarui profil.",
+        };
+      }
+      if (rev !== accountRevision()) {
+        return { success: false, error: "Akun berubah saat menyimpan." };
+      }
+
+      const nextUser = buildAuthUser({
+        ...current,
+        ...body.user,
+        photoUrl: body.user.photoUrl,
+      });
+
+      const existingMeta = await sessionStorage.getAccountMeta(nextUser.email);
+      await Promise.all([
+        sessionStorage.saveSession({
+          ...session,
+          user: nextUser,
+          isAuthenticated: true,
+          onboardingCompleted: get().onboardingCompleted,
+        }),
+        sessionStorage.saveAccountMeta({
+          id: String(nextUser.id || existingMeta?.id || ""),
+          name: nextUser.name,
+          email: nextUser.email,
+          phone: nextUser.phone,
+          photoUrl: nextUser.photoUrl,
+          hasPassword: nextUser.hasPassword,
+          googleLinked: nextUser.googleLinked,
+          onboardingCompleted: get().onboardingCompleted || Boolean(existingMeta?.onboardingCompleted),
+        }),
+      ]);
+
+      if (rev === accountRevision()) {
+        set({ user: nextUser });
+      }
+      return { success: true, user: nextUser };
+    } catch {
+      return {
+        success: false,
+        error: "Tidak dapat terhubung ke server Better Life. Periksa koneksi Anda.",
+      };
+    }
+  },
+
+  deleteAccount: async (payload) => {
+    const rev = accountRevision();
+    const session = await sessionStorage.getSession();
+    const current = get().user;
+    if (!session?.token || !current) {
+      return { success: false, error: "Sesi akun tidak ditemukan. Masuk kembali lalu coba lagi." };
+    }
+
+    let res: Response;
+    let body: any = {};
+    try {
+      res = await fetchWithTimeout(`${API_BASE_URL}/auth/account`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      }, 15000);
+
+      body = await res.json().catch(() => ({}));
+    } catch {
+      return {
+        success: false,
+        error: "Server tidak dapat dihubungi. Pastikan perangkat terhubung ke internet untuk menghapus akun secara permanen.",
+      };
+    }
+
+    if (!res.ok || !body?.deleted) {
+      return {
+        success: false,
+        code: typeof body?.code === "string" ? body.code : undefined,
+        error: body?.message || "Penghapusan akun tidak dapat diproses.",
+      };
+    }
+
+    if (rev !== accountRevision()) {
+      return { success: true };
+    }
+
+    try {
+      await wipeLocalAccountData(current.email, current.id);
+    } catch {
+      await sessionStorage.clearSession().catch(() => undefined);
+      await activateAccount().catch(() => undefined);
+    }
+    set({
+      user: null,
+      isAuthenticated: false,
+      onboardingCompleted: false,
+      sessionNotice: null,
+      isLoading: false,
+    });
+
+    return {
+      success: true,
+      deletedAt: body.deletedAt,
+      message: body.message,
+      retainedData: Array.isArray(body.retainedData) ? body.retainedData : undefined,
+      subscriptionNotice: typeof body.subscriptionNotice === "string" ? body.subscriptionNotice : undefined,
+      timeframe: typeof body.timeframe === "string" ? body.timeframe : undefined,
+    };
   },
 
   setOnboardingCompleted: async (completed: boolean) => {

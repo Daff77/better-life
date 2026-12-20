@@ -1,5 +1,5 @@
 import { formatLocalDateKey, isValidDateKey, shiftCalendarDateKey } from "@better-life/shared";
-import { accountRevision, accountStorageKey } from "./accountScope";
+import { accountRevision, accountStorageKey, accountStorageKeyFor } from "./accountScope";
 import {
   deleteStorageItem,
   journalStorage,
@@ -1726,6 +1726,41 @@ export const journalRepository = {
         completedAt: nowIso,
         lastError: null,
       });
+    });
+
+    await deleteStorageItem(accountScope).catch(() => {});
+  },
+
+  async deleteAccountDataForCurrentScope(targetEmail?: string): Promise<void> {
+    const accountScope = targetEmail
+      ? accountStorageKeyFor(targetEmail, JOURNALS_BASE_KEY)
+      : currentAccountScope();
+    if (!isNativeSupported()) {
+      await withWebAccountLock(accountScope, () =>
+        journalStorage.clearAllJournals(accountScope)
+      );
+      return;
+    }
+
+    const pending = inFlightMigrations.get(accountScope);
+    if (pending) {
+      await pending.catch(() => {});
+    }
+
+    const db = await openAndInitDb();
+    await db.runInTransaction(async (conn) => {
+      await conn.runAsync(
+        `DELETE FROM journal_entries WHERE account_scope = ?`,
+        accountScope
+      );
+      await conn.runAsync(
+        `DELETE FROM journal_days WHERE account_scope = ?`,
+        accountScope
+      );
+      await conn.runAsync(
+        `DELETE FROM journal_migrations WHERE account_scope = ?`,
+        accountScope
+      );
     });
 
     await deleteStorageItem(accountScope).catch(() => {});
