@@ -155,7 +155,7 @@ export default function UpgradeScreen() {
     {
       feature: "Resep sehat kurasi",
       free: "Standar",
-      premium: "Penuh + Chef",
+      premium: "Katalog lengkap",
     },
     {
       feature: "Analitik 7 & 30 hari",
@@ -424,7 +424,7 @@ export default function UpgradeScreen() {
                         selectedPlan === "annual" ? "text-white" : "text-[#121a16]"
                       }`}
                     >
-                      • Akses penuh seluruh fitur Premium & Koleksi Chef
+                      • Semua fitur Premium dan katalog resep lengkap
                     </AppText>
                     <AppText
                       weight="medium"
@@ -505,7 +505,7 @@ export default function UpgradeScreen() {
                         selectedPlan === "monthly" ? "text-white" : "text-[#121a16]"
                       }`}
                     >
-                      • Akses penuh seluruh fitur Premium & Koleksi Chef
+                      • Semua fitur Premium dan katalog resep lengkap
                     </AppText>
                     <AppText
                       weight="medium"

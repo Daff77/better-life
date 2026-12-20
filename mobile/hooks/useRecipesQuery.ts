@@ -26,15 +26,19 @@ export function useRecipes() {
     queryFn: () => recipesApi.getRecipes(),
   });
 
-  const mergedData = useMemo(() => {
+  const { mergedData, customIds } = useMemo(() => {
     const base = query.data ?? [];
     const customIds = new Set(customRecipes.map((r) => r.id));
-    return [...(customRecipes as FoodItem[]), ...base.filter((r) => !customIds.has(r.id))];
+    return {
+      customIds,
+      mergedData: [...(customRecipes as FoodItem[]), ...base.filter((r) => !customIds.has(r.id))],
+    };
   }, [customRecipes, query.data]);
 
   return {
     ...query,
     data: mergedData,
+    customIds,
   };
 }
 
@@ -64,6 +68,7 @@ export function useRecipe(id: string) {
 
   return {
     ...query,
+    isCustomRecipe: customMatch !== null,
     data: customMatch ?? query.data ?? null,
   };
 }

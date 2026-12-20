@@ -582,7 +582,7 @@ export default function MealPlannerScreen() {
                                         {item.slot}
                                       </AppText>
                                       {item.recipe.isPremium && (
-                                        <StatusPill tone="warn" label="Koleksi Chef" />
+                                        <StatusPill tone="warn" label="Premium" />
                                       )}
                                     </View>
                                     <AppText

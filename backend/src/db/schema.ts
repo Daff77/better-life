@@ -6,6 +6,7 @@ import {
   boolean,
   jsonb,
   doublePrecision,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 // 1. Users table
@@ -210,6 +211,9 @@ export const foodPosts = pgTable("food_posts", {
   content: jsonb("content").$type<import("@better-life/shared").FoodPostContent>().notNull(),
   photo: text("photo").notNull(),
   chefTemplate: boolean("chef_template").notNull().default(false),
+  verified: boolean("verified").notNull().default(false),
+  verifiedBy: text("verified_by").references(() => users.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 });
 
@@ -225,3 +229,21 @@ export const postReports = pgTable("food_post_reports", {
   restoredBy: text("restored_by").references(() => users.id, { onDelete: "set null" }),
   restoredAt: timestamp("restored_at", { withTimezone: true }),
 });
+
+export const postComments = pgTable("food_post_comments", {
+  id: text("id").primaryKey(),
+  postId: text("post_id").notNull().references(() => foodPosts.id, { onDelete: "cascade" }),
+  authorId: text("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const postRatings = pgTable("food_post_ratings", {
+  postId: text("post_id").notNull().references(() => foodPosts.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.postId, table.userId] }),
+}));

@@ -105,7 +105,7 @@ export default function RecipesScreen() {
   const isMobileStack = width < 640;
   const numColumns = isMobileStack ? 1 : width >= 1280 ? 4 : width >= 1024 ? 3 : 2;
 
-  const { data: recipes = [], isLoading, isError, refetch } = useRecipes();
+  const { data: recipes = [], customIds, isLoading, isError, refetch } = useRecipes();
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
   const hasEntitlement = useSubscriptionStore((state) => state.hasEntitlement);
 
@@ -177,7 +177,7 @@ export default function RecipesScreen() {
 
   const renderRecipeItem = useCallback(
     ({ item: recipe }: { item: FoodItem }) => {
-      const isCustom = recipe.id.startsWith("custom-recipe-");
+      const isCustom = customIds.has(recipe.id);
       const isPremiumRecipe = Boolean((recipe as any).isPremium);
       const isLocked = isPremiumRecipe && !canAccessPremiumRecipes;
 
@@ -193,7 +193,7 @@ export default function RecipesScreen() {
         />
       );
     },
-    [canAccessPremiumRecipes, isMobileStack, numColumns, handlePressRecipe, handleDeleteCustomRecipe]
+    [customIds, canAccessPremiumRecipes, isMobileStack, numColumns, handlePressRecipe, handleDeleteCustomRecipe]
   );
 
   const listHeader = useMemo(() => (

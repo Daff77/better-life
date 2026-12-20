@@ -81,10 +81,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
     <PressableScale
       onPress={onPress}
       pressedScale={0.985}
-      className={`flex-1 bg-card rounded-[20px] border border-line overflow-hidden ${className || ""}`}
+      className={`grow shrink-0 bg-card rounded-[20px] border border-line overflow-hidden ${className || ""}`}
       style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${calories} kalori, ${prepTimeMinutes} menit${
+      accessibilityLabel={`${title}${isCustom === false ? ", terverifikasi" : ""}, ${calories} kalori, ${prepTimeMinutes} menit${
         isLocked ? ", resep premium terkunci" : ""
       }`}
     >
@@ -101,6 +101,11 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
           }}
         />
 
+        {isCustom === false && (
+          <View className="absolute top-3 right-3 w-6 h-6 rounded-full bg-primary border border-white items-center justify-center">
+            <LineIcon name="check" size={15} color="#ffffff" strokeWidth={2.5} />
+          </View>
+        )}
         {(isCustom || isPremium) && (
           <View className="absolute top-3 left-3 flex-row items-center gap-1.5">
             {isCustom ? (
@@ -127,7 +132,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
         )}
       </View>
 
-      <View className="flex-1 justify-between px-4 pt-3 pb-3.5">
+      <View className="grow shrink-0 justify-between px-4 pt-3 pb-3.5">
         <View>
           <AppText weight="semibold" numberOfLines={1} className="text-[12px] text-muted">
             {mealLabel(category)} · {prepTimeMinutes} mnt · {DIFFICULTY_LABELS[difficulty] ?? difficulty}

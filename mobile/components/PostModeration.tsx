@@ -5,7 +5,7 @@ import type { FoodPost, PostDecision } from "@better-life/shared";
 import { foodPostsApi } from "@/lib/api/foodPostsApi";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
 import { accountRevision } from "@/lib/accountScope";
-import { AppText, PillButton, PressableScale } from "./ui";
+import { AppText, LineIcon, PillButton, PressableScale } from "./ui";
 import { ModalSheet } from "./ui/ModalSheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -48,7 +48,7 @@ export function PostModeration({ post }: { post: FoodPost }) {
 
   if (post.review) {
     const decide = (decision: PostDecision, label: string, message: string) => (
-      <PillButton label={label} disabled={action.isPending}
+      <PillButton label={label} size="sm" disabled={action.isPending}
         onPress={() => confirmDestructive(label + "?", message, label, () => action.mutate(decision))} />
     );
     return (
@@ -70,31 +70,32 @@ export function PostModeration({ post }: { post: FoodPost }) {
   }
 
   if (post.reported || action.isSuccess) return (
-    <AppText accessibilityLiveRegion="polite" className="text-sm text-muted">Laporan sudah dikirim.</AppText>
+    <AppText accessibilityLiveRegion="polite" className="text-xs text-muted">Laporan sudah dikirim.</AppText>
   );
   const close = () => { if (!action.isPending) setOpen(false); };
   return (
     <>
       <PressableScale accessibilityRole="button" accessibilityLabel={"Laporkan " + post.title}
-        className="min-h-[44px] self-start justify-center pr-3" onPress={() => setOpen(true)}>
+        className="min-h-[44px] justify-center pl-2" onPress={() => setOpen(true)}>
         <AppText weight="medium" className="text-sm text-muted">Laporkan</AppText>
       </PressableScale>
       {open && (
         <ModalSheet visible onClose={close} accessibilityLabel="Laporkan postingan"
           contentClassName="w-full max-w-[500px] bg-card rounded-t-[24px] overflow-hidden">
-          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 20 }}>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 20 }}>
             <AppText weight="bold" className="text-xl text-ink">Laporkan postingan</AppText>
-            <AppText className="text-muted my-2">Pilih alasan untuk “{post.title}”. Nama Anda tidak ditampilkan kepada pembuat postingan.</AppText>
+            <AppText className="text-muted my-2">Pilih satu alasan. Pemilik postingan tidak akan melihat nama Anda.</AppText>
             {Object.entries(reasons).map(([key, label]) => (
               <PressableScale key={key} accessibilityRole="radio" accessibilityLabel={label}
                 accessibilityState={{ checked: reason === key }} disabled={action.isPending}
                 onPress={() => setReason(key)}
-                className={`min-h-[48px] rounded-xl justify-center px-3 py-2 ${reason === key ? "bg-primary-light" : ""}`}>
-                <AppText weight="semibold" className="text-ink">{reason === key ? "✓ " : ""}{label}</AppText>
+                className={`min-h-[48px] rounded-xl flex-row items-center gap-3 px-3 py-2 ${reason === key ? "bg-primary-light" : ""}`}>
+                <AppText weight="semibold" className="text-ink flex-1">{label}</AppText>
+                {reason === key && <LineIcon name="check" size={18} color="#0a6544" />}
               </PressableScale>
             ))}
             {action.error && <AppText accessibilityRole="alert" className="text-bad">{action.error.message}</AppText>}
-            <View className="flex-row flex-wrap gap-2 mt-3">
+            <View className="flex-row flex-wrap justify-between gap-2 mt-4">
               <PillButton label="Batal" disabled={action.isPending} onPress={close} />
               <PillButton label="Kirim laporan" variant="primary" disabled={!reason || action.isPending}
                 onPress={() => action.mutate("report")} />

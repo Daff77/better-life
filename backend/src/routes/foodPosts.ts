@@ -4,9 +4,15 @@ import { json, Router } from "express";
 import rateLimit from "express-rate-limit";
 import sharp from "sharp";
 import { z } from "zod";
-import type { FoodPostPage } from "@better-life/shared";
+import type {
+  FoodPostComment,
+  FoodPostCommentPage,
+  FoodPostPage,
+  FoodPostRatingSummary,
+  FoodPostVerificationResult,
+} from "@better-life/shared";
 import { ensureDbReady } from "../db/index.js";
-import { foodPosts, postReports, users } from "../db/schema.js";
+import { foodPosts, postComments, postRatings, postReports, users } from "../db/schema.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { authMiddleware } from "../middleware/auth.js";
 
@@ -63,23 +69,36 @@ foodPostsRouter.post("/", rateLimit({
   const { photo, chefTemplate, ...content } = parsed.data;
   const authorId = req.user!.userId;
   if (chefTemplate && !chefIds().includes(authorId)) {
-    return res.status(403).json({ message: "Hanya chef Better Life yang dapat membuat template." });
+    return res.status(403).json({ message: "Hanya chef berwenang yang dapat memverifikasi postingan." });
   }
   const processed = await preparePhoto(photo);
   if (!processed) return res.status(400).json({ message: "Gunakan foto JPG, PNG, atau WebP yang valid." });
   const db = await ensureDbReady();
   const id = randomUUID();
-  await db.insert(foodPosts).values({ id, authorId, chefTemplate, content, photo: processed, createdAt: new Date() });
+  const now = new Date();
+  await db.insert(foodPosts).values({
+    id,
+    authorId,
+    chefTemplate,
+    verified: chefTemplate,
+    verifiedBy: chefTemplate ? authorId : null,
+    verifiedAt: chefTemplate ? now : null,
+    content,
+    photo: processed,
+    createdAt: now,
+  });
   return res.status(201).json({ id });
 }));
 
 const isModerator = (id: string) => (process.env.BETTER_LIFE_MODERATOR_IDS ?? "")
   .split(",").some(value => value.trim() === id);
 
+const cursorSchema = z.string().regex(/^\d{13}:[0-9a-f-]{36}$/);
+
 const filters = z.object({
-  view: z.enum(["all", "recipes", "chef", "mine", "reports", "hidden"]).default("all"),
+  view: z.enum(["all", "recipes", "chef", "verified", "mine", "reports", "hidden"]).default("all"),
   q: z.string().trim().max(100).default(""),
-  cursor: z.string().regex(/^\d{13}:[0-9a-f-]{36}$/).optional(),
+  cursor: cursorSchema.optional(),
 });
 
 foodPostsRouter.get("/", asyncHandler(async (req, res) => {
@@ -88,6 +107,7 @@ foodPostsRouter.get("/", asyncHandler(async (req, res) => {
   const canModerate = isModerator(userId);
   const reviewing = view === "reports" || view === "hidden";
   if (reviewing && !canModerate) return res.sendStatus(403);
+  const isVerifiedView = view === "chef" || view === "verified";
   const chefs = chefIds();
   const db = await ensureDbReady();
   const pageSize = 12;
@@ -98,40 +118,71 @@ foodPostsRouter.get("/", asyncHandler(async (req, res) => {
       where r.post_id = ${foodPosts.id} and r.reporter_id = ${userId})`,
     id: foodPosts.id, authorId: foodPosts.authorId, author: users.name,
     content: foodPosts.content, createdAt: foodPosts.createdAt, chefTemplate: foodPosts.chefTemplate,
+    verified: foodPosts.verified, verifiedBy: foodPosts.verifiedBy, verifiedAt: foodPosts.verifiedAt,
   }).from(foodPosts).innerJoin(users, eq(users.id, foodPosts.authorId)).where(and(
     view === "mine" ? eq(foodPosts.authorId, userId) : eq(foodPosts.hidden, view === "hidden"),
     reviewing ? ne(foodPosts.authorId, userId) : undefined,
     view === "reports" ? sql`exists (select 1 from food_post_reports r
       where r.post_id = ${foodPosts.id} and r.decision is null)` : undefined,
     view === "recipes" ? sql`${foodPosts.content}->>'kind' = 'recipe'` : undefined,
-    view === "chef" ? and(eq(foodPosts.chefTemplate, true), inArray(foodPosts.authorId, chefs)) : undefined,
+    isVerifiedView
+      ? (chefs.length ? and(eq(foodPosts.verified, true), inArray(foodPosts.verifiedBy, chefs)) : sql`false`)
+      : undefined,
     q ? sql`strpos(lower(concat_ws(' ', ${foodPosts.content}->>'title', ${foodPosts.content}->>'ingredients', ${users.name})), lower(${q}::text)) > 0` : undefined,
     before && cursor ? or(lt(foodPosts.createdAt, before),
       and(eq(foodPosts.createdAt, before), lt(foodPosts.id, cursor.slice(14)))) : undefined,
   )).orderBy(desc(foodPosts.createdAt), desc(foodPosts.id)).limit(pageSize + 1);
+  const pageRows = rows.slice(0, pageSize);
+  const postIds = pageRows.map(row => row.id);
   const last = rows[pageSize - 1];
-  const summaries = reviewing && rows.length ? await db.select({
-    postId: postReports.postId, reason: postReports.reason, count: sql<number>`count(*)::int`,
-  }).from(postReports).where(and(
-    inArray(postReports.postId, rows.map(row => row.id)),
-    view === "reports" ? isNull(postReports.decision) :
-      and(eq(postReports.decision, "hide"), isNull(postReports.restoredAt)),
-  )).groupBy(postReports.postId, postReports.reason) : [];
+  const [summaries, ratingRows, commentRows] = postIds.length ? await Promise.all([
+    reviewing ? db.select({
+      postId: postReports.postId, reason: postReports.reason, count: sql<number>`count(*)::int`,
+    }).from(postReports).where(and(
+      inArray(postReports.postId, postIds),
+      view === "reports" ? isNull(postReports.decision) :
+        and(eq(postReports.decision, "hide"), isNull(postReports.restoredAt)),
+    )).groupBy(postReports.postId, postReports.reason) : Promise.resolve([]),
+    db.select({
+      postId: postRatings.postId,
+      count: sql<number>`count(*)::int`,
+      average: sql<number>`round(avg(${postRatings.rating})::numeric, 1)::float8`,
+      myRating: sql<number | null>`max(case when ${postRatings.userId} = ${userId} then ${postRatings.rating} else null end)::int`,
+    }).from(postRatings).where(inArray(postRatings.postId, postIds)).groupBy(postRatings.postId),
+    db.select({
+      postId: postComments.postId,
+      count: sql<number>`count(*)::int`,
+    }).from(postComments).where(inArray(postComments.postId, postIds)).groupBy(postComments.postId),
+  ]) : [[], [], []];
+  const ratingMap = new Map(ratingRows.map(item => [item.postId, item]));
+  const commentMap = new Map(commentRows.map(item => [item.postId, item.count]));
+  const canVerify = chefs.includes(userId);
   const result: FoodPostPage = {
     canModerate,
-    canPublishTemplate: chefs.includes(userId),
+    canPublishTemplate: canVerify,
+    canVerify,
     next: rows.length > pageSize ? last.createdAt.getTime() + ":" + last.id : null,
-    posts: rows.slice(0, pageSize).map(row => ({
-      ...(row.hidden && { hidden: true }),
-      ...(row.reported && { reported: true }),
-      ...(reviewing && { review: {
-        version: row.version,
-        reasons: summaries.filter(item => item.postId === row.id).map(({ reason, count }) => ({ reason, count })),
-      } }),
-      ...row.content, id: row.id, author: row.author, mine: row.authorId === userId,
-      chefTemplate: row.chefTemplate && chefs.includes(row.authorId),
-      createdAt: row.createdAt.toISOString(),
-    })),
+    posts: pageRows.map(row => {
+      const isVerified = row.verified && row.verifiedBy !== null && chefs.includes(row.verifiedBy);
+      const rating = ratingMap.get(row.id);
+      return {
+        ...(row.hidden && { hidden: true }),
+        ...(row.reported && { reported: true }),
+        ...(reviewing && { review: {
+          version: row.version,
+          reasons: summaries.filter(item => item.postId === row.id).map(({ reason, count }) => ({ reason, count })),
+        } }),
+        ...row.content, id: row.id, author: row.author, mine: row.authorId === userId,
+        chefTemplate: row.chefTemplate && chefs.includes(row.authorId),
+        verified: isVerified,
+        ...(isVerified && row.verifiedAt && { verifiedAt: row.verifiedAt.toISOString() }),
+        ratingAverage: rating?.average ?? null,
+        ratingCount: rating?.count ?? 0,
+        myRating: rating?.myRating ?? null,
+        commentCount: commentMap.get(row.id) ?? 0,
+        createdAt: row.createdAt.toISOString(),
+      };
+    }),
   };
   return res.json(result);
 }));
@@ -214,4 +265,207 @@ foodPostsRouter.post("/:id/review", json({ limit: "2kb" }), asyncHandler(async (
     return 204;
   });
   return res.sendStatus(status);
+}));
+
+const verifyBody = z.object({
+  verified: z.boolean(),
+}).strict();
+
+foodPostsRouter.post("/:id/verify", json({ limit: "2kb" }), asyncHandler(async (req, res) => {
+  const userId = req.user!.userId;
+  if (!chefIds().includes(userId)) {
+    return res.status(403).json({ message: "Hanya chef berwenang yang dapat memverifikasi postingan." });
+  }
+  const { verified } = verifyBody.parse(req.body);
+  const postId = req.params.id;
+  const db = await ensureDbReady();
+  const outcome = await db.transaction(async tx => {
+    const [post] = await tx.select({ id: foodPosts.id, hidden: foodPosts.hidden })
+      .from(foodPosts).where(eq(foodPosts.id, postId)).for("update");
+    if (!post) return { status: 404 as const };
+    if (verified && post.hidden) {
+      return { status: 409 as const, message: "Postingan yang disembunyikan tidak dapat diverifikasi." };
+    }
+    const verifiedAt = verified ? new Date() : null;
+    await tx.update(foodPosts).set({
+      verified,
+      verifiedBy: verified ? userId : null,
+      verifiedAt,
+    }).where(eq(foodPosts.id, postId));
+    const body: FoodPostVerificationResult = {
+      verified,
+      verifiedAt: verifiedAt ? verifiedAt.toISOString() : null,
+    };
+    return { status: 200 as const, body };
+  });
+  if (outcome.status === 404) return res.sendStatus(404);
+  if (outcome.status === 409) return res.status(409).json({ message: outcome.message });
+  return res.json(outcome.body);
+}));
+
+const commentQuery = z.object({
+  cursor: cursorSchema.optional(),
+});
+const commentBody = z.object({
+  body: z.string().trim().min(1).max(500),
+}).strict();
+
+foodPostsRouter.get("/:id/comments", asyncHandler(async (req, res) => {
+  const { cursor } = commentQuery.parse(req.query);
+  const userId = req.user!.userId;
+  const canModerate = isModerator(userId);
+  const postId = req.params.id;
+  const db = await ensureDbReady();
+  const [post] = await db.select({ authorId: foodPosts.authorId, hidden: foodPosts.hidden })
+    .from(foodPosts).where(eq(foodPosts.id, postId));
+  if (!post || (post.hidden && !canModerate && post.authorId !== userId)) {
+    return res.sendStatus(404);
+  }
+  const pageSize = 20;
+  const before = cursor ? new Date(Number(cursor.slice(0, 13))) : null;
+  const rows = await db.select({
+    id: postComments.id,
+    postId: postComments.postId,
+    authorId: postComments.authorId,
+    author: users.name,
+    body: postComments.body,
+    createdAt: postComments.createdAt,
+  }).from(postComments).innerJoin(users, eq(users.id, postComments.authorId)).where(and(
+    eq(postComments.postId, postId),
+    before && cursor ? or(lt(postComments.createdAt, before),
+      and(eq(postComments.createdAt, before), lt(postComments.id, cursor.slice(14)))) : undefined,
+  )).orderBy(desc(postComments.createdAt), desc(postComments.id)).limit(pageSize + 1);
+  const last = rows[pageSize - 1];
+  const result: FoodPostCommentPage = {
+    next: rows.length > pageSize ? last.createdAt.getTime() + ":" + last.id : null,
+    comments: rows.slice(0, pageSize).map(row => ({
+      id: row.id,
+      postId: row.postId,
+      author: row.author,
+      body: row.body,
+      mine: row.authorId === userId,
+      canDelete: row.authorId === userId || canModerate,
+      createdAt: row.createdAt.toISOString(),
+    })),
+  };
+  return res.json(result);
+}));
+
+foodPostsRouter.post("/:id/comments", rateLimit({
+  windowMs: 15 * 60_000, limit: 40, keyGenerator: req => req.user!.userId,
+  standardHeaders: true, legacyHeaders: false,
+}), json({ limit: "4kb" }), asyncHandler(async (req, res) => {
+  const { body } = commentBody.parse(req.body);
+  const userId = req.user!.userId;
+  const postId = req.params.id;
+  const db = await ensureDbReady();
+  const [post] = await db.select({ id: foodPosts.id })
+    .from(foodPosts).where(and(eq(foodPosts.id, postId), eq(foodPosts.hidden, false)));
+  if (!post) return res.sendStatus(404);
+  const [author] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+  if (!author) return res.sendStatus(401);
+  const id = randomUUID();
+  const createdAt = new Date();
+  await db.insert(postComments).values({ id, postId, authorId: userId, body, createdAt });
+  const comment: FoodPostComment = {
+    id,
+    postId,
+    author: author.name,
+    body,
+    mine: true,
+    canDelete: true,
+    createdAt: createdAt.toISOString(),
+  };
+  return res.status(201).json(comment);
+}));
+
+foodPostsRouter.delete("/:id/comments/:commentId", asyncHandler(async (req, res) => {
+  const userId = req.user!.userId;
+  const canModerate = isModerator(userId);
+  const { id: postId, commentId } = req.params;
+  const db = await ensureDbReady();
+  const [comment] = await db.select({
+    id: postComments.id,
+    authorId: postComments.authorId,
+    postHidden: foodPosts.hidden,
+    postAuthorId: foodPosts.authorId,
+  }).from(postComments)
+    .innerJoin(foodPosts, eq(foodPosts.id, postComments.postId))
+    .where(and(eq(postComments.id, commentId), eq(postComments.postId, postId)));
+  if (!comment) return res.sendStatus(404);
+  if (comment.postHidden && !canModerate && comment.authorId !== userId && comment.postAuthorId !== userId) {
+    return res.sendStatus(404);
+  }
+  if (comment.authorId !== userId && !canModerate) {
+    return res.status(403).json({ message: "Hanya pemilik komentar atau moderator yang dapat menghapus komentar ini." });
+  }
+  const deleted = await db.delete(postComments).where(and(
+    eq(postComments.id, commentId),
+    eq(postComments.postId, postId),
+  )).returning();
+  return res.sendStatus(deleted.length ? 204 : 404);
+}));
+
+const ratingBody = z.object({
+  rating: z.number().int().min(1).max(5),
+}).strict();
+
+async function readRatingSummary(
+  dbOrTx: Pick<Awaited<ReturnType<typeof ensureDbReady>>, "select">,
+  postId: string,
+  userId: string
+): Promise<FoodPostRatingSummary> {
+  const [summary] = await dbOrTx.select({
+    count: sql<number>`count(*)::int`,
+    average: sql<number | null>`case when count(*) > 0 then round(avg(${postRatings.rating})::numeric, 1)::float8 else null end`,
+    myRating: sql<number | null>`max(case when ${postRatings.userId} = ${userId} then ${postRatings.rating} else null end)::int`,
+  }).from(postRatings).where(eq(postRatings.postId, postId));
+  return {
+    ratingAverage: summary?.average ?? null,
+    ratingCount: summary?.count ?? 0,
+    myRating: summary?.myRating ?? null,
+  };
+}
+
+foodPostsRouter.put("/:id/rating", rateLimit({
+  windowMs: 15 * 60_000, limit: 60, keyGenerator: req => req.user!.userId,
+  standardHeaders: true, legacyHeaders: false,
+}), json({ limit: "2kb" }), asyncHandler(async (req, res) => {
+  const { rating } = ratingBody.parse(req.body);
+  const userId = req.user!.userId;
+  const postId = req.params.id;
+  const db = await ensureDbReady();
+  const result = await db.transaction(async tx => {
+    const [post] = await tx.select({ id: foodPosts.id })
+      .from(foodPosts).where(and(eq(foodPosts.id, postId), eq(foodPosts.hidden, false))).for("update");
+    if (!post) return null;
+    const now = new Date();
+    await tx.insert(postRatings).values({
+      postId, userId, rating, createdAt: now, updatedAt: now,
+    }).onConflictDoUpdate({
+      target: [postRatings.postId, postRatings.userId],
+      set: { rating, updatedAt: now },
+    });
+    return readRatingSummary(tx, postId, userId);
+  });
+  if (!result) return res.sendStatus(404);
+  return res.json(result);
+}));
+
+foodPostsRouter.delete("/:id/rating", asyncHandler(async (req, res) => {
+  const userId = req.user!.userId;
+  const postId = req.params.id;
+  const db = await ensureDbReady();
+  const result = await db.transaction(async tx => {
+    const [post] = await tx.select({ id: foodPosts.id })
+      .from(foodPosts).where(eq(foodPosts.id, postId)).for("update");
+    if (!post) return null;
+    await tx.delete(postRatings).where(and(
+      eq(postRatings.postId, postId),
+      eq(postRatings.userId, userId),
+    ));
+    return readRatingSummary(tx, postId, userId);
+  });
+  if (!result) return res.sendStatus(404);
+  return res.json(result);
 }));

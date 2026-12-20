@@ -314,14 +314,16 @@ export default function MealsScreen() {
         subtitle={journalDate === todayDate ? undefined : `Jurnal ${journalDate}`}
         right={
           <View className="flex-row items-center gap-2 flex-wrap justify-end">
-            <StatusPill
-              label={
-                aggregates.remainingCalories < 0
-                  ? `Lewat ${Math.abs(aggregates.remainingCalories).toLocaleString("id-ID")} kcal`
-                  : `${Math.max(0, target - aggregates.totalConsumed).toLocaleString("id-ID")} kcal`
-              }
-              tone={aggregates.remainingCalories < 0 ? "warn" : "accent"}
-            />
+            <View>
+              <StatusPill
+                label={
+                  aggregates.remainingCalories < 0
+                    ? `Lewat ${Math.abs(aggregates.remainingCalories).toLocaleString("id-ID")} kcal`
+                    : `${Math.max(0, target - aggregates.totalConsumed).toLocaleString("id-ID")} kcal`
+                }
+                tone={aggregates.remainingCalories < 0 ? "warn" : "accent"}
+              />
+            </View>
             <PressableScale
               onPress={() => setIsCreateModalVisible(true)}
               pressedScale={0.93}

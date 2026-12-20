@@ -28,12 +28,12 @@ export function FoodPostLinks({ recipes, mealTime, onNavigate }: Props) {
           {recipes ? "Resep komunitas" : "Postingan"}
         </AppText>
       </PressableScale>
-      <PressableScale accessibilityRole="button" accessibilityLabel="Chef Better Life"
+      <PressableScale accessibilityRole="button" accessibilityLabel="Terverifikasi"
         onPress={() => open("chef")}
         className="flex-1 min-h-[48px] py-2 px-2 gap-1.5 rounded-2xl bg-card border border-line flex-row items-center justify-center">
-        <LineIcon name="book" size={17} color="#0a6544" />
+        <LineIcon name="checkCircle" size={17} color="#0a6544" />
         <AppText weight="bold" className="text-primary-dark text-[14px] flex-shrink text-center">
-          Chef Better Life
+          Terverifikasi
         </AppText>
       </PressableScale>
     </View>

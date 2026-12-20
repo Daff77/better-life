@@ -59,7 +59,12 @@ export type LineIconName =
   | "mail"
   | "ruler"
   | "image"
-  | "camera";
+  | "camera"
+  | "star"
+  | "starFilled"
+  | "comment"
+  | "send"
+  | "checkCircle";
 
 export interface LineIconProps {
   name: LineIconName;
@@ -335,6 +340,39 @@ export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#1
               d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z"
             />
             <Circle {...p} cx={12} cy={13} r={3.5} />
+          </>
+        );
+      case "star":
+        return (
+          <Path
+            {...p}
+            d="m12 3.8 2.55 5.16 5.7.83-4.12 4.02.97 5.67L12 16.8l-5.1 2.68.97-5.67L3.75 9.8l5.7-.83z"
+          />
+        );
+      case "starFilled":
+        return (
+          <Path
+            stroke={color}
+            strokeWidth={1.3}
+            strokeLinejoin="round"
+            fill={color}
+            d="m12 3.8 2.55 5.16 5.7.83-4.12 4.02.97 5.67L12 16.8l-5.1 2.68.97-5.67L3.75 9.8l5.7-.83z"
+          />
+        );
+      case "comment":
+        return (
+          <Path
+            {...p}
+            d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16h-5.5L7 19.5V16A2.5 2.5 0 0 1 4.5 13.5z"
+          />
+        );
+      case "send":
+        return <Path {...p} d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z" />;
+      case "checkCircle":
+        return (
+          <>
+            <Circle {...p} cx={12} cy={12} r={8.5} />
+            <Path {...p} d="m8.6 12.2 2.3 2.3 4.6-4.8" />
           </>
         );
     }

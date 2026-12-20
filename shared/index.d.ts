@@ -119,6 +119,12 @@ export type FoodPost = FoodPostContent & {
   author: string;
   mine: boolean;
   chefTemplate: boolean;
+  verified: boolean;
+  verifiedAt?: string;
+  ratingAverage: number | null;
+  ratingCount: number;
+  myRating: number | null;
+  commentCount: number;
   createdAt: string;
 };
 export type FoodPostPage = {
@@ -126,4 +132,27 @@ export type FoodPostPage = {
   next: string | null;
   canModerate: boolean;
   canPublishTemplate: boolean;
+  canVerify: boolean;
+};
+export type FoodPostComment = {
+  id: string;
+  postId: string;
+  author: string;
+  body: string;
+  mine: boolean;
+  canDelete: boolean;
+  createdAt: string;
+};
+export type FoodPostCommentPage = {
+  comments: FoodPostComment[];
+  next: string | null;
+};
+export type FoodPostRatingSummary = {
+  ratingAverage: number | null;
+  ratingCount: number;
+  myRating: number | null;
+};
+export type FoodPostVerificationResult = {
+  verified: boolean;
+  verifiedAt: string | null;
 };

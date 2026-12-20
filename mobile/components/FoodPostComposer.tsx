@@ -202,9 +202,9 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
         </View>
         {recipe && canPublishTemplate && (
           <View className="flex-row items-center gap-3 mb-3">
-            <AppText className="flex-1 text-ink" weight="semibold">Jadikan template Chef Better Life</AppText>
+            <AppText className="flex-1 text-ink" weight="semibold">Tandai terverifikasi</AppText>
             <ToggleSwitch value={chefTemplate} onValueChange={setChefTemplate} disabled={publishing}
-              accessibilityLabel="Jadikan template Chef Better Life" />
+              accessibilityLabel="Tandai terverifikasi" />
           </View>
         )}
         <AppText className="text-sm text-muted mb-3">

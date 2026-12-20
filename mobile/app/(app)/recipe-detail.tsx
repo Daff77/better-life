@@ -105,7 +105,7 @@ export default function RecipeDetailScreen() {
   const { width } = useWindowDimensions();
   const compactTimerTitle = width < 380;
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: recipe, isLoading } = useRecipe(id || "");
+  const { data: recipe, isCustomRecipe, isLoading } = useRecipe(id || "");
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
   const favorites = useFavoritesStore((state) => state.favorites);
@@ -116,7 +116,6 @@ export default function RecipeDetailScreen() {
   const [activeTab, setActiveTab] = useState<"instructions" | "ingredients">("instructions");
   const [isLogModalVisible, setIsLogModalVisible] = useState<boolean>(false);
 
-  const isCustomRecipe = Boolean(recipe?.id.startsWith("custom-recipe-"));
   const isLocked = Boolean((recipe as any)?.isPremium && !hasEntitlement(Entitlement.PREMIUM_RECIPES));
   const requiresConnection = Boolean(recipe?.isLocked && !isLocked);
   useEffect(() => {
@@ -358,12 +357,10 @@ export default function RecipeDetailScreen() {
                 />
 
                 <View className="absolute top-3.5 left-3.5 right-3.5 flex-row items-center gap-1.5 flex-wrap">
-                  {(isCustomRecipe || (recipe as any)?.isPremium) && (
-                    <StatusPill
-                      tone={isCustomRecipe ? "good" : "warn"}
-                      label={isCustomRecipe ? "Resep Saya" : "Koleksi Chef"}
-                    />
-                  )}
+                  <StatusPill
+                    tone="good"
+                    label={isCustomRecipe ? "Resep Saya" : "Terverifikasi"}
+                  />
                   <View className="px-3 py-1 rounded-full bg-card">
                     <AppText
                       weight="bold"
@@ -499,10 +496,10 @@ export default function RecipeDetailScreen() {
                       </AppText>
                     </View>
                     <AppText weight="semibold" className="text-base text-[#1b1406] mb-1">
-                      Buka takaran presisi & panduan chef
+                      Buka takaran dan panduan memasak
                     </AppText>
                     <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-3">
-                      Aktifkan Premium untuk membuka resep chef lengkap dan analisis nutrisi.
+                      Aktifkan Premium untuk membuka resep lengkap dan analisis nutrisi.
                     </AppText>
                     <View className="self-start">
                       <PillButton
