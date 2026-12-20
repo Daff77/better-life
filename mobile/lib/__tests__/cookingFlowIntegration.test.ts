@@ -23,9 +23,13 @@ import {
 const MOBILE_ROOT = path.resolve(__dirname, "../..");
 
 describe("Cooking Flow End-to-End Integration & Regression Guards", () => {
-  it("1. recipe-detail, MealLogModal, IngredientSwapSheet, and accountLifecycle enforce all static wiring contracts", () => {
+  it("1. recipe-detail, profile, MealLogModal, IngredientSwapSheet, and accountLifecycle enforce all static wiring contracts", () => {
     const recipeDetailSrc = fs.readFileSync(
       path.join(MOBILE_ROOT, "app/(app)/recipe-detail.tsx"),
+      "utf8"
+    );
+    const profileSrc = fs.readFileSync(
+      path.join(MOBILE_ROOT, "app/(app)/(tabs)/profile.tsx"),
       "utf8"
     );
     const mealLogModalSrc = fs.readFileSync(
@@ -41,6 +45,10 @@ describe("Cooking Flow End-to-End Integration & Regression Guards", () => {
       "utf8"
     );
 
+    // Profile backup & clear-journal rows remain clean without subtitles
+    assert.equal(profileSrc.includes('subtitle="Cadangan JSON"'), false);
+    assert.equal(profileSrc.includes('subtitle="Hapus seluruh catatan makanan"'), false);
+
     // Reactive subscription reads instead of stale hasEntitlement selector
     assert.ok(recipeDetailSrc.includes("state.tier"));
     assert.ok(recipeDetailSrc.includes("state.status"));
@@ -52,11 +60,15 @@ describe("Cooking Flow End-to-End Integration & Regression Guards", () => {
     assert.equal(recipeDetailSrc.includes("step.timerMinutes || 3"), false);
     assert.ok(recipeDetailSrc.includes("getStepDurationMinutes(step)"));
 
-    // Wired timer & ingredient components + journal snapshot props
+    // Wired timer & read-only ingredient identity/calorie components + journal snapshot props
     assert.ok(recipeDetailSrc.includes("<CookingTimerPanel"));
     assert.ok(recipeDetailSrc.includes("<CookingTimerMiniBar"));
     assert.ok(recipeDetailSrc.includes("<IngredientThumb"));
-    assert.ok(recipeDetailSrc.includes("<IngredientSwapSheet"));
+    assert.ok(recipeDetailSrc.includes("calculateIngredientNutrition("));
+    assert.equal(recipeDetailSrc.includes("<IngredientSwapSheet"), false);
+    assert.equal(recipeDetailSrc.includes("Ganti bahan "), false);
+    assert.equal(recipeDetailSrc.includes("Hapus bahan "), false);
+    assert.equal(recipeDetailSrc.includes('label="Tambah bahan"'), false);
     assert.ok(recipeDetailSrc.includes("nutritionNotice={journalSnapshot.nutritionNotice}"));
     assert.ok(recipeDetailSrc.includes("isModifiedRecipe={journalSnapshot.isModifiedForJournal}"));
     assert.ok(recipeDetailSrc.includes("fadeDuration={ANDROID_ZERO_FADE}"));

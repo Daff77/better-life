@@ -781,7 +781,7 @@ export function evaluateCookingNutrition(
       bannerText = `Skala dari nilai bawaan resep untuk ${safeServings} porsi.`;
     } else if (hasLegacyRow) {
       bannerText =
-        "Angka gizi memakai data tersimpan resep lama. Ubah bahan bila ingin hitung ulang otomatis.";
+        "Angka gizi memakai data tersimpan resep lama.";
     }
 
     return {

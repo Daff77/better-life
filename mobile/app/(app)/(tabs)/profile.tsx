@@ -588,7 +588,6 @@ export default function ProfileScreen() {
                 accessibilityLabel="Ekspor dan pulihkan data akun"
                 leading={<RowIcon icon="download" tone="accent" />}
                 title="Ekspor & pulihkan data akun"
-                subtitle="Cadangan JSON"
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
@@ -597,7 +596,6 @@ export default function ProfileScreen() {
                 accessibilityLabel="Kosongkan jurnal"
                 leading={<RowIcon icon="trash" tone="plain" />}
                 title={isResettingJournal ? "Mengosongkan jurnal..." : "Kosongkan jurnal"}
-                subtitle="Hapus seluruh catatan makanan"
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 

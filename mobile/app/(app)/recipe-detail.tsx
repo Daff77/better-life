@@ -23,7 +23,6 @@ import {
   CookingTimerPanel,
   CookingTimerMiniBar,
   IngredientThumb,
-  IngredientSwapSheet,
   SURFACE_SHADOW,
 } from "@/components/ui";
 import { getMealLogImage } from "@/constants/Assets";
@@ -45,22 +44,16 @@ import {
   type CookingTimerState,
 } from "@/lib/cookingTimer";
 import {
-  addIngredientToDraft,
   buildJournalMealSnapshot,
-  buildUpdatedCustomRecipe,
   createIngredientDraftState,
   evaluateCookingNutrition,
   evaluateCookingSafety,
-  removeIngredientFromDraft,
-  replaceIngredientInDraft,
-  resetIngredientDraft,
   setDraftServings,
-  type CookingIngredientDraft,
   type CookingIngredientDraftState,
 } from "@/lib/recipeIngredients";
+import { calculateIngredientNutrition } from "@/data/ingredientsDatabase";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
 import { explainRecipeSelection } from "@better-life/shared";
-import type { IngredientItem } from "@/data/ingredientsDatabase";
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const HERO_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
@@ -90,7 +83,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   const subStatus = useSubscriptionStore((state) => state.status);
   const currentPeriodEnd = useSubscriptionStore((state) => state.currentPeriodEnd);
 
-  const addCustomRecipe = useCustomRecipesStore((state) => state.addCustomRecipe);
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
   const favorites = useFavoritesStore((state) => state.favorites);
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
@@ -114,12 +106,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [activeTab, setActiveTab] = useState<"instructions" | "ingredients">("instructions");
   const [isLogModalVisible, setIsLogModalVisible] = useState(false);
-  const [isSavingCustom, setIsSavingCustom] = useState(false);
   const [ingredientDraft, setIngredientDraft] = useState<CookingIngredientDraftState | null>(null);
-  const [swapSheet, setSwapSheet] = useState<{
-    mode: "replace" | "add";
-    targetRow: CookingIngredientDraft | null;
-  } | null>(null);
 
   const access = useMemo(
     () =>
@@ -147,26 +134,19 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     if (!recipe?.id || !timersHydrated) return;
     if (!canCook) {
       clearRecipeTimers(recipe.id);
-      setSwapSheet(null);
       return;
     }
     ensureRecipeTimer(recipe.id, recipe.prepTimeMinutes || 15);
   }, [recipe?.id, recipe?.prepTimeMinutes, canCook, timersHydrated, clearRecipeTimers, ensureRecipeTimer]);
 
-  // Keep ingredient draft aligned with recipe/account changes without silently clobbering user edits.
+  // Keep ingredient draft aligned with recipe/account changes.
   useEffect(() => {
     if (!recipe) {
       setIngredientDraft(null);
-      setSwapSheet(null);
       return;
     }
     setIngredientDraft((prev) => {
-      if (
-        prev &&
-        prev.recipeId === recipe.id &&
-        prev.hasModifications &&
-        canCook
-      ) {
+      if (prev && prev.recipeId === recipe.id && canCook) {
         return prev;
       }
       return createIngredientDraftState(recipe);
@@ -349,42 +329,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     return buildJournalMealSnapshot(recipe, effectiveDraft, nutritionSummary);
   }, [recipe, effectiveDraft, nutritionSummary, canCook]);
 
-  const updatedCustomRecipe = useMemo(() => {
-    if (!recipe || !isCustomRecipe || !canCook || !effectiveDraft || !nutritionSummary) {
-      return null;
-    }
-    return buildUpdatedCustomRecipe(recipe, effectiveDraft, nutritionSummary);
-  }, [recipe, isCustomRecipe, canCook, effectiveDraft, nutritionSummary]);
-
-  const handleConfirmSwap = useCallback(
-    (item: IngredientItem, grams: number) => {
-      if (!canCook || !swapSheet) return;
-      setIngredientDraft((prev) => {
-        if (!prev) return prev;
-        if (swapSheet.mode === "add") {
-          return addIngredientToDraft(prev, item, grams);
-        }
-        if (swapSheet.targetRow) {
-          return replaceIngredientInDraft(prev, swapSheet.targetRow.rowId, item, grams);
-        }
-        return prev;
-      });
-      setSwapSheet(null);
-    },
-    [canCook, swapSheet]
-  );
-
-  const handleRemoveIngredientRow = useCallback(
-    (rowId: string) => {
-      if (!canCook) return;
-      setIngredientDraft((prev) => {
-        if (!prev || prev.items.length <= 1) return prev;
-        return removeIngredientFromDraft(prev, rowId);
-      });
-    },
-    [canCook]
-  );
-
   const handleChangeServings = useCallback(
     (delta: number) => {
       if (!canCook) return;
@@ -394,25 +338,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     },
     [canCook]
   );
-
-  const handleResetIngredients = useCallback(() => {
-    if (!recipe) return;
-    setIngredientDraft(resetIngredientDraft(recipe));
-  }, [recipe]);
-
-  const handleSaveCustomChanges = useCallback(async () => {
-    if (!updatedCustomRecipe || isSavingCustom) return;
-    setIsSavingCustom(true);
-    try {
-      await addCustomRecipe(updatedCustomRecipe);
-      setIngredientDraft(createIngredientDraftState(updatedCustomRecipe));
-      showAlert("Perubahan disimpan", "Resep pribadi telah diperbarui dengan takaran terbaru.");
-    } catch {
-      showAlert("Belum tersimpan", "Perubahan resep pribadi gagal disimpan. Silakan coba lagi.");
-    } finally {
-      setIsSavingCustom(false);
-    }
-  }, [updatedCustomRecipe, isSavingCustom, addCustomRecipe]);
 
   if (isLoading && !recipe) {
     return (
@@ -502,12 +427,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     : isLiveUnavailable
     ? "Memakai estimasi awal resep"
     : "Rata-rata pasar lokal per porsi";
-
-  const completenessTone: "good" | "warn" | "plain" = isLivePartial || isLiveUnavailable
-    ? "warn"
-    : isLiveComplete
-    ? "good"
-    : "plain";
 
   return (
     <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
@@ -746,7 +665,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                       Resep lengkap tersedia saat terhubung ke server.
                     </AppText>
                     <AppText weight="regular" className="text-xs text-muted mt-0.5 leading-relaxed">
-                      Timer memasak dan pengubahan bahan dikunci sementara agar langkah tidak keliru.
+                      Timer memasak dikunci sementara agar langkah tidak keliru.
                     </AppText>
                   </View>
                 </View>
@@ -767,7 +686,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                       Buka takaran, timer, dan panduan memasak
                     </AppText>
                     <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-3">
-                      Aktifkan Premium untuk membuka instruksi lengkap, timer langkah, dan pengubahan bahan.
+                      Aktifkan Premium untuk membuka instruksi lengkap, timer langkah, dan rincian bahan.
                     </AppText>
                     <View className="self-start">
                       <PillButton
@@ -913,8 +832,8 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                           Jumlah porsi masak
                         </AppText>
                         <AppText weight="medium" className="text-[12px] text-muted mt-0.5" style={TABULAR_NUMS}>
-                          {nutritionSummary.mode === "live_ingredients"
-                            ? `${nutritionSummary.matchedCount}/${nutritionSummary.totalCount} bahan terhitung`
+                          {nutritionSummary.matchedCount > 0
+                            ? `${nutritionSummary.matchedCount}/${nutritionSummary.totalCount} bahan terdata di katalog`
                             : "Memakai gizi bawaan resep"}
                         </AppText>
                       </View>
@@ -953,97 +872,77 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     <View className="border-t border-line pt-2.5 flex-row flex-wrap gap-x-4 gap-y-2">
                       <View className="flex-1 min-w-[120px]">
                         <AppText weight="medium" className="text-[11.5px] text-muted">
-                          {isLivePartial
-                            ? `Subtotal menu (${effectiveDraft.servings} porsi)`
-                            : isLiveUnavailable
-                            ? "Subtotal menu"
-                            : `Total menu (${effectiveDraft.servings} porsi)`}
+                          {`Total menu (${effectiveDraft.servings} porsi)`}
                         </AppText>
                         <AppText weight="bold" className="text-[16px] text-ink mt-0.5" style={TABULAR_NUMS}>
-                          {isLiveUnavailable
-                            ? "Belum terhitung"
-                            : `${nutritionSummary.totalMenu.calories} kcal`}
+                          {`${nutritionSummary.totalMenu.calories} kcal`}
                         </AppText>
-                        {!isLiveUnavailable ? (
-                          <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
-                            {`P ${nutritionSummary.totalMenu.proteinGrams}g · K ${nutritionSummary.totalMenu.carbsGrams}g · L ${nutritionSummary.totalMenu.fatGrams}g`}
-                          </AppText>
-                        ) : null}
+                        <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
+                          {`P ${nutritionSummary.totalMenu.proteinGrams}g · K ${nutritionSummary.totalMenu.carbsGrams}g · L ${nutritionSummary.totalMenu.fatGrams}g`}
+                        </AppText>
                       </View>
 
                       <View className="flex-1 min-w-[120px]">
                         <AppText weight="medium" className="text-[11.5px] text-muted">
-                          {isLivePartial ? "Subtotal per porsi" : "Per porsi"}
+                          Per porsi
                         </AppText>
                         <AppText weight="bold" className="text-[16px] text-primary-text mt-0.5" style={TABULAR_NUMS}>
-                          {isLiveUnavailable
-                            ? `${nutritionSummary.originalPerServing.calories} kcal (awal)`
-                            : `${nutritionSummary.perServing.calories} kcal`}
+                          {`${nutritionSummary.perServing.calories} kcal`}
                         </AppText>
-                        {nutritionSummary.deltaFromOriginalCalories !== null &&
-                        nutritionSummary.deltaFromOriginalCalories !== 0 ? (
-                          <AppText weight="semibold" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
-                            {`${nutritionSummary.deltaFromOriginalCalories > 0 ? "+" : ""}${
-                              nutritionSummary.deltaFromOriginalCalories
-                            } kcal dari awal`}
-                          </AppText>
-                        ) : isLivePartial ? (
-                          <AppText weight="medium" className="text-[11.5px] text-warn mt-0.5" style={TABULAR_NUMS}>
-                            {`Awal: ${nutritionSummary.originalPerServing.calories} kcal/porsi`}
-                          </AppText>
-                        ) : null}
+                        <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
+                          {`S ${nutritionSummary.perServing.fiberGrams}g · ${formatIdr(nutritionSummary.perServing.estimatedCostIdr)}`}
+                        </AppText>
                       </View>
                     </View>
 
                     <View className="flex-row items-center gap-2 flex-wrap">
                       <StatusPill
-                        tone={completenessTone}
+                        tone={
+                          nutritionSummary.matchedCount === nutritionSummary.totalCount &&
+                          nutritionSummary.rows.every((r) => r.nutrition !== null)
+                            ? "good"
+                            : "plain"
+                        }
                         label={
-                          isLiveComplete
-                            ? "Lengkap (estimasi katalog)"
-                            : isLivePartial
-                            ? `Belum lengkap (${nutritionSummary.matchedCount}/${nutritionSummary.totalCount})`
-                            : isLiveUnavailable
-                            ? "Tidak bisa dihitung otomatis"
-                            : "Data awal resep"
+                          nutritionSummary.matchedCount === nutritionSummary.totalCount &&
+                          nutritionSummary.rows.every((r) => r.nutrition !== null)
+                            ? "Lengkap di katalog"
+                            : "Data resmi resep"
                         }
                       />
-                    </View>
-
-                    {nutritionSummary.missingIngredients.length > 0 &&
-                    nutritionSummary.mode === "live_ingredients" ? (
-                      <View className="border-t border-line pt-2 gap-1">
-                        <AppText weight="semibold" className="text-[11.5px] text-warn">
-                          Bahan belum termasuk hitungan:
+                      {effectiveDraft.servings > 1 ? (
+                        <AppText weight="medium" className="text-[11.5px] text-muted">
+                          Takaran di daftar bawah berlaku per 1 porsi
                         </AppText>
-                        {nutritionSummary.missingIngredients.map((missing) => (
-                          <AppText
-                            key={missing.rowId}
-                            weight="medium"
-                            className="text-[11.5px] text-muted leading-4"
-                          >
-                            {`• ${missing.name}: ${missing.reason}`}
-                          </AppText>
-                        ))}
-                      </View>
-                    ) : null}
+                      ) : null}
+                    </View>
                   </View>
 
-                  {/* Ingredient List (Hairline-divided rows, no nested white cards) */}
+                  {/* Read-only Ingredient List with identity, photo/icon, and nutrition info */}
                   <View>
                     {effectiveDraft.items.map((draftRow, idx) => {
                       const evaluation = nutritionSummary.rows[idx];
                       const isLast = idx === effectiveDraft.items.length - 1;
-                      const rowNutrition = evaluation?.nutrition;
+                      const catalogItem = evaluation?.catalogItem ?? null;
+                      const rowNutrition = evaluation?.nutrition ?? null;
+                      const defaultServingCalc =
+                        !rowNutrition && catalogItem
+                          ? calculateIngredientNutrition(catalogItem, catalogItem.defaultServingGrams)
+                          : null;
+                      const catalogAliasDifferent = Boolean(
+                        catalogItem &&
+                          catalogItem.name.trim().toLowerCase() !== draftRow.name.trim().toLowerCase()
+                      );
+
                       return (
                         <View
                           key={draftRow.rowId}
-                          className={`py-3 gap-2 ${isLast ? "" : "border-b border-line"}`}
+                          className={`py-3 ${isLast ? "" : "border-b border-line"}`}
                         >
                           <View className="flex-row items-start gap-3">
                             <IngredientThumb
                               catalogId={draftRow.catalogId}
-                              category={evaluation?.catalogItem?.category}
+                              category={catalogItem?.category}
                               name={draftRow.name}
                               size={42}
                             />
@@ -1068,6 +967,18 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                                 ) : null}
                               </View>
 
+                              {catalogItem ? (
+                                <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5 leading-4">
+                                  {catalogAliasDifferent
+                                    ? `${catalogItem.category} · ${catalogItem.name}`
+                                    : catalogItem.category}
+                                </AppText>
+                              ) : (
+                                <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5 leading-4">
+                                  Pelengkap resep · Data gizi mengikuti total menu
+                                </AppText>
+                              )}
+
                               {rowNutrition ? (
                                 <View className="flex-row items-center flex-wrap gap-x-2 gap-y-0.5 mt-1">
                                   <AppText
@@ -1085,85 +996,53 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                                     {`P ${rowNutrition.proteinGrams}g · K ${rowNutrition.carbsGrams}g · L ${rowNutrition.fatGrams}g · S ${rowNutrition.fiberGrams}g`}
                                   </AppText>
                                 </View>
+                              ) : catalogItem && defaultServingCalc ? (
+                                <View className="mt-1 gap-0.5">
+                                  <View className="flex-row items-center flex-wrap gap-x-2 gap-y-0.5">
+                                    <AppText
+                                      weight="bold"
+                                      className="text-[12.5px] text-primary-text"
+                                      style={TABULAR_NUMS}
+                                    >
+                                      {`${catalogItem.per100g.calories} kcal / 100 g`}
+                                    </AppText>
+                                    <AppText
+                                      weight="medium"
+                                      className="text-[12px] text-muted"
+                                      style={TABULAR_NUMS}
+                                    >
+                                      {`P ${catalogItem.per100g.proteinGrams}g · K ${catalogItem.per100g.carbsGrams}g · L ${catalogItem.per100g.fatGrams}g`}
+                                    </AppText>
+                                  </View>
+                                  <AppText
+                                    weight="medium"
+                                    className="text-[11.5px] text-muted leading-4"
+                                    style={TABULAR_NUMS}
+                                  >
+                                    {`Referensi porsi katalog: ${catalogItem.servingLabel} (${defaultServingCalc.calories} kcal)`}
+                                  </AppText>
+                                </View>
                               ) : null}
 
-                              <View className="flex-row items-center flex-wrap gap-1.5 mt-1.5">
-                                {draftRow.isModified ? (
-                                  <StatusPill
-                                    tone="accent"
-                                    label={draftRow.isAdded ? "Ditambahkan" : "Diganti"}
-                                  />
-                                ) : null}
-                                {evaluation?.statusReason ? (
-                                  <StatusPill
-                                    tone={evaluation.status === "calculated" ? "plain" : "warn"}
-                                    label={evaluation.statusReason}
-                                  />
-                                ) : null}
-                              </View>
+                              {(catalogItem?.allergens?.length || evaluation?.isVolumeEstimated) ? (
+                                <View className="flex-row items-center flex-wrap gap-1.5 mt-1.5">
+                                  {evaluation?.isVolumeEstimated ? (
+                                    <StatusPill tone="plain" label="Estimasi 1 ml ≈ 1 g" />
+                                  ) : null}
+                                  {catalogItem?.allergens?.length ? (
+                                    <StatusPill
+                                      tone="warn"
+                                      label={`Alergen: ${catalogItem.allergens.join(", ")}`}
+                                    />
+                                  ) : null}
+                                </View>
+                              ) : null}
                             </View>
                           </View>
-
-                          {canCook ? (
-                            <View className="flex-row items-center justify-end gap-2 pl-[54px] flex-wrap">
-                              <PillButton
-                                label="Ganti"
-                                icon="swap"
-                                size="sm"
-                                variant="ghost"
-                                onPress={() =>
-                                  setSwapSheet({ mode: "replace", targetRow: draftRow })
-                                }
-                                accessibilityLabel={`Ganti bahan ${draftRow.name}`}
-                              />
-                              {effectiveDraft.items.length > 1 ? (
-                                <RingButton
-                                  icon="trash"
-                                  size="sm"
-                                  accessibilityLabel={`Hapus bahan ${draftRow.name}`}
-                                  onPress={() => handleRemoveIngredientRow(draftRow.rowId)}
-                                />
-                              ) : null}
-                            </View>
-                          ) : null}
                         </View>
                       );
                     })}
                   </View>
-
-                  {canCook ? (
-                    <View className="flex-row items-center flex-wrap gap-2 pt-2 border-t border-line">
-                      <PillButton
-                        label="Tambah bahan"
-                        icon="plus"
-                        size="sm"
-                        variant="soft"
-                        onPress={() => setSwapSheet({ mode: "add", targetRow: null })}
-                        accessibilityLabel="Tambah bahan dari katalog"
-                      />
-                      {effectiveDraft.hasModifications ? (
-                        <PillButton
-                          label="Reset bahan"
-                          icon="refresh"
-                          size="sm"
-                          variant="plain"
-                          onPress={handleResetIngredients}
-                          accessibilityLabel="Kembalikan bahan ke resep awal"
-                        />
-                      ) : null}
-                      {isCustomRecipe && updatedCustomRecipe ? (
-                        <PillButton
-                          label={isSavingCustom ? "Menyimpan..." : "Simpan ke Resep Saya"}
-                          icon="check"
-                          size="sm"
-                          variant="primary"
-                          disabled={isSavingCustom}
-                          onPress={() => void handleSaveCustomChanges()}
-                          accessibilityLabel="Simpan perubahan bahan ke resep pribadi"
-                        />
-                      ) : null}
-                    </View>
-                  ) : null}
                 </FadeInView>
               )}
             </Surface>
@@ -1200,15 +1079,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
           />
         </View>
       </View>
-
-      <IngredientSwapSheet
-        visible={Boolean(swapSheet)}
-        mode={swapSheet?.mode ?? "replace"}
-        targetRow={swapSheet?.targetRow ?? null}
-        userAllergies={personalization.allergies}
-        onClose={() => setSwapSheet(null)}
-        onConfirm={handleConfirmSwap}
-      />
 
       <MealLogModal
         visible={isLogModalVisible}
