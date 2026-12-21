@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { usePreferencesStore } from "@/stores/usePreferencesStore";
+import { CookingTimerEffects } from "@/components/CookingTimerEffects";
 import { LaunchTransition } from "@/components/ui/LaunchTransition";
 import { SheetBackground } from "@/components/ui/SheetBackdrop";
 import "../styles/global.css";
@@ -106,6 +107,7 @@ export default function RootLayout() {
             <Stack.Screen name="+not-found" options={{ headerShown: false }} />
           </Stack>
         </SheetBackground>
+        <CookingTimerEffects />
         {Platform.OS === "android" && <LaunchTransition onReady={hideSplash} />}
       </QueryClientProvider>
     </GestureHandlerRootView>

@@ -1,5 +1,8 @@
 import * as ImagePicker from "expo-image-picker";
 import { Platform } from "react-native";
+import { getCurrentLanguage } from "@/lib/i18n";
+
+const msg = (id: string, en: string) => (getCurrentLanguage() === "en" ? en : id);
 
 export interface PickedImageResult {
   uri?: string;
@@ -106,7 +109,7 @@ async function normalizePickedResult(
 
   const asset = result.assets[0];
   if (!asset?.uri) {
-    return { error: "Foto tidak dapat dibaca. Coba pilih gambar lain." };
+    return { error: msg("Foto tidak dapat dibaca. Coba pilih gambar lain.", "Could not read photo. Please pick another image.") };
   }
 
   if (Platform.OS === "web") {
@@ -120,7 +123,7 @@ async function normalizePickedResult(
   if (options?.preferDataUrl) {
     const b64 = asset.base64 ?? "";
     if (!b64) {
-      return { error: "Foto tidak dapat diproses. Pilih gambar JPG, PNG, atau WebP." };
+      return { error: msg("Foto tidak dapat diproses. Pilih gambar JPG, PNG, atau WebP.", "Could not process photo. Choose a JPG, PNG, or WebP image.") };
     }
     const mime = b64.startsWith("/9j/")
       ? "image/jpeg"
@@ -130,12 +133,15 @@ async function normalizePickedResult(
       ? "image/webp"
       : null;
     if (!mime) {
-      return { error: "Pilih foto JPG, PNG, atau WebP." };
+      return { error: msg("Pilih foto JPG, PNG, atau WebP.", "Choose a JPG, PNG, or WebP photo.") };
     }
     const dataUrl = `data:${mime};base64,${b64}`;
     if (dataUrl.length > 940_000) {
       return {
-        error: "Ukuran foto terlalu besar. Pilih foto yang lebih kecil atau potong ulang.",
+        error: msg(
+          "Ukuran foto terlalu besar. Pilih foto yang lebih kecil atau potong ulang.",
+          "Photo file is too large. Choose a smaller image or crop it."
+        ),
       };
     }
     return { uri: dataUrl };
@@ -153,8 +159,10 @@ export async function pickImageFromGallery(): Promise<PickedImageResult> {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted && permission.accessPrivileges !== "limited") {
         return {
-          error:
+          error: msg(
             "Izin akses galeri foto ditolak. Aktifkan izin galeri di pengaturan perangkat untuk mengunggah foto resep.",
+            "Photo library access was denied. Enable gallery permissions in device settings to upload recipe photos."
+          ),
         };
       }
     }
@@ -170,7 +178,10 @@ export async function pickImageFromGallery(): Promise<PickedImageResult> {
     return await normalizePickedResult(result);
   } catch {
     return {
-      error: "Gagal membuka galeri foto. Pastikan perangkat memiliki galeri yang aktif.",
+      error: msg(
+        "Gagal membuka galeri foto. Pastikan perangkat memiliki galeri yang aktif.",
+        "Failed to open photo gallery. Make sure a photo app is available."
+      ),
     };
   }
 }
@@ -184,8 +195,10 @@ export async function takePhotoWithCamera(): Promise<PickedImageResult> {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
         return {
-          error:
+          error: msg(
             "Izin akses kamera ditolak. Aktifkan izin kamera di pengaturan perangkat untuk memotret resep.",
+            "Camera access was denied. Enable camera permission in device settings to photograph recipes."
+          ),
         };
       }
     }
@@ -201,7 +214,7 @@ export async function takePhotoWithCamera(): Promise<PickedImageResult> {
     return await normalizePickedResult(result);
   } catch {
     return {
-      error: "Gagal membuka kamera perangkat.",
+      error: msg("Gagal membuka kamera perangkat.", "Failed to open device camera."),
     };
   }
 }
@@ -212,8 +225,10 @@ export async function pickAvatarFromGallery(): Promise<PickedImageResult> {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted && permission.accessPrivileges !== "limited") {
         return {
-          error:
+          error: msg(
             "Izin akses galeri foto ditolak. Aktifkan izin galeri di pengaturan perangkat untuk memilih foto profil.",
+            "Photo library access was denied. Enable gallery permissions in device settings to pick a profile photo."
+          ),
         };
       }
     }
@@ -229,7 +244,10 @@ export async function pickAvatarFromGallery(): Promise<PickedImageResult> {
     return await normalizePickedResult(result, { maxDimension: 360, preferDataUrl: true });
   } catch {
     return {
-      error: "Gagal membuka galeri foto. Pastikan perangkat memiliki galeri yang aktif.",
+      error: msg(
+        "Gagal membuka galeri foto. Pastikan perangkat memiliki galeri yang aktif.",
+        "Failed to open photo gallery. Make sure a photo app is available."
+      ),
     };
   }
 }
@@ -240,8 +258,10 @@ export async function takeAvatarPhotoWithCamera(): Promise<PickedImageResult> {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
         return {
-          error:
+          error: msg(
             "Izin akses kamera ditolak. Aktifkan izin kamera di pengaturan perangkat untuk memotret foto profil.",
+            "Camera access was denied. Enable camera permission in device settings to take a profile photo."
+          ),
         };
       }
     }
@@ -257,7 +277,7 @@ export async function takeAvatarPhotoWithCamera(): Promise<PickedImageResult> {
     return await normalizePickedResult(result, { maxDimension: 360, preferDataUrl: true });
   } catch {
     return {
-      error: "Gagal membuka kamera perangkat.",
+      error: msg("Gagal membuka kamera perangkat.", "Failed to open device camera."),
     };
   }
 }

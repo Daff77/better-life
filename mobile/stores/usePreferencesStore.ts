@@ -40,9 +40,10 @@ function syncNotificationsWithLanguage(): void {
   try {
     const { useReminderStore } = require("./useReminderStore") as typeof import("./useReminderStore");
     const state = useReminderStore.getState();
-    if (state.isHydrated && state.masterEnabled) {
-      const { notificationScheduler } = require("../lib/notificationScheduler") as typeof import("../lib/notificationScheduler");
-      void notificationScheduler.syncSchedule(state.getSnapshot());
+    if (state.isHydrated) {
+      void state.refreshNotificationStatus();
+      const { syncRunningCookingTimerAlerts } = require("./useCookingTimerStore") as typeof import("./useCookingTimerStore");
+      syncRunningCookingTimerAlerts(state.cookingTimerAlertEnabled !== false);
     }
   } catch {
     // Non-fatal in headless test environments
@@ -74,9 +75,13 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       try {
         const raw = await getStorageItem(PREFERENCES_STORAGE_KEY);
         if (raw) {
+          const prevLang = get().preferences.language;
           const parsed = UserPreferencesSchema.safeParse(JSON.parse(raw));
           if (parsed.success) {
             set({ preferences: parsed.data, isHydrated: true });
+            if (parsed.data.language !== prevLang) {
+              syncNotificationsWithLanguage();
+            }
             return;
           }
         }

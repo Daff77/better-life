@@ -12,6 +12,17 @@ import {
   type IngredientNutrition,
 } from "../data/ingredientsDatabase";
 import type { FoodItem } from "../data/mockRecipes";
+import type { AppLanguage } from "./i18n/types";
+
+function resolveIngredientsLang(lang?: AppLanguage): AppLanguage {
+  if (lang) return lang;
+  try {
+    const { getCurrentLanguage } = require("@/stores/usePreferencesStore") as typeof import("@/stores/usePreferencesStore");
+    return getCurrentLanguage();
+  } catch {
+    return "id";
+  }
+}
 
 export type RecipeInput = Pick<
   FoodItem,
@@ -287,7 +298,11 @@ export function parseLegacyIngredientName(
  * Household units, ranges, zero/negative values, and blanks remain unparsed
  * so the app never invents gram weights.
  */
-export function parseIngredientAmount(rawAmount: string): ParsedIngredientAmount {
+export function parseIngredientAmount(
+  rawAmount: string,
+  lang?: AppLanguage
+): ParsedIngredientAmount {
+  const isEn = resolveIngredientsLang(lang) === "en";
   const trimmed = rawAmount.trim();
   if (!trimmed) {
     return {
@@ -296,7 +311,7 @@ export function parseIngredientAmount(rawAmount: string): ParsedIngredientAmount
       unit: "unknown",
       rawAmount,
       isVolumeEstimated: false,
-      unparsedReason: "Takaran belum diisi",
+      unparsedReason: isEn ? "Amount is empty" : "Takaran belum diisi",
     };
   }
 
@@ -307,7 +322,7 @@ export function parseIngredientAmount(rawAmount: string): ParsedIngredientAmount
       unit: "unknown",
       rawAmount,
       isVolumeEstimated: false,
-      unparsedReason: "Takaran secukupnya",
+      unparsedReason: isEn ? "To taste" : "Takaran secukupnya",
     };
   }
 
@@ -318,7 +333,7 @@ export function parseIngredientAmount(rawAmount: string): ParsedIngredientAmount
       unit: "unknown",
       rawAmount,
       isVolumeEstimated: false,
-      unparsedReason: "Rentang takaran perlu satu angka pasti",
+      unparsedReason: isEn ? "Range needs a single exact weight" : "Rentang takaran perlu satu angka pasti",
     };
   }
 
@@ -330,7 +345,7 @@ export function parseIngredientAmount(rawAmount: string): ParsedIngredientAmount
       unit: "unknown",
       rawAmount,
       isVolumeEstimated: false,
-      unparsedReason: "Satuan perlu dikonversi ke gram/ml",
+      unparsedReason: isEn ? "Unit needs conversion to g/ml" : "Satuan perlu dikonversi ke gram/ml",
     };
   }
 
@@ -342,7 +357,7 @@ export function parseIngredientAmount(rawAmount: string): ParsedIngredientAmount
       unit: "unknown",
       rawAmount,
       isVolumeEstimated: false,
-      unparsedReason: "Takaran harus lebih dari 0",
+      unparsedReason: isEn ? "Amount must be greater than 0" : "Takaran harus lebih dari 0",
     };
   }
 
@@ -627,7 +642,7 @@ export function resetIngredientDraft(
   return createIngredientDraftState(recipe);
 }
 
-function evaluateDraftRows(draft: CookingIngredientDraftState): {
+function evaluateDraftRows(draft: CookingIngredientDraftState, lang?: AppLanguage): {
   rows: IngredientNutritionEvaluation[];
   matchedCount: number;
   volumeEstimatedCount: number;
@@ -639,6 +654,7 @@ function evaluateDraftRows(draft: CookingIngredientDraftState): {
   rawFiber: number;
   rawCost: number;
 } {
+  const isEn = resolveIngredientsLang(lang) === "en";
   const rows: IngredientNutritionEvaluation[] = [];
   const missingIngredients: Array<{
     rowId: string;
@@ -661,7 +677,7 @@ function evaluateDraftRows(draft: CookingIngredientDraftState): {
       : null;
 
     if (!catalogItem) {
-      const reason = "Belum tersedia di katalog";
+      const reason = isEn ? "Not in catalog yet" : "Belum tersedia di katalog";
       rows.push({
         rowId: item.rowId,
         name: item.name,
@@ -679,8 +695,10 @@ function evaluateDraftRows(draft: CookingIngredientDraftState): {
     }
 
     if (item.grams === null || !Number.isFinite(item.grams) || item.grams <= 0) {
-      const parsed = parseIngredientAmount(item.amount || item.originalAmount);
-      const reason = parsed.unparsedReason ?? "Satuan perlu dikonversi ke gram/ml";
+      const parsed = parseIngredientAmount(item.amount || item.originalAmount, lang);
+      const reason =
+        parsed.unparsedReason ??
+        (isEn ? "Unit needs conversion to g/ml" : "Satuan perlu dikonversi ke gram/ml");
       rows.push({
         rowId: item.rowId,
         name: item.name,
@@ -720,7 +738,11 @@ function evaluateDraftRows(draft: CookingIngredientDraftState): {
       isVolumeEstimated: item.isVolumeEstimated,
       isLegacyAnnotated: item.isLegacyAnnotated,
       status: "calculated",
-      statusReason: item.isVolumeEstimated ? "Estimasi 1 ml ≈ 1 g" : null,
+      statusReason: item.isVolumeEstimated
+        ? isEn
+          ? "Est. 1 ml ≈ 1 g"
+          : "Estimasi 1 ml ≈ 1 g"
+        : null,
       nutrition: {
         calories: rowCalc.calories,
         proteinGrams: rowCalc.proteinGrams,
@@ -754,12 +776,15 @@ function evaluateDraftRows(draft: CookingIngredientDraftState): {
  */
 export function evaluateCookingNutrition(
   recipe: RecipeInput,
-  draft: CookingIngredientDraftState
+  draft: CookingIngredientDraftState,
+  lang?: AppLanguage
 ): CookingNutritionSummary {
+  const activeLang = resolveIngredientsLang(lang);
+  const isEn = activeLang === "en";
   const safeServings = Math.max(MIN_SERVINGS, draft.servings);
   const originalPerServing = getOriginalPerServing(recipe);
   const rowEdits = hasRowModifications(draft.items, draft.originalRowCount);
-  const evaluated = evaluateDraftRows(draft);
+  const evaluated = evaluateDraftRows(draft, activeLang);
   const totalCount = draft.items.length;
 
   if (!rowEdits) {
@@ -778,10 +803,13 @@ export function evaluateCookingNutrition(
     const hasLegacyRow = draft.items.some((item) => item.isLegacyAnnotated);
     let bannerText: string | null = null;
     if (safeServings !== draft.baseServings) {
-      bannerText = `Skala dari nilai bawaan resep untuk ${safeServings} porsi.`;
+      bannerText = isEn
+        ? `Scaled from original recipe values for ${safeServings} servings.`
+        : `Skala dari nilai bawaan resep untuk ${safeServings} porsi.`;
     } else if (hasLegacyRow) {
-      bannerText =
-        "Angka gizi memakai data tersimpan resep lama.";
+      bannerText = isEn
+        ? "Nutrition values use saved legacy recipe data."
+        : "Angka gizi memakai data tersimpan resep lama.";
     }
 
     return {
@@ -822,8 +850,9 @@ export function evaluateCookingNutrition(
       perServing: emptyTotals,
       originalPerServing,
       deltaFromOriginalCalories: null,
-      bannerText:
-        "Belum ada bahan yang bisa dihitung otomatis. Nilai jurnal memakai angka awal resep kecuali Anda ubah manual.",
+      bannerText: isEn
+        ? "No ingredients could be auto-calculated yet. Journal uses original recipe figures unless edited manually."
+        : "Belum ada bahan yang bisa dihitung otomatis. Nilai jurnal memakai angka awal resep kecuali Anda ubah manual.",
       rows: evaluated.rows,
     };
   }
@@ -850,14 +879,20 @@ export function evaluateCookingNutrition(
     evaluated.matchedCount === totalCount ? "complete" : "partial";
   const volumeNote =
     evaluated.volumeEstimatedCount > 0
-      ? "Sebagian takaran ml dihitung dengan perkiraan 1 ml ≈ 1 g."
+      ? isEn
+        ? "Some ml amounts are approximated using 1 ml ≈ 1 g."
+        : "Sebagian takaran ml dihitung dengan perkiraan 1 ml ≈ 1 g."
       : "";
 
   let bannerText: string | null = null;
   if (completeness === "partial") {
-    bannerText = `Estimasi belum lengkap: ${evaluated.matchedCount} dari ${totalCount} bahan terhitung. Bahan lain belum masuk ke hitungan kalori dan makro.${
-      volumeNote ? ` ${volumeNote}` : ""
-    }`;
+    bannerText = isEn
+      ? `Incomplete estimate: ${evaluated.matchedCount} of ${totalCount} ingredients calculated. Other items are excluded from calories and macros.${
+          volumeNote ? ` ${volumeNote}` : ""
+        }`
+      : `Estimasi belum lengkap: ${evaluated.matchedCount} dari ${totalCount} bahan terhitung. Bahan lain belum masuk ke hitungan kalori dan makro.${
+          volumeNote ? ` ${volumeNote}` : ""
+        }`;
   } else if (volumeNote) {
     bannerText = volumeNote;
   }
@@ -988,9 +1023,11 @@ function collectActiveAllergensAndTags(
 export function evaluateCookingSafety(
   recipe: RecipeInput,
   draft: CookingIngredientDraftState,
-  prefs: { allergies?: string[]; dietaryRestrictions?: string[] }
+  prefs: { allergies?: string[]; dietaryRestrictions?: string[] },
+  lang?: AppLanguage
 ): CookingSafetyResult {
-  const summary = evaluateCookingNutrition(recipe, draft);
+  const activeLang = resolveIngredientsLang(lang);
+  const summary = evaluateCookingNutrition(recipe, draft, activeLang);
   const { allergens, dietaryTags } = collectActiveAllergensAndTags(recipe, draft);
 
   const rowEdits = hasRowModifications(draft.items, draft.originalRowCount);
@@ -1030,7 +1067,7 @@ export function evaluateCookingSafety(
       tempRecipe,
       prefs.dietaryRestrictions
     ),
-    cautions: inspectIngredientsToVerify(tempRecipe, prefs.allergies),
+    cautions: inspectIngredientsToVerify(tempRecipe, prefs.allergies, activeLang),
     allergens,
     dietaryTags,
   };
@@ -1044,8 +1081,10 @@ export function evaluateCookingSafety(
 export function buildJournalMealSnapshot(
   recipe: FoodItem,
   draft: CookingIngredientDraftState,
-  summary: CookingNutritionSummary
+  summary: CookingNutritionSummary,
+  lang?: AppLanguage
 ): JournalMealSnapshot {
+  const isEn = resolveIngredientsLang(lang) === "en";
   const rowEdits = hasRowModifications(draft.items, draft.originalRowCount);
   if (!draft.hasModifications || (!rowEdits && draft.servings === draft.baseServings)) {
     return {
@@ -1058,7 +1097,9 @@ export function buildJournalMealSnapshot(
   if (!rowEdits) {
     return {
       meal: recipe,
-      nutritionNotice: `Takaran masak diatur ke ${summary.servings} porsi. Nilai jurnal dihitung per 1 porsi (${summary.perServing.calories} kcal).`,
+      nutritionNotice: isEn
+        ? `Cooking batch set to ${summary.servings} servings. Journal values are per 1 serving (${summary.perServing.calories} kcal).`
+        : `Takaran masak diatur ke ${summary.servings} porsi. Nilai jurnal dihitung per 1 porsi (${summary.perServing.calories} kcal).`,
       isModifiedForJournal: false,
     };
   }
@@ -1070,10 +1111,16 @@ export function buildJournalMealSnapshot(
 
   const baseTitle = recipe.title.trim();
   const titleSuffix = summary.completeness === "partial"
-    ? " (subtotal bahan)"
+    ? isEn
+      ? " (ingredient subtotal)"
+      : " (subtotal bahan)"
     : useOriginalNutrition
-      ? " (nilai awal)"
-      : MODIFIED_TITLE_SUFFIX;
+      ? isEn
+        ? " (original)"
+        : " (nilai awal)"
+      : isEn
+        ? " (adjusted)"
+        : MODIFIED_TITLE_SUFFIX;
   const title = baseTitle.endsWith(titleSuffix)
     ? baseTitle
     : `${baseTitle.slice(0, 120 - titleSuffix.length)}${titleSuffix}`;
@@ -1082,15 +1129,21 @@ export function buildJournalMealSnapshot(
   if (summary.completeness === "partial") {
     const volumeNote =
       summary.volumeEstimatedCount > 0
-        ? " Sebagian takaran ml dihitung dengan perkiraan 1 ml ≈ 1 g."
+        ? isEn
+          ? " Some ml amounts use the 1 ml ≈ 1 g estimate."
+          : " Sebagian takaran ml dihitung dengan perkiraan 1 ml ≈ 1 g."
         : "";
-    nutritionNotice = `Estimasi belum lengkap: ${summary.matchedCount} dari ${summary.totalCount} bahan terhitung. Bahan lain belum masuk ke kalori/makro; periksa sebelum menyimpan.${volumeNote}`;
+    nutritionNotice = isEn
+      ? `Incomplete estimate: ${summary.matchedCount} of ${summary.totalCount} ingredients calculated. Excluded items are omitted from calories/macros; review before saving.${volumeNote}`
+      : `Estimasi belum lengkap: ${summary.matchedCount} dari ${summary.totalCount} bahan terhitung. Bahan lain belum masuk ke kalori/makro; periksa sebelum menyimpan.${volumeNote}`;
   } else if (summary.completeness === "unavailable") {
-    nutritionNotice =
-      "Belum ada bahan yang terhitung otomatis. Nilai jurnal memakai angka awal resep atau ubah manual.";
+    nutritionNotice = isEn
+      ? "No ingredients could be auto-calculated. Journal values use original recipe figures unless edited manually."
+      : "Belum ada bahan yang terhitung otomatis. Nilai jurnal memakai angka awal resep atau ubah manual.";
   } else if (summary.volumeEstimatedCount > 0) {
-    nutritionNotice =
-      "Sebagian takaran ml dihitung dengan perkiraan 1 ml ≈ 1 g.";
+    nutritionNotice = isEn
+      ? "Some ml amounts are approximated using 1 ml ≈ 1 g."
+      : "Sebagian takaran ml dihitung dengan perkiraan 1 ml ≈ 1 g.";
   }
 
   const { allergens, dietaryTags } = collectActiveAllergensAndTags(recipe, draft);

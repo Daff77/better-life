@@ -1,4 +1,21 @@
 import { accountRevision } from "./accountScope";
+import type { AppLanguage } from "./i18n/types";
+
+function getSchedulerLanguage(): AppLanguage {
+  try {
+    const { getCurrentLanguage } = require("@/stores/usePreferencesStore") as typeof import("@/stores/usePreferencesStore");
+    return getCurrentLanguage();
+  } catch {
+    return "id";
+  }
+}
+
+const DEFAULT_MEAL_SLOT_EN: Record<SchedulableMealSlot["id"], { label: string; subtitle: string }> = {
+  breakfast: { label: "Breakfast", subtitle: "Fuel your morning & log your first meal" },
+  lunch: { label: "Lunch", subtitle: "Meet afternoon protein & carb targets" },
+  snack: { label: "Afternoon Snack", subtitle: "Light fruit or high-fiber option" },
+  dinner: { label: "Dinner", subtitle: "Balanced dinner 2-3 hours before sleep" },
+};
 
 function getPlatformOS(): "ios" | "android" | "web" {
   try {
@@ -77,19 +94,25 @@ function parseTimeString(value: string): { hour: number; minute: number } {
  * Pure schedule builder tested directly by unit tests.
  * Produces deterministic daily & weekly notification triggers from reminder settings.
  */
-export function buildNotificationSpecs(config: ReminderScheduleConfig): ScheduledNotificationSpec[] {
+export function buildNotificationSpecs(
+  config: ReminderScheduleConfig,
+  lang: AppLanguage = getSchedulerLanguage()
+): ScheduledNotificationSpec[] {
   if (!config.masterEnabled) {
     return [];
   }
 
+  const isEn = lang === "en";
   const specs: ScheduledNotificationSpec[] = [];
   const morningTime = parseTimeString(config.morningWaterTime);
 
   if (config.morningWaterEnabled) {
     specs.push({
       key: "morning-water",
-      title: "Waktunya minum air pagi",
-      body: "Awali hari dengan 1 gelas air putih (250 ml) untuk hidrasi optimal.",
+      title: isEn ? "Time for morning water" : "Waktunya minum air pagi",
+      body: isEn
+        ? "Start your day with 1 glass of water (250 ml) for steady hydration."
+        : "Awali hari dengan 1 gelas air putih (250 ml) untuk hidrasi optimal.",
       kind: "daily",
       hour: morningTime.hour,
       minute: morningTime.minute,
@@ -106,8 +129,10 @@ export function buildNotificationSpecs(config: ReminderScheduleConfig): Schedule
       if (collidesWithMorning) continue;
       specs.push({
         key: `water-interval-${String(h).padStart(2, "0")}-${String(start.minute).padStart(2, "0")}`,
-        title: "Pengingat minum berkala",
-        body: "Minum 1 gelas air (250 ml) agar target hidrasi harian tercapai.",
+        title: isEn ? "Hydration reminder" : "Pengingat minum berkala",
+        body: isEn
+          ? "Drink 1 glass of water (250 ml) to stay on track with your daily goal."
+          : "Minum 1 gelas air (250 ml) agar target hidrasi harian tercapai.",
         kind: "daily",
         hour: h,
         minute: start.minute,
@@ -118,10 +143,15 @@ export function buildNotificationSpecs(config: ReminderScheduleConfig): Schedule
   for (const slot of config.mealSlots) {
     if (!slot.enabled) continue;
     const t = parseTimeString(slot.time);
+    const enSlot = DEFAULT_MEAL_SLOT_EN[slot.id];
+    const slotLabel = isEn && enSlot ? enSlot.label : slot.label;
+    const slotSubtitle = isEn && enSlot ? enSlot.subtitle : slot.subtitle;
     specs.push({
       key: `meal-${slot.id}`,
-      title: `Pengingat ${slot.label}`,
-      body: `${slot.subtitle}. Jangan lupa catat porsinya di Jurnal Better Life.`,
+      title: isEn ? `${slotLabel} reminder` : `Pengingat ${slotLabel}`,
+      body: isEn
+        ? `${slotSubtitle}. Don't forget to log your serving in Better Life.`
+        : `${slotSubtitle}. Jangan lupa catat porsinya di Jurnal Better Life.`,
       kind: "daily",
       hour: t.hour,
       minute: t.minute,
@@ -132,8 +162,10 @@ export function buildNotificationSpecs(config: ReminderScheduleConfig): Schedule
     const t = parseTimeString(config.eveningJournalTime);
     specs.push({
       key: "evening-journal",
-      title: "Evaluasi jurnal malam",
-      body: "Periksa kelengkapan catatan makan hari ini sebelum istirahat.",
+      title: isEn ? "Evening journal check" : "Evaluasi jurnal malam",
+      body: isEn
+        ? "Review today's logged meals before winding down for sleep."
+        : "Periksa kelengkapan catatan makan hari ini sebelum istirahat.",
       kind: "daily",
       hour: t.hour,
       minute: t.minute,
@@ -144,10 +176,12 @@ export function buildNotificationSpecs(config: ReminderScheduleConfig): Schedule
     const t = parseTimeString(config.weeklyWeightTime);
     specs.push({
       key: "weekly-weight-monday",
-      title: "Timbang berat badan mingguan",
-      body: "Catat berat badan terbaru untuk memantau progres menuju target Anda.",
+      title: isEn ? "Weekly weigh-in" : "Timbang berat badan mingguan",
+      body: isEn
+        ? "Log your latest weight to track progress toward your target."
+        : "Catat berat badan terbaru untuk memantau progres menuju target Anda.",
       kind: "weekly",
-      weekday: 2, // Senin
+      weekday: 2, // Senin / Monday
       hour: t.hour,
       minute: t.minute,
     });
@@ -252,6 +286,7 @@ function isRunningInExpoGo(): boolean {
 
 const defaultAdapter: NotificationAdapter = {
   getPlatformSupport(): PlatformNotificationSupport {
+    const isEn = getSchedulerLanguage() === "en";
     const currentOS = getPlatformOS();
     if (currentOS === "web") {
       const hasWebNotification =
@@ -261,18 +296,22 @@ const defaultAdapter: NotificationAdapter = {
           platform: "web",
           mode: "unsupported",
           supportsBackgroundDelivery: false,
-          headline: "Notifikasi tidak tersedia di browser ini",
-          detail:
-            "Jadwal Anda tetap tersimpan. Gunakan aplikasi di HP untuk menerima pengingat.",
+          headline: isEn
+            ? "Notifications unavailable in this browser"
+            : "Notifikasi tidak tersedia di browser ini",
+          detail: isEn
+            ? "Your schedule is saved. Use the Better Life mobile app to receive alerts."
+            : "Jadwal Anda tetap tersimpan. Gunakan aplikasi di HP untuk menerima pengingat.",
         };
       }
       return {
         platform: "web",
         mode: "web_browser",
         supportsBackgroundDelivery: false,
-        headline: "Pengingat di browser",
-        detail:
-          "Biarkan tab Better Life terbuka untuk menerima pengingat.",
+        headline: isEn ? "Browser reminders" : "Pengingat di browser",
+        detail: isEn
+          ? "Keep the Better Life tab open to receive scheduled reminders."
+          : "Biarkan tab Better Life terbuka untuk menerima pengingat.",
       };
     }
 
@@ -282,9 +321,10 @@ const defaultAdapter: NotificationAdapter = {
         platform,
         mode: "native_expo_go",
         supportsBackgroundDelivery: false,
-        headline: "Pengingat di perangkat ini",
-        detail:
-          "Pengingat mungkin tertunda saat aplikasi ditutup.",
+        headline: isEn ? "Device reminders" : "Pengingat di perangkat ini",
+        detail: isEn
+          ? "Reminders may be delayed while the app is closed."
+          : "Pengingat mungkin tertunda saat aplikasi ditutup.",
       };
     }
 
@@ -292,9 +332,10 @@ const defaultAdapter: NotificationAdapter = {
       platform,
       mode: "native_os",
       supportsBackgroundDelivery: true,
-      headline: "Pengingat di perangkat ini",
-      detail:
-        "Notifikasi mengikuti jadwal yang Anda pilih.",
+      headline: isEn ? "Device reminders" : "Pengingat di perangkat ini",
+      detail: isEn
+        ? "Notifications follow your selected schedule."
+        : "Notifikasi mengikuti jadwal yang Anda pilih.",
     };
   },
 
@@ -346,8 +387,12 @@ const defaultAdapter: NotificationAdapter = {
     if (!Notifications) return "unsupported";
     try {
       if (currentOS === "android" && Notifications.setNotificationChannelAsync) {
+        const channelName =
+          getSchedulerLanguage() === "en"
+            ? "Better Life Daily Reminders"
+            : "Pengingat Harian Better Life";
         await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-          name: "Pengingat Harian Better Life",
+          name: channelName,
           importance: Notifications.AndroidImportance?.HIGH ?? 4,
           vibrationPattern: [0, 200, 120, 200],
           sound: "default",
@@ -419,8 +464,12 @@ const defaultAdapter: NotificationAdapter = {
     if (!Notifications) return 0;
 
     if (currentOS === "android" && Notifications.setNotificationChannelAsync) {
+      const channelName =
+        getSchedulerLanguage() === "en"
+          ? "Better Life Daily Reminders"
+          : "Pengingat Harian Better Life";
       await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-        name: "Pengingat Harian Better Life",
+        name: channelName,
         importance: Notifications.AndroidImportance?.HIGH ?? 4,
         sound: "default",
       }).catch(() => undefined);
@@ -544,6 +593,28 @@ export const notificationScheduler = {
       return;
     }
 
+    const activeLang = (() => {
+      try {
+        const { getCurrentLanguage } = require("@/stores/usePreferencesStore") as typeof import("@/stores/usePreferencesStore");
+        return getCurrentLanguage();
+      } catch {
+        return "id";
+      }
+    })();
+    const localizedLabel =
+      /^(Timer memasak|Cooking timer)$/i.test(label.trim())
+        ? activeLang === "en"
+          ? "Cooking timer"
+          : "Timer memasak"
+        : /^(Langkah|Step)\s+(\d+)$/i.test(label.trim())
+        ? label.trim().replace(/^(Langkah|Step)\s+/i, activeLang === "en" ? "Step " : "Langkah ")
+        : label;
+    const notifTitle = activeLang === "en" ? "Cooking Timer Complete" : "Timer Memasak Selesai";
+    const notifBody =
+      activeLang === "en" ? `${localizedLabel} is done.` : `${localizedLabel} sudah selesai.`;
+    const channelName =
+      activeLang === "en" ? "Better Life Cooking Timer" : "Timer Memasak Better Life";
+
     const currentOS = getPlatformOS();
     if (currentOS === "web") {
       if (
@@ -557,8 +628,8 @@ export const notificationScheduler = {
           }
           if (isStale() || globalThis.Notification?.permission !== "granted") return;
           try {
-            new globalThis.Notification("Timer Memasak Selesai", {
-              body: `${label} sudah selesai.`,
+            new globalThis.Notification(notifTitle, {
+              body: notifBody,
               tag: `${COOKING_TIMER_NOTIFICATION_PREFIX}${timerId}`,
             });
           } catch {
@@ -579,7 +650,7 @@ export const notificationScheduler = {
     try {
       if (currentOS === "android" && Notifications.setNotificationChannelAsync) {
         await Notifications.setNotificationChannelAsync(ANDROID_COOKING_CHANNEL_ID, {
-          name: "Timer Memasak Better Life",
+          name: channelName,
           importance: Notifications.AndroidImportance?.HIGH ?? 4,
           vibrationPattern: [0, 250, 120, 250],
           sound: "default",
@@ -591,8 +662,8 @@ export const notificationScheduler = {
       const id = await Notifications.scheduleNotificationAsync({
         identifier: deterministicId,
         content: {
-          title: "Timer Memasak Selesai",
-          body: `${label} sudah selesai.`,
+          title: notifTitle,
+          body: notifBody,
           sound: true,
           data: { kind: "cooking_timer", timerId },
         },

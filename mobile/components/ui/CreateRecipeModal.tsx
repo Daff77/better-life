@@ -12,11 +12,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "./AppText";
 import { ModalSheet } from "./ModalSheet";
 import { PressableScale } from "./PressableScale";
-import { FadeInView } from "./FadeInView";
 import { LineIcon } from "./LineIcon";
 import { MixBar, RingButton, PillButton } from "./Surface";
 import { Colors } from "@/constants/DesignTokens";
 import { MealLogImages, getMealLogImage } from "@/constants/Assets";
+import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
+import { useTranslation } from "@/lib/i18n";
 import {
   pickImageFromGallery,
   takePhotoWithCamera,
@@ -39,35 +40,32 @@ export interface CreateRecipeModalProps {
   onRecipeCreated?: (recipe: FoodItem) => void;
 }
 
-const CATEGORIES: ReadonlyArray<{
+const CATEGORY_META: ReadonlyArray<{
   id: FoodItem["category"];
-  label: string;
   svgIcon: FoodItem["svgIcon"];
   image: any;
 }> = [
-  { id: "Breakfast", label: "Sarapan", svgIcon: "Breakfast", image: MealLogImages.Breakfast },
-  { id: "Lunch", label: "Makan Siang", svgIcon: "Lunch", image: MealLogImages.Lunch },
-  { id: "Dinner", label: "Makan Malam", svgIcon: "Dinner", image: MealLogImages.Dinner },
-  { id: "Snack", label: "Camilan", svgIcon: "Snacks", image: MealLogImages.Snacks },
-  { id: "Drink", label: "Minuman", svgIcon: "Drinks", image: MealLogImages.Drinks },
+  { id: "Breakfast", svgIcon: "Breakfast", image: MealLogImages.Breakfast },
+  { id: "Lunch", svgIcon: "Lunch", image: MealLogImages.Lunch },
+  { id: "Dinner", svgIcon: "Dinner", image: MealLogImages.Dinner },
+  { id: "Snack", svgIcon: "Snacks", image: MealLogImages.Snacks },
+  { id: "Drink", svgIcon: "Drinks", image: MealLogImages.Drinks },
 ];
 
-const DIFFICULTIES: ReadonlyArray<{ id: FoodItem["difficulty"]; label: string }> = [
-  { id: "Easy", label: "Mudah" },
-  { id: "Medium", label: "Sedang" },
-  { id: "Hard", label: "Sulit" },
+const DIFFICULTY_IDS: ReadonlyArray<FoodItem["difficulty"]> = [
+  "Easy",
+  "Medium",
+  "Hard",
 ];
 
 /** Curated food photography options for quick 1-tap selection on Web & Mobile */
 const PHOTO_PRESETS: ReadonlyArray<{
   id: string;
-  label: string;
   url: string;
   source: { uri: string };
 }> = [
   {
     id: "photo-chicken-bowl",
-    label: "Ayam & Sayur",
     url: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80",
     source: {
       uri: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80",
@@ -75,7 +73,6 @@ const PHOTO_PRESETS: ReadonlyArray<{
   },
   {
     id: "photo-salmon",
-    label: "Ikan & Grill",
     url: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80",
     source: {
       uri: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80",
@@ -83,7 +80,6 @@ const PHOTO_PRESETS: ReadonlyArray<{
   },
   {
     id: "photo-oat-berry",
-    label: "Oat & Buah",
     url: "https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=800&q=80",
     source: {
       uri: "https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=800&q=80",
@@ -91,7 +87,6 @@ const PHOTO_PRESETS: ReadonlyArray<{
   },
   {
     id: "photo-avocado-egg",
-    label: "Toast & Telur",
     url: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80",
     source: {
       uri: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80",
@@ -99,7 +94,6 @@ const PHOTO_PRESETS: ReadonlyArray<{
   },
   {
     id: "photo-soup",
-    label: "Sup Hangat",
     url: "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=800&q=80",
     source: {
       uri: "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=800&q=80",
@@ -107,7 +101,6 @@ const PHOTO_PRESETS: ReadonlyArray<{
   },
   {
     id: "photo-smoothie",
-    label: "Minuman",
     url: "https://images.unsplash.com/photo-1553530666-ba11a7da3888?auto=format&fit=crop&w=800&q=80",
     source: {
       uri: "https://images.unsplash.com/photo-1553530666-ba11a7da3888?auto=format&fit=crop&w=800&q=80",
@@ -125,6 +118,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
   onClose,
   onRecipeCreated,
 }) => {
+  const { language, t } = useTranslation();
   const addCustomRecipe = useCustomRecipesStore((state) => state.addCustomRecipe);
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -146,7 +140,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
   const [previewImgFailed, setPreviewImgFailed] = useState(false);
 
-  // Ingredient input fields (user simply types ingredient name & grams)
   const [ingNameInput, setIngNameInput] = useState("");
   const [ingGramsInput, setIngGramsInput] = useState("100");
 
@@ -154,12 +147,18 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     Array<{ ingredient: IngredientItem; grams: number }>
   >([]);
 
-  const [steps, setSteps] = useState<string[]>([
-    "Siapkan dan cuci bersih seluruh bahan sesuai takaran.",
-    "Masak bahan utama hingga matang merata dan sajikan hangat.",
-  ]);
+  const defaultStep1 = t("createRecipe.defaultStep1");
+  const defaultStep2 = t("createRecipe.defaultStep2");
+  const [steps, setSteps] = useState<string[]>(() => [defaultStep1, defaultStep2]);
+  const [stepsTouched, setStepsTouched] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (!stepsTouched) {
+      setSteps([defaultStep1, defaultStep2]);
+    }
+  }, [defaultStep1, defaultStep2, stepsTouched]);
 
   useEffect(() => {
     if (visible) {
@@ -175,7 +174,25 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
         setSelectedIngredients(starter);
       }
     }
-  }, [visible]);
+  }, [visible, selectedIngredients.length]);
+
+  const categories = useMemo(
+    () =>
+      CATEGORY_META.map((item) => ({
+        ...item,
+        label: mealLabel(item.id, language),
+      })),
+    [language]
+  );
+
+  const difficulties = useMemo(
+    () =>
+      DIFFICULTY_IDS.map((id) => ({
+        id,
+        label: difficultyLabel(id, language),
+      })),
+    [language]
+  );
 
   const inlineSuggestions = useMemo(
     () => suggestIngredients(ingNameInput, 4),
@@ -284,7 +301,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
 
     const clean = ingNameInput.trim();
     if (!clean) {
-      setErrorMsg("Ketik nama bahan makanan terlebih dahulu.");
+      setErrorMsg(t("createRecipe.errTypeIngredient"));
       return;
     }
 
@@ -324,15 +341,18 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
   };
 
   const handleUpdateStep = (idx: number, text: string) => {
+    setStepsTouched(true);
     setSteps((prev) => prev.map((s, i) => (i === idx ? text : s)));
   };
 
   const handleAddStep = () => {
+    setStepsTouched(true);
     setSteps((prev) => [...prev, ""]);
   };
 
   const handleRemoveStep = (idx: number) => {
     if (steps.length <= 1) return;
+    setStepsTouched(true);
     setSteps((prev) => prev.filter((_, i) => i !== idx));
   };
 
@@ -340,27 +360,28 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     if (isSaving || isPickingPhoto) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) {
-      setErrorMsg("Masukkan nama resep terlebih dahulu.");
+      setErrorMsg(t("createRecipe.errTitle"));
       return;
     }
     const validIngredients = selectedIngredients.filter((i) => i.grams > 0);
     if (validIngredients.length === 0) {
-      setErrorMsg("Tambahkan minimal 1 bahan makanan.");
+      setErrorMsg(t("createRecipe.errNoIngredients"));
       return;
     }
 
     const trimmedImg = imageUrl.trim();
     if (trimmedImg && !(isSafeImageUrl(trimmedImg) || isLocalUploadedUri(trimmedImg))) {
-      setErrorMsg("URL gambar harus berupa link https:// atau foto dari perangkat.");
+      setErrorMsg(t("createRecipe.errImageUrl"));
       return;
     }
 
-    const catMeta = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[1];
+    const catMeta = categories.find((c) => c.id === category) ?? categories[1];
     const validSteps = steps.map((s) => s.trim()).filter(Boolean);
-    const autoDescription = `Resep sehat berbahan ${validIngredients
+    const itemsList = validIngredients
       .slice(0, 3)
       .map((i) => i.ingredient.name.split("(")[0].trim())
-      .join(", ")}.`;
+      .join(", ");
+    const autoDescription = t("createRecipe.autoDesc", { items: itemsList });
 
     const newRecipe: FoodItem = {
       id: `custom-recipe-${Date.now()}`,
@@ -379,18 +400,14 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
         fatGrams: calculatedTotal.fatGrams,
         fiberGrams: calculatedTotal.fiberGrams,
       },
-      ingredients: validIngredients.map(({ ingredient, grams }) => {
-        const gramsPerServing = grams / Math.max(1, servings);
-        const calc = calculateIngredientNutrition(ingredient, gramsPerServing);
-        return {
-          name: `${ingredient.name} (${calc.calories} kcal · P ${calc.proteinGrams}g)`,
-          amount: `${Math.round(gramsPerServing)} g`,
-        };
-      }),
+      ingredients: validIngredients.map(({ ingredient, grams }) => ({
+        name: ingredient.name,
+        amount: `${Math.round(grams / Math.max(1, servings))} g`,
+      })),
       instructions:
         validSteps.length > 0
           ? validSteps.map((text, idx) => ({ step: idx + 1, text }))
-          : [{ step: 1, text: "Siapkan bahan dan masak sesuai selera." }],
+          : [{ step: 1, text: t("createRecipe.fallbackStep") }],
       dietaryTags: ["Resep Saya", ...calculatedTotal.dietaryTags.slice(0, 3)],
       allergens: calculatedTotal.allergens,
     };
@@ -399,7 +416,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     try {
       await addCustomRecipe(newRecipe);
     } catch {
-      setErrorMsg("Resep belum tersimpan di perangkat. Coba lagi.");
+      setErrorMsg(t("createRecipe.errSave"));
       return;
     } finally {
       setIsSaving(false);
@@ -433,9 +450,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
 
   const footerActions = (
     <View className="flex-row gap-2.5">
-      <PillButton label="Batal" onPress={onClose} className="flex-1" />
+      <PillButton label={t("common.cancel")} onPress={onClose} className="flex-1" />
       <PillButton
-        label={isSaving ? "Menyimpan..." : "Simpan"}
+        label={isSaving ? t("common.saving") : t("common.save")}
         disabled={isSaving || isPickingPhoto}
         variant="primary"
         icon="check"
@@ -445,12 +462,16 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     </View>
   );
 
+  const pShort = t("macro.pShort");
+  const cShort = t("macro.cShort");
+  const fShort = t("macro.fShort");
+
   return (
     <ModalSheet
       visible={visible}
       onClose={onClose}
       variant="sheet"
-      accessibilityLabel="Tambah Resep"
+      accessibilityLabel={t("createRecipe.modalA11y")}
       contentClassName="w-full max-w-[520px] bg-card rounded-t-[28px] sm:rounded-[28px] border border-line overflow-hidden"
     >
       <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
@@ -461,9 +482,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
             className="text-[19px] text-ink"
             style={{ letterSpacing: -0.4 }}
           >
-            Resep pribadi
+            {t("createRecipe.headerTitle")}
           </AppText>
-          <RingButton icon="close" onPress={onClose} accessibilityLabel="Tutup" />
+          <RingButton icon="close" onPress={onClose} accessibilityLabel={t("common.close")} />
         </View>
 
         <ScrollView
@@ -497,7 +518,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                     }}
                   />
 
-                  {/* Calorie Badge on Image */}
                   <View
                     className="absolute top-3 left-3 px-3 py-1 rounded-full"
                     style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
@@ -507,7 +527,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                     </AppText>
                   </View>
 
-                  {/* Active Photo Source Badge + Clear */}
                   {Boolean(imageUrl) && (
                     <View className="absolute top-3 right-3 flex-row items-center gap-1.5">
                       <View
@@ -516,12 +535,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       >
                         <AppText weight="semibold" className="text-[11px] text-white">
                           {imageSourceKind === "gallery"
-                            ? "Dari Galeri"
+                            ? t("createRecipe.badgeGallery")
                             : imageSourceKind === "camera"
-                            ? "Foto Kamera"
+                            ? t("createRecipe.badgeCamera")
                             : imageSourceKind === "url"
-                            ? "Link URL"
-                            : "Foto Pilihan"}
+                            ? t("createRecipe.badgeUrl")
+                            : t("createRecipe.badgePreset")}
                         </AppText>
                       </View>
                       <PressableScale
@@ -530,14 +549,13 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         className="w-11 h-11 rounded-full items-center justify-center"
                         style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
                         accessibilityRole="button"
-                        accessibilityLabel="Hapus foto resep"
+                        accessibilityLabel={t("createRecipe.removePhotoA11y")}
                       >
                         <LineIcon name="close" size={16} color="#0a6544" />
                       </PressableScale>
                     </View>
                   )}
 
-                  {/* Loading indicator while picking/processing photo */}
                   {isPickingPhoto && (
                     <View
                       className="absolute inset-0 items-center justify-center flex-row gap-2"
@@ -545,13 +563,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                     >
                       <ActivityIndicator size="small" color="#0e7a52" />
                       <AppText weight="semibold" className="text-[12.5px] text-primary-dark">
-                        Memuat foto...
+                        {t("createRecipe.loadingPhoto")}
                       </AppText>
                     </View>
                   )}
                 </View>
 
-                {/* Photo Source Controls (Gallery, Camera, URL) + Thumbnail Strip */}
                 <View className="px-3 pt-2.5 pb-2.5 border-b border-line bg-card">
                   <View className="flex-row items-center gap-2 mb-2.5 flex-wrap">
                     <PressableScale
@@ -564,7 +581,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           : "bg-card-2 border-line"
                       }`}
                       accessibilityRole="button"
-                      accessibilityLabel="Unggah foto dari galeri"
+                      accessibilityLabel={t("createRecipe.galleryA11y")}
                     >
                       <LineIcon
                         name="image"
@@ -578,7 +595,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           imageSourceKind === "gallery" ? "text-primary-dark" : "text-ink"
                         }`}
                       >
-                        Galeri
+                        {t("createRecipe.galleryBtn")}
                       </AppText>
                     </PressableScale>
 
@@ -592,7 +609,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           : "bg-card-2 border-line"
                       }`}
                       accessibilityRole="button"
-                      accessibilityLabel="Ambil foto dengan kamera"
+                      accessibilityLabel={t("createRecipe.cameraA11y")}
                     >
                       <LineIcon
                         name="camera"
@@ -605,7 +622,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           imageSourceKind === "camera" ? "text-primary-dark" : "text-ink"
                         }`}
                       >
-                        Kamera
+                        {t("createRecipe.cameraBtn")}
                       </AppText>
                     </PressableScale>
 
@@ -618,7 +635,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           : "bg-card-2 border-line"
                       }`}
                       accessibilityRole="button"
-                      accessibilityLabel="Tambahkan lewat link URL gambar"
+                      accessibilityLabel={t("createRecipe.urlA11y")}
                     >
                       <LineIcon
                         name="edit"
@@ -631,7 +648,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           showUrlInput || imageSourceKind === "url" ? "text-primary-dark" : "text-ink"
                         }`}
                       >
-                        URL
+                        {t("createRecipe.urlBtn")}
                       </AppText>
                     </PressableScale>
                   </View>
@@ -647,7 +664,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         pressedScale={0.95}
                         className="w-12 h-11 rounded-[10px] overflow-hidden border-2 border-primary"
                         accessibilityRole="button"
-                        accessibilityLabel="Foto yang diunggah"
+                        accessibilityLabel={t("createRecipe.uploadedPhotoA11y")}
                       >
                         <Image
                           source={uploadedThumbSource}
@@ -665,7 +682,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         !imageUrl ? "border-primary" : "border-line"
                       }`}
                       accessibilityRole="button"
-                      accessibilityLabel="Gunakan ilustrasi bawaan kategori"
+                      accessibilityLabel={t("createRecipe.defaultArtA11y")}
                     >
                       <Image
                         source={getMealLogImage(category)}
@@ -702,7 +719,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       <TextInput
                         value={urlDraft}
                         onChangeText={handleUrlDraftChange}
-                        placeholder="Tempel link gambar (https://...)"
+                        placeholder={t("createRecipe.urlPlaceholder")}
                         placeholderTextColor="#8a948e"
                         autoCapitalize="none"
                         autoCorrect={false}
@@ -715,7 +732,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           pressedScale={0.94}
                           className="w-11 h-11 rounded-[12px] bg-card-2 border border-line items-center justify-center"
                           accessibilityRole="button"
-                          accessibilityLabel="Bersihkan link URL"
+                          accessibilityLabel={t("createRecipe.clearUrlA11y")}
                         >
                           <LineIcon name="close" size={16} color="#6b746f" />
                         </PressableScale>
@@ -724,11 +741,10 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                   )}
                 </View>
 
-                {/* Live Macro Bar */}
                 <View className="p-3">
                   <MixBar
                     height={6}
-                    accessibilityLabel="Proporsi makronutrisi resep"
+                    accessibilityLabel={t("createRecipe.mixBarA11y")}
                     segments={[
                       { key: "p", value: Math.max(1, calculatedTotal.proteinGrams), color: MACRO.protein },
                       { key: "c", value: Math.max(1, calculatedTotal.carbsGrams), color: MACRO.carbs },
@@ -738,12 +754,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                   />
                   <View className="flex-row items-center justify-between mt-2">
                     {[
-                      { label: "Protein", val: `${calculatedTotal.proteinGrams}g`, color: MACRO.protein },
-                      { label: "Karbo", val: `${calculatedTotal.carbsGrams}g`, color: MACRO.carbs },
-                      { label: "Lemak", val: `${calculatedTotal.fatGrams}g`, color: MACRO.fat },
-                      { label: "Serat", val: `${calculatedTotal.fiberGrams}g`, color: MACRO.fiber },
+                      { key: "p", label: t("macro.protein"), val: `${calculatedTotal.proteinGrams}g`, color: MACRO.protein },
+                      { key: "c", label: t("macro.carbs"), val: `${calculatedTotal.carbsGrams}g`, color: MACRO.carbs },
+                      { key: "f", label: t("macro.fat"), val: `${calculatedTotal.fatGrams}g`, color: MACRO.fat },
+                      { key: "fib", label: t("macro.fiber"), val: `${calculatedTotal.fiberGrams}g`, color: MACRO.fiber },
                     ].map((m) => (
-                      <View key={m.label} className="flex-row items-center gap-1">
+                      <View key={m.key} className="flex-row items-center gap-1">
                         <View className="w-2 h-2 rounded-full" style={{ backgroundColor: m.color }} />
                         <AppText weight="medium" className="text-[11px] text-muted">
                           {m.label}{" "}
@@ -760,15 +776,15 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
               {/* 2. Nama Resep */}
               <View className="mb-3.5">
                 <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                  Nama Resep
+                  {t("createRecipe.titleLabel")}
                 </AppText>
                 <TextInput
                   value={title}
-                  onChangeText={(t) => {
-                    setTitle(t);
+                  onChangeText={(txt) => {
+                    setTitle(txt);
                     if (errorMsg) setErrorMsg(null);
                   }}
-                  placeholder="Misal: Tumis Dada Ayam Brokoli"
+                  placeholder={t("createRecipe.titlePlaceholder")}
                   placeholderTextColor="#8a948e"
                   className="w-full h-11 bg-card-2 border border-line rounded-[14px] px-3.5 text-ink text-[14px]"
                   style={{ fontFamily: "Urbanist-SemiBold", includeFontPadding: false }}
@@ -778,14 +794,14 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
               {/* 3. Waktu Makan */}
               <View className="mb-3.5">
                 <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                  Kategori
+                  {t("createRecipe.categoryLabel")}
                 </AppText>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{ gap: 7 }}
                 >
-                  {CATEGORIES.map((cat) => {
+                  {categories.map((cat) => {
                     const active = category === cat.id;
                     return (
                       <PressableScale
@@ -816,11 +832,11 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                 </ScrollView>
               </View>
 
-              {/* 4. Waktu, Porsi & Kesulitan (Clean 2-row balanced layout) */}
+              {/* 4. Waktu, Porsi & Kesulitan */}
               <View className="flex-row gap-2.5 mb-3">
                 <View className="flex-1">
                   <AppText weight="semibold" className="text-[11.5px] text-muted mb-1">
-                    Waktu (mnt)
+                    {t("createRecipe.prepTimeLabel")}
                   </AppText>
                   <TextInput
                     value={prepTime}
@@ -834,7 +850,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
 
                 <View className="flex-1">
                   <AppText weight="semibold" className="text-[11.5px] text-muted mb-1">
-                    Porsi
+                    {t("createRecipe.servingsLabel")}
                   </AppText>
                   <View className="min-h-[48px] bg-card-2 border border-line rounded-[12px] flex-row items-center justify-between px-1 gap-2">
                     <PressableScale
@@ -842,7 +858,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       pressedScale={0.9}
                       className="w-11 h-11 rounded-full bg-card items-center justify-center border border-line"
                       accessibilityRole="button"
-                      accessibilityLabel="Kurangi jumlah porsi"
+                      accessibilityLabel={t("createRecipe.reduceServingsA11y")}
                     >
                       <LineIcon name="minus" size={14} color="#121a16" />
                     </PressableScale>
@@ -854,7 +870,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       pressedScale={0.9}
                       className="w-11 h-11 rounded-full bg-card items-center justify-center border border-line"
                       accessibilityRole="button"
-                      accessibilityLabel="Tambah jumlah porsi"
+                      accessibilityLabel={t("createRecipe.increaseServingsA11y")}
                     >
                       <LineIcon name="plus" size={14} color="#121a16" />
                     </PressableScale>
@@ -864,10 +880,10 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
 
               <View className="mb-4">
                 <AppText weight="semibold" className="text-[11.5px] text-muted mb-1">
-                  Kesulitan
+                  {t("createRecipe.difficultyLabel")}
                 </AppText>
                 <View className="min-h-[48px] bg-card-2 border border-line rounded-[12px] flex-row p-1 gap-1">
-                  {DIFFICULTIES.map((d) => {
+                  {difficulties.map((d) => {
                     const active = difficulty === d.id;
                     return (
                       <PressableScale
@@ -890,22 +906,22 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                 </View>
               </View>
 
-              {/* 5. Bahan Makanan (Minimalist Icon-Only Add Button) */}
+              {/* 5. Bahan Makanan */}
               <View className="mb-4">
                 <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                  Bahan ({selectedIngredients.length})
+                  {t("createRecipe.ingredientsLabel", { count: selectedIngredients.length })}
                 </AppText>
 
                 <View className="flex-row items-center gap-2">
                   <View className="flex-1 h-11 bg-card-2 border border-line rounded-[13px] px-3 justify-center">
                     <TextInput
                       value={ingNameInput}
-                      onChangeText={(t) => {
-                        setIngNameInput(t);
+                      onChangeText={(txt) => {
+                        setIngNameInput(txt);
                         if (errorMsg) setErrorMsg(null);
                       }}
                       onSubmitEditing={() => handleAddTypedIngredient()}
-                      placeholder="Nama bahan (mis. Dada ayam, Telur)"
+                      placeholder={t("createRecipe.ingNamePlaceholder")}
                       placeholderTextColor="#8a948e"
                       className="min-h-[44px] text-[13px] text-ink"
                       style={{ fontFamily: "Urbanist-Medium", includeFontPadding: false, padding: 0, minHeight: 44 }}
@@ -915,7 +931,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                   <View className="w-[70px] h-11 bg-card-2 border border-line rounded-[13px] px-2 flex-row items-center justify-center">
                     <TextInput
                       value={ingGramsInput}
-                      onChangeText={(t) => setIngGramsInput(t.replace(/[^0-9]/g, ""))}
+                      onChangeText={(txt) => setIngGramsInput(txt.replace(/[^0-9]/g, ""))}
                       keyboardType="numeric"
                       placeholder="100"
                       placeholderTextColor="#8a948e"
@@ -932,13 +948,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                     pressedScale={0.93}
                     className="w-11 h-11 rounded-[13px] bg-primary items-center justify-center flex-shrink-0"
                     accessibilityRole="button"
-                    accessibilityLabel="Tambah bahan"
+                    accessibilityLabel={t("createRecipe.addIngA11y")}
                   >
                     <LineIcon name="plus" size={18} color="#ffffff" strokeWidth={2.4} />
                   </PressableScale>
                 </View>
 
-                {/* Live Auto-Detected Nutrition Preview */}
                 {liveTypedPreview && (
                   <View className="mt-2 bg-primary-light/60 border border-primary/20 rounded-[12px] px-3 py-2">
                     <View className="flex-row items-center justify-between">
@@ -946,8 +961,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         {liveTypedPreview.calc.calories} kcal ({liveTypedPreview.grams}g)
                       </AppText>
                       <AppText weight="medium" className="text-[11px] text-ink-2" style={tnum}>
-                        P {liveTypedPreview.calc.proteinGrams}g · K {liveTypedPreview.calc.carbsGrams}g · L{" "}
-                        {liveTypedPreview.calc.fatGrams}g
+                        {`${pShort} ${liveTypedPreview.calc.proteinGrams}g · ${cShort} ${liveTypedPreview.calc.carbsGrams}g · ${fShort} ${liveTypedPreview.calc.fatGrams}g`}
                       </AppText>
                     </View>
 
@@ -976,7 +990,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                   </View>
                 )}
 
-                {/* Added Ingredients List */}
                 <View className="gap-2 mt-2.5">
                   {selectedIngredients.map(({ ingredient, grams }) => {
                     const calc = calculateIngredientNutrition(ingredient, grams);
@@ -997,7 +1010,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                             <AppText weight="bold" className="text-primary-text">
                               {calc.calories} kcal
                             </AppText>{" "}
-                            · P {calc.proteinGrams}g · K {calc.carbsGrams}g · L {calc.fatGrams}g
+                            {`· ${pShort} ${calc.proteinGrams}g · ${cShort} ${calc.carbsGrams}g · ${fShort} ${calc.fatGrams}g`}
                           </AppText>
                         </View>
 
@@ -1007,7 +1020,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                             pressedScale={0.9}
                             className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                             accessibilityRole="button"
-                            accessibilityLabel={`Kurangi takaran ${ingredient.name}`}
+                            accessibilityLabel={t("createRecipe.reduceGramsA11y", {
+                              name: ingredient.name,
+                            })}
                           >
                             <LineIcon name="minus" size={14} color="#121a16" />
                           </PressableScale>
@@ -1015,7 +1030,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           <View className="flex-row items-center bg-card border border-line rounded-[10px] px-2 h-11">
                             <TextInput
                               value={String(grams)}
-                              onChangeText={(t) => handleSetGramsText(ingredient.id, t)}
+                              onChangeText={(txt) => handleSetGramsText(ingredient.id, txt)}
                               keyboardType="numeric"
                               className="w-12 min-h-[44px] text-center text-[14px] text-ink"
                               style={{ fontFamily: "Urbanist-Bold", includeFontPadding: false, padding: 0, minHeight: 44 }}
@@ -1030,7 +1045,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                             pressedScale={0.9}
                             className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                             accessibilityRole="button"
-                            accessibilityLabel={`Tambah takaran ${ingredient.name}`}
+                            accessibilityLabel={t("createRecipe.increaseGramsA11y", {
+                              name: ingredient.name,
+                            })}
                           >
                             <LineIcon name="plus" size={14} color="#121a16" />
                           </PressableScale>
@@ -1040,7 +1057,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                             pressedScale={0.9}
                             className="w-11 h-11 rounded-full items-center justify-center"
                             accessibilityRole="button"
-                            accessibilityLabel={`Hapus bahan ${ingredient.name}`}
+                            accessibilityLabel={t("createRecipe.removeIngA11y", {
+                              name: ingredient.name,
+                            })}
                           >
                             <LineIcon name="close" size={16} color="#8a948e" />
                           </PressableScale>
@@ -1051,17 +1070,17 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                 </View>
               </View>
 
-              {/* 6. Langkah Memasak (Minimalist Icon-Only Add Button) */}
+              {/* 6. Langkah Memasak */}
               <View className="mb-5">
                 <View className="flex-row items-center justify-between mb-2">
                   <AppText weight="semibold" className="text-[12.5px] text-muted">
-                    Langkah Memasak
+                    {t("createRecipe.stepsTitle")}
                   </AppText>
                   <RingButton
                     icon="plus"
                     size="sm"
                     onPress={handleAddStep}
-                    accessibilityLabel="Tambah langkah"
+                    accessibilityLabel={t("createRecipe.addStepA11y")}
                   />
                 </View>
 
@@ -1075,8 +1094,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       </View>
                       <TextInput
                         value={stepText}
-                        onChangeText={(t) => handleUpdateStep(idx, t)}
-                        placeholder={`Langkah ke-${idx + 1}...`}
+                        onChangeText={(txt) => handleUpdateStep(idx, txt)}
+                        placeholder={t("createRecipe.stepPlaceholder", { step: idx + 1 })}
                         placeholderTextColor="#8a948e"
                         className="flex-1 min-h-[44px] bg-card-2 border border-line rounded-[12px] px-3 py-2 text-[12.5px] text-ink"
                         style={{ fontFamily: "Urbanist-Medium", includeFontPadding: false, minHeight: 44 }}
@@ -1086,7 +1105,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                           onPress={() => handleRemoveStep(idx)}
                           className="w-11 h-11 rounded-full items-center justify-center"
                           accessibilityRole="button"
-                          accessibilityLabel={`Hapus langkah ${idx + 1}`}
+                          accessibilityLabel={t("createRecipe.removeStepA11y", { step: idx + 1 })}
                         >
                           <LineIcon name="close" size={16} color="#8a948e" />
                         </PressableScale>
@@ -1096,7 +1115,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                 </View>
               </View>
 
-              {/* Minimalist Save Action */}
               {!pinFooter && footerActions}
         </ScrollView>
 

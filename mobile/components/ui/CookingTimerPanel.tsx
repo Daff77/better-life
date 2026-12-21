@@ -9,8 +9,10 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withSequence,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { AnimationEasings, MotionCurves } from "@/constants/AnimationTokens";
 import { AppText } from "./AppText";
 import { LineIcon } from "./LineIcon";
 import { PressableScale } from "./PressableScale";
@@ -20,10 +22,13 @@ import {
   MAX_TIMER_DURATION_MS,
   MIN_ADJUST_DURATION_MS,
   formatTimerDisplay,
+  formatTimerFinishTime,
+  getCookingTimerDisplayLabel,
   getTimerDisplaySeconds,
   getTimerProgress,
   getTimerStatusLabel,
 } from "@/lib/cookingTimer";
+import { useTranslation, type TranslationKey } from "@/lib/i18n";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -63,41 +68,43 @@ const STATUS_BADGE_BG: Record<CookingTimerState["status"], string> = {
   completed: "bg-primary-light",
 };
 
-function formatDurationCaption(totalMs: number): string {
+type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
+
+function formatDurationCaption(totalMs: number, t: TranslateFn): string {
   const totalSeconds = Math.max(0, Math.round(totalMs / 1_000));
   const hours = Math.floor(totalSeconds / 3_600);
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   const seconds = totalSeconds % 60;
 
   if (hours > 0 && minutes === 0 && seconds === 0) {
-    return `dari ${hours} jam`;
+    return t("cooking.dial.captionHours", { hours });
   }
   if (hours > 0 && minutes > 0) {
-    return `dari ${hours} jam ${minutes} mnt`;
+    return t("cooking.dial.captionHoursMins", { hours, minutes });
   }
   if (hours > 0) {
-    return `dari ${hours} jam`;
+    return t("cooking.dial.captionHours", { hours });
   }
   if (minutes > 0 && seconds === 0) {
-    return `dari ${minutes} mnt`;
+    return t("cooking.dial.captionMins", { minutes });
   }
   if (minutes > 0) {
-    return `dari ${minutes} mnt ${seconds} dtk`;
+    return t("cooking.dial.captionMinsSecs", { minutes, seconds });
   }
-  return `dari ${seconds} dtk`;
+  return t("cooking.dial.captionSecs", { seconds });
 }
 
-function getPrimaryActionLabel(status: CookingTimerState["status"]): string {
+function getPrimaryActionLabel(status: CookingTimerState["status"], t: TranslateFn): string {
   switch (status) {
     case "running":
-      return "Jeda";
+      return t("cooking.timer.action.pause");
     case "paused":
-      return "Lanjut";
+      return t("cooking.timer.action.resume");
     case "completed":
-      return "Ulangi";
+      return t("cooking.timer.action.repeat");
     case "idle":
     default:
-      return "Mulai";
+      return t("cooking.timer.action.start");
   }
 }
 
@@ -140,6 +147,7 @@ interface TimerDialProps {
 }
 
 const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
+  const { language, t } = useTranslation();
   const reduceMotion = Boolean(useReducedMotion());
   const radius = (size - STROKE_WIDTH) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -161,8 +169,8 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
 
     if (sameTimer && prevStatus !== "completed" && timer.status === "completed" && !reduceMotion) {
       dialScale.value = withSequence(
-        withTiming(1.035, { duration: 140, easing: Easing.out(Easing.cubic) }),
-        withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) })
+        withTiming(1.035, { duration: 140, easing: Easing.bezier(...MotionCurves.out) }),
+        withSpring(1, AnimationEasings.celebrationSpringConfig)
       );
     } else if (reduceMotion || !sameTimer) {
       cancelAnimation(dialScale);
@@ -172,9 +180,23 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
     prevStatusRef.current = timer.status;
 
     if (reduceMotion || timer.status !== "running" || timer.deadlineMs === null) {
+      const targetProgress = getTimerProgress(timer);
+      const shouldSmoothSettle =
+        !reduceMotion &&
+        sameTimer &&
+        keyChanged &&
+        !(prevStatus === "running" && timer.status === "paused") &&
+        timer.status !== "completed";
       lastKeyRef.current = animKey;
       cancelAnimation(arcProgress);
-      arcProgress.value = getTimerProgress(timer);
+      if (shouldSmoothSettle) {
+        arcProgress.value = withTiming(targetProgress, {
+          duration: 220,
+          easing: Easing.bezier(...MotionCurves.out),
+        });
+      } else {
+        arcProgress.value = targetProgress;
+      }
       return;
     }
 
@@ -246,8 +268,9 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
 
   const displaySeconds = getTimerDisplaySeconds(timer);
   const displayText =
-    timer.status === "completed" ? "Selesai" : formatTimerDisplay(displaySeconds);
-  const statusLabel = getTimerStatusLabel(timer.status);
+    timer.status === "completed" ? t("cooking.dial.done") : formatTimerDisplay(displaySeconds);
+  const statusLabel = getTimerStatusLabel(timer.status, language);
+  const timerLabel = getCookingTimerDisplayLabel(timer, language);
   const isLongReadout = displayText.length >= 8;
   const isCompactDial = size <= 112;
 
@@ -304,7 +327,7 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
       style={dialSizeStyle}
       className="items-center justify-center flex-shrink-0"
       accessibilityRole="timer"
-      accessibilityLabel={`${timer.label}, ${statusLabel}, ${displayText}`}
+      accessibilityLabel={`${timerLabel}, ${statusLabel}, ${displayText}`}
     >
       <Animated.View style={[dialSizeStyle, dialPulseStyle]}>
         <Svg width={size} height={size} style={SVG_ROTATE_STYLE}>
@@ -381,7 +404,7 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
           className="text-[10.5px] text-muted mt-0.5 text-center"
           style={TABULAR_NUMS}
         >
-          {formatDurationCaption(timer.totalMs)}
+          {formatDurationCaption(timer.totalMs, t)}
         </AppText>
       </View>
     </View>
@@ -414,21 +437,24 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
   onSelectTimer,
   onToggleOtherTimer,
 }) => {
+  const { language, t } = useTranslation();
   const dialSize = compact ? 108 : 124;
   const isRunning = timer.status === "running";
   const isIdleUntouched =
     timer.status === "idle" && timer.remainingMs === timer.totalMs;
   const canDecrease = !isRunning && timer.totalMs > MIN_ADJUST_DURATION_MS;
   const canIncrease = !isRunning && timer.totalMs < MAX_TIMER_DURATION_MS;
-  const primaryLabel = getPrimaryActionLabel(timer.status);
+  const displayLabel = getCookingTimerDisplayLabel(timer, language);
+  const finishClock = isRunning ? formatTimerFinishTime(timer.deadlineMs, language) : null;
+  const primaryLabel = getPrimaryActionLabel(timer.status, t);
   const primaryAccessibilityLabel =
     timer.status === "running"
-      ? `Jeda ${timer.label}`
+      ? t("cooking.timer.a11y.pause", { label: displayLabel })
       : timer.status === "paused"
-      ? `Lanjutkan ${timer.label}`
+      ? t("cooking.timer.a11y.resume", { label: displayLabel })
       : timer.status === "completed"
-      ? `Ulangi ${timer.label}`
-      : `Mulai ${timer.label}`;
+      ? t("cooking.timer.a11y.repeat", { label: displayLabel })
+      : t("cooking.timer.a11y.start", { label: displayLabel });
 
   return (
     <View className="bg-card-2 border border-line rounded-[20px] p-3.5 sm:p-4">
@@ -451,24 +477,38 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
 
         <View className={compact ? "w-full items-center gap-2.5" : "flex-1 min-w-0 gap-2.5"}>
           <View className={compact ? "items-center" : "items-start"}>
-            <AppText
-              weight="semibold"
-              numberOfLines={2}
-              className={`text-[15px] text-ink leading-5 ${compact ? "text-center" : ""}`}
-            >
-              {timer.label}
-            </AppText>
+            <View className={`flex-row items-center flex-wrap gap-1.5 ${compact ? "justify-center" : ""}`}>
+              <AppText
+                weight="semibold"
+                numberOfLines={2}
+                className={`text-[15px] text-ink leading-5 ${compact ? "text-center" : ""}`}
+              >
+                {displayLabel}
+              </AppText>
+              {finishClock ? (
+                <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-card border border-line">
+                  <LineIcon name="bell" size={11} color="#0b6b47" />
+                  <AppText
+                    weight="semibold"
+                    className="text-[11px] text-primary-text"
+                    style={TABULAR_NUMS}
+                  >
+                    {t("cooking.dial.finishAt", { time: finishClock })}
+                  </AppText>
+                </View>
+              ) : null}
+            </View>
             <AppText
               weight="medium"
               className={`text-[12px] text-muted mt-0.5 leading-4 ${compact ? "text-center" : ""}`}
             >
               {timer.status === "completed"
-                ? "Waktu memasak selesai. Periksa hidangan Anda."
+                ? t("cooking.timer.hint.completed")
                 : timer.status === "running"
-                ? "Timer tetap berjalan saat berpindah tab."
+                ? t("cooking.timer.hint.running")
                 : timer.status === "paused"
-                ? "Timer dijeda. Lanjutkan kapan saja."
-                : "Atur durasi lalu mulai memasak."}
+                ? t("cooking.timer.hint.paused")
+                : t("cooking.timer.hint.idle")}
             </AppText>
           </View>
 
@@ -509,7 +549,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
               variant="solid"
               disabled={isIdleUntouched}
               onPress={onReset}
-              accessibilityLabel={`Reset ${timer.label}`}
+              accessibilityLabel={t("cooking.timer.a11y.reset", { label: displayLabel })}
             />
           </View>
 
@@ -523,9 +563,11 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                 onPress={() => onAdjustMinutes(-1)}
                 disabled={!canDecrease}
                 pressedScale={0.96}
-                className="min-h-[44px] min-w-[44px] h-11 px-3 rounded-full bg-card border border-line-2 flex-row items-center justify-center gap-1.5"
+                className={`min-h-[44px] min-w-[44px] h-11 px-3 rounded-full bg-card border border-line-2 flex-row items-center justify-center gap-1.5 ${
+                  canDecrease ? "" : "opacity-40"
+                }`}
                 accessibilityRole="button"
-                accessibilityLabel={`Kurangi 1 menit pada ${timer.label}`}
+                accessibilityLabel={t("cooking.timer.a11y.minus1m", { label: displayLabel })}
               >
                 <LineIcon name="minus" size={14} color="#20382e" strokeWidth={2} />
                 <AppText
@@ -533,7 +575,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                   className="text-[12.5px] text-ink"
                   style={TABULAR_NUMS}
                 >
-                  1 mnt
+                  {t("cooking.timer.oneMin")}
                 </AppText>
               </PressableScale>
 
@@ -541,9 +583,11 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                 onPress={() => onAdjustMinutes(1)}
                 disabled={!canIncrease}
                 pressedScale={0.96}
-                className="min-h-[44px] min-w-[44px] h-11 px-3 rounded-full bg-card border border-line-2 flex-row items-center justify-center gap-1.5"
+                className={`min-h-[44px] min-w-[44px] h-11 px-3 rounded-full bg-card border border-line-2 flex-row items-center justify-center gap-1.5 ${
+                  canIncrease ? "" : "opacity-40"
+                }`}
                 accessibilityRole="button"
-                accessibilityLabel={`Tambah 1 menit pada ${timer.label}`}
+                accessibilityLabel={t("cooking.timer.a11y.plus1m", { label: displayLabel })}
               >
                 <LineIcon name="plus" size={14} color="#20382e" strokeWidth={2} />
                 <AppText
@@ -551,7 +595,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                   className="text-[12.5px] text-ink"
                   style={TABULAR_NUMS}
                 >
-                  1 mnt
+                  {t("cooking.timer.oneMin")}
                 </AppText>
               </PressableScale>
             </View>
@@ -566,16 +610,17 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
             className="text-[12px] text-muted mb-1"
             style={TABULAR_NUMS}
           >
-            {`Timer lain (${otherTimers.length})`}
+            {t("cooking.timer.otherTimers", { count: otherTimers.length })}
           </AppText>
 
           {otherTimers.map((item, idx) => {
+            const itemLabel = getCookingTimerDisplayLabel(item, language);
             const itemDisplay =
               item.status === "completed"
-                ? "Selesai"
+                ? t("cooking.dial.done")
                 : formatTimerDisplay(getTimerDisplaySeconds(item));
             const itemRunning = item.status === "running";
-            const itemStatusLabel = getTimerStatusLabel(item.status);
+            const itemStatusLabel = getTimerStatusLabel(item.status, language);
             const isLast = idx === otherTimers.length - 1;
 
             return (
@@ -590,7 +635,11 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                   pressedScale={0.985}
                   className="flex-1 min-w-0 min-h-[44px] flex-row items-center gap-2 pr-1"
                   accessibilityRole="button"
-                  accessibilityLabel={`Fokus ke ${item.label}, ${itemStatusLabel}, ${itemDisplay}`}
+                  accessibilityLabel={t("cooking.timer.a11y.focus", {
+                    label: itemLabel,
+                    status: itemStatusLabel,
+                    display: itemDisplay,
+                  })}
                 >
                   <View
                     className="w-2 h-2 rounded-full flex-shrink-0"
@@ -602,7 +651,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                       numberOfLines={1}
                       className="text-[13.5px] text-ink"
                     >
-                      {item.label}
+                      {itemLabel}
                     </AppText>
                     <AppText
                       weight="medium"
@@ -633,10 +682,10 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                     accessibilityRole="button"
                     accessibilityLabel={
                       itemRunning
-                        ? `Jeda ${item.label}`
+                        ? t("cooking.timer.a11y.pause", { label: itemLabel })
                         : item.status === "completed"
-                        ? `Ulangi ${item.label}`
-                        : `Lanjutkan ${item.label}`
+                        ? t("cooking.timer.a11y.repeat", { label: itemLabel })
+                        : t("cooking.timer.a11y.resume", { label: itemLabel })
                     }
                   >
                     <LineIcon
@@ -673,11 +722,13 @@ export const CookingTimerMiniBar: React.FC<CookingTimerMiniBarProps> = ({
   onToggle,
   onJumpToSteps,
 }) => {
+  const { language, t } = useTranslation();
   const isRunning = timer.status === "running";
-  const statusLabel = getTimerStatusLabel(timer.status);
+  const displayLabel = getCookingTimerDisplayLabel(timer, language);
+  const statusLabel = getTimerStatusLabel(timer.status, language);
   const displayText =
     timer.status === "completed"
-      ? "Selesai"
+      ? t("cooking.dial.done")
       : formatTimerDisplay(getTimerDisplaySeconds(timer));
 
   return (
@@ -689,7 +740,7 @@ export const CookingTimerMiniBar: React.FC<CookingTimerMiniBarProps> = ({
             numberOfLines={1}
             className="text-[13px] text-ink flex-shrink"
           >
-            {timer.label}
+            {displayLabel}
           </AppText>
           <View className={`px-1.5 py-0.5 rounded ${STATUS_BADGE_BG[timer.status]}`}>
             <AppText
@@ -719,10 +770,10 @@ export const CookingTimerMiniBar: React.FC<CookingTimerMiniBarProps> = ({
         accessibilityRole="button"
         accessibilityLabel={
           isRunning
-            ? `Jeda ${timer.label}`
+            ? t("cooking.timer.a11y.pause", { label: displayLabel })
             : timer.status === "completed"
-            ? `Ulangi ${timer.label}`
-            : `Lanjutkan ${timer.label}`
+            ? t("cooking.timer.a11y.repeat", { label: displayLabel })
+            : t("cooking.timer.a11y.resume", { label: displayLabel })
         }
       >
         <LineIcon
@@ -738,10 +789,10 @@ export const CookingTimerMiniBar: React.FC<CookingTimerMiniBarProps> = ({
         pressedScale={0.96}
         className="min-h-[44px] min-w-[44px] h-11 px-3 rounded-full bg-card border border-line-2 items-center justify-center flex-shrink-0"
         accessibilityRole="button"
-        accessibilityLabel={`Lihat timer ${timer.label} di tab langkah`}
+        accessibilityLabel={t("cooking.timer.a11y.viewSteps", { label: displayLabel })}
       >
         <AppText weight="semibold" className="text-[12.5px] text-primary-text">
-          Lihat
+          {t("cooking.timer.view")}
         </AppText>
       </PressableScale>
     </View>

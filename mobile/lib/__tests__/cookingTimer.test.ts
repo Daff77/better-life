@@ -22,7 +22,7 @@ import {
   sanitizePersistedTimers,
   startTimer,
 } from "../cookingTimer";
-import { setAccountScope } from "../accountScope";
+import { accountStorageKey, setAccountScope } from "../accountScope";
 
 describe("cookingTimer domain helpers", () => {
   it("getStepDurationMinutes returns null for missing, zero, negative, or NaN and clamps valid values", () => {
@@ -421,10 +421,12 @@ describe("cookingTimer domain helpers", () => {
 
 describe("useCookingTimerStore account-scope isolation & persistence", () => {
   it("isolates persisted timers across accounts and clears timers on entitlement loss", async () => {
+    let writes = 0;
     const values = new Map<string, string>();
     const storage = {
       getItem: (k: string) => values.get(k) ?? null,
       setItem: (k: string, v: string) => {
+        writes++;
         values.set(k, v);
       },
       removeItem: (k: string) => {
@@ -481,6 +483,11 @@ describe("useCookingTimerStore account-scope isolation & persistence", () => {
         "running"
       );
 
+      const writesBeforeTick = writes;
+      useCookingTimerStore.getState().reconcileAll(now + 1500);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      assert.equal(writes, writesBeforeTick, "display ticks should not rewrite persisted deadlines");
+
       // Switch to Account B: zero timers should leak from Account A
       useCookingTimerStore.getState().resetForAccountChange();
       setAccountScope("b@example.com");
@@ -530,6 +537,49 @@ describe("useCookingTimerStore account-scope isolation & persistence", () => {
       useCookingTimerStore.getState().resetForAccountChange();
       await useCookingTimerStore.getState().hydrate();
       assert.deepEqual(useCookingTimerStore.getState().timers, {});
+
+      // Seed expired running timer & corrupt entry in storage -> hydrate completes it, emits completion event, and persists cleanup
+      setAccountScope("c@example.com");
+      useCookingTimerStore.getState().resetForAccountChange();
+      const expiredId = getRecipeMainTimerId("oat-bowl");
+      const nowExpired = Date.now();
+      storage.setItem(
+        accountStorageKey("betterlife_cooking_timers_v1"),
+        JSON.stringify({
+          version: 1,
+          timers: {
+            [expiredId]: {
+              id: expiredId,
+              recipeId: "oat-bowl",
+              source: "recipe",
+              stepNumber: null,
+              label: "Timer memasak",
+              totalMs: 60_000,
+              remainingMs: 30_000,
+              deadlineMs: nowExpired - 5_000,
+              status: "running",
+              completedAtMs: null,
+              updatedAtMs: nowExpired - 35_000,
+            },
+            "corrupt:entry": { id: "", totalMs: -10, status: "running" },
+          },
+        })
+      );
+
+      await useCookingTimerStore.getState().hydrate();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+
+      const hydratedState = useCookingTimerStore.getState();
+      assert.equal(hydratedState.timers[expiredId]?.status, "completed");
+      assert.equal(hydratedState.timers["corrupt:entry"], undefined);
+      assert.equal(hydratedState.lastEvent?.timerId, expiredId);
+      assert.equal(hydratedState.lastEvent?.kind, "completed");
+
+      const repersistedRaw = storage.getItem(accountStorageKey("betterlife_cooking_timers_v1"));
+      assert.ok(repersistedRaw);
+      const repersisted = JSON.parse(repersistedRaw);
+      assert.equal(repersisted.timers[expiredId]?.status, "completed");
+      assert.equal(repersisted.timers["corrupt:entry"], undefined);
     } finally {
       moduleMock.mock.restore();
       (globalThis as { window?: unknown }).window = originalWindow;

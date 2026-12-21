@@ -172,61 +172,82 @@ export function isEntitled(
   return false;
 }
 
-export function getStatusDisplayLabel(status: SubscriptionStatus, cancelAtPeriodEnd?: boolean): {
+export function getStatusDisplayLabel(
+  status: SubscriptionStatus,
+  cancelAtPeriodEnd?: boolean,
+  lang: "id" | "en" = "id"
+): {
   label: string;
   badgeVariant: "success" | "neutral" | "warning" | "error";
   description: string;
 } {
+  const isEn = lang === "en";
   switch (status) {
     case "premium_active":
       if (cancelAtPeriodEnd) {
         return {
-          label: "Berakhir di akhir periode",
+          label: isEn ? "Ending at period end" : "Berakhir di akhir periode",
           badgeVariant: "warning",
-          description: "Akses Premium Anda berlaku hingga akhir periode tagihan.",
+          description: isEn
+            ? "Your Premium access remains active until the end of the billing period."
+            : "Akses Premium Anda berlaku hingga akhir periode tagihan.",
         };
       }
       return {
-        label: "Premium aktif",
+        label: isEn ? "Premium active" : "Premium aktif",
         badgeVariant: "success",
-        description: "Semua fitur Premium tersedia untuk akun Anda.",
+        description: isEn
+          ? "All Premium features are active for your account."
+          : "Semua fitur Premium tersedia untuk akun Anda.",
       };
     case "canceled":
       return {
-        label: "Perpanjangan dibatalkan",
+        label: isEn ? "Auto-renew canceled" : "Perpanjangan dibatalkan",
         badgeVariant: "warning",
-        description: "Akses Premium tetap tersedia hingga akhir periode ini.",
+        description: isEn
+          ? "Premium access remains available until the end of the current period."
+          : "Akses Premium tetap tersedia hingga akhir periode ini.",
       };
     case "pending_verification":
       return {
-        label: "Menunggu verifikasi",
+        label: isEn ? "Pending verification" : "Menunggu verifikasi",
         badgeVariant: "warning",
-        description: "Penyedia pembayaran sedang memeriksa transaksi Anda.",
+        description: isEn
+          ? "The payment provider is verifying your transaction."
+          : "Penyedia pembayaran sedang memeriksa transaksi Anda.",
       };
     case "payment_failed":
       return {
-        label: "Pembayaran gagal",
+        label: isEn ? "Payment failed" : "Pembayaran gagal",
         badgeVariant: "error",
-        description: "Periksa metode pembayaran untuk memperpanjang langganan.",
+        description: isEn
+          ? "Check your payment method to renew your subscription."
+          : "Periksa metode pembayaran untuk memperpanjang langganan.",
       };
     case "expired":
       return {
-        label: "Berakhir",
+        label: isEn ? "Expired" : "Berakhir",
         badgeVariant: "neutral",
-        description: "Masa langganan Premium Anda sudah berakhir.",
+        description: isEn
+          ? "Your Premium subscription period has ended."
+          : "Masa langganan Premium Anda sudah berakhir.",
       };
     case "revoked":
       return {
-        label: "Akses berakhir",
+        label: isEn ? "Access ended" : "Akses berakhir",
         badgeVariant: "error",
-        description: "Akses Premium dicabut atau pembayaran telah dikembalikan.",
+        description: isEn
+          ? "Premium access was revoked or refunded."
+          : "Akses Premium dicabut atau pembayaran telah dikembalikan.",
       };
     case "free":
     default:
       return {
-        label: "Gratis",
+        label: isEn ? "Free" : "Gratis",
         badgeVariant: "neutral",
-        description: "Anda bisa mencatat makanan dan memantau kalori harian.",
+        description: isEn
+          ? "Log meals and monitor your daily calories anytime."
+          : "Anda bisa mencatat makanan dan memantau kalori harian.",
       };
   }
 }

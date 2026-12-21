@@ -168,7 +168,7 @@ test("verified Google session, onboarding token, account isolation, reload and f
     assert.equal(actualCalculate, domainCalculate);
     const { mealPlannerApi } = require("../api/mealPlannerApi");
     const { MOCK_RECIPES } = require("../../data/mockRecipes");
-    await assert.rejects(() => mealPlannerApi.generatePlan({ preferredMealSlots: ["Lunch"], allergies: MOCK_RECIPES.flatMap((r: any) => r.ingredients.map((i: any) => i.name)), dietaryRestrictions: [] }), /No recipes/);
+    await assert.rejects(() => mealPlannerApi.generatePlan({ preferredMealSlots: ["Lunch"], allergies: MOCK_RECIPES.flatMap((r: any) => r.ingredients.map((i: any) => i.name)), dietaryRestrictions: [] }), /Tidak ada resep yang memenuhi filter alergi/);
     const { subscriptionApi } = require("../api/subscriptionApi");
     await assert.rejects(() => subscriptionApi.checkout("monthly", "stripe", "rejected-token"));
     assert.equal((await subscriptionApi.getStatus()).isPremium, false);

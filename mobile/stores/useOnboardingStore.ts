@@ -210,27 +210,47 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
   },
 
   savePersonalization: async (data: Partial<PersonalizationMetrics>) => {
+    const { getCurrentLanguage } = require("@/lib/i18n") as typeof import("@/lib/i18n");
+    const isEn = getCurrentLanguage() === "en";
     const revision = accountRevision();
     const current = get().personalization;
     const merged = { ...current, ...data };
 
     if (merged.weight <= 0 || isNaN(merged.weight) || merged.weight < 30 || merged.weight > 300) {
-      return { success: false, error: "Berat badan harus antara 30 dan 300 kg." };
+      return {
+        success: false,
+        error: isEn
+          ? "Weight must be between 30 and 300 kg."
+          : "Berat badan harus antara 30 dan 300 kg.",
+      };
     }
 
     if (
       merged.targetWeight !== undefined &&
       (isNaN(merged.targetWeight) || merged.targetWeight < 30 || merged.targetWeight > 300)
     ) {
-      return { success: false, error: "Berat sasaran harus antara 30 dan 300 kg." };
+      return {
+        success: false,
+        error: isEn
+          ? "Target weight must be between 30 and 300 kg."
+          : "Berat sasaran harus antara 30 dan 300 kg.",
+      };
     }
 
     if (merged.height <= 0 || isNaN(merged.height) || merged.height < 100 || merged.height > 250) {
-      return { success: false, error: "Tinggi badan harus antara 100 dan 250 cm." };
+      return {
+        success: false,
+        error: isEn
+          ? "Height must be between 100 and 250 cm."
+          : "Tinggi badan harus antara 100 dan 250 cm.",
+      };
     }
 
     if (merged.gender !== "Female" && merged.gender !== "Male") {
-      return { success: false, error: "Gender must be Female or Male." };
+      return {
+        success: false,
+        error: isEn ? "Gender must be Female or Male." : "Jenis kelamin harus Perempuan atau Laki-laki.",
+      };
     }
 
     if (
@@ -238,19 +258,27 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       merged.goal !== "Lose weight" &&
       merged.goal !== "Gain muscle"
     ) {
-      return { success: false, error: "Please select a valid fitness/nutrition goal." };
+      return {
+        success: false,
+        error: isEn ? "Please select a valid nutrition goal." : "Pilih tujuan nutrisi yang sesuai.",
+      };
     }
 
     const age = ageOn(merged.birthDate);
     if (age === null || age < 14 || age > 100) {
-      return { success: false, error: "Periksa tanggal lahir. Usia harus antara 14 dan 100 tahun." };
+      return {
+        success: false,
+        error: isEn
+          ? "Check birth date. Age must be between 14 and 100 years."
+          : "Periksa tanggal lahir. Usia harus antara 14 dan 100 tahun.",
+      };
     }
 
     const parseResult = PersonalizationSchema.safeParse(merged);
     if (!parseResult.success) {
       return {
         success: false,
-        error: parseResult.error.issues[0]?.message || "Invalid personalization data.",
+        error: parseResult.error.issues[0]?.message || (isEn ? "Invalid personalization data." : "Data personalisasi tidak valid."),
       };
     }
 
@@ -270,16 +298,27 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
     try {
       await sessionStorage.savePersonalization(updatedMetrics);
     } catch {
-      return { success: false, error: "Profil gagal disimpan di perangkat. Silakan coba lagi." };
+      return {
+        success: false,
+        error: isEn
+          ? "Could not save profile on this device. Please try again."
+          : "Profil gagal disimpan di perangkat. Silakan coba lagi.",
+      };
     }
     if (revision !== accountRevision()) {
-      return { success: false, error: "Akun telah berubah. Silakan ulangi." };
+      return {
+        success: false,
+        error: isEn ? "Active account changed. Please try again." : "Akun telah berubah. Silakan ulangi.",
+      };
     }
 
     set({ personalization: updatedMetrics });
     await pushPersonalizationToServer(updatedMetrics, revision);
     if (revision !== accountRevision()) {
-      return { success: false, error: "Akun telah berubah. Silakan ulangi." };
+      return {
+        success: false,
+        error: isEn ? "Active account changed. Please try again." : "Akun telah berubah. Silakan ulangi.",
+      };
     }
 
     try {
@@ -302,15 +341,23 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
   },
 
   completeOnboarding: async () => {
+    const { getCurrentLanguage } = require("@/lib/i18n") as typeof import("@/lib/i18n");
+    const isEn = getCurrentLanguage() === "en";
     const revision = accountRevision();
     // The final form step already saved the plan and today's journal target.
     const saved = await sessionStorage.getPersonalization();
     if (!saved || revision !== accountRevision()) {
-      throw new Error("Kembali ke formulir dan simpan personalisasi Anda.");
+      throw new Error(
+        isEn
+          ? "Return to the form and save your personalization details."
+          : "Kembali ke formulir dan simpan personalisasi Anda."
+      );
     }
     await useAuthStore.getState().setOnboardingCompleted(true);
     if (revision !== accountRevision() || !useAuthStore.getState().onboardingCompleted) {
-      throw new Error("Sesi telah berubah. Silakan masuk kembali.");
+      throw new Error(
+        isEn ? "Your session changed. Please sign in again." : "Sesi telah berubah. Silakan masuk kembali."
+      );
     }
     set({ onboardingCompleted: true });
   },

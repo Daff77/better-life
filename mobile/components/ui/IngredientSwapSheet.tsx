@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Platform, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, Platform, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { checkRecipeAllergies } from "@better-life/shared";
 import {
@@ -9,6 +9,7 @@ import {
   type IngredientCategory,
   type IngredientItem,
 } from "@/data/ingredientsDatabase";
+import { formatCurrencyIdr, useTranslation, type TranslationKey } from "@/lib/i18n";
 import type { CookingIngredientDraft } from "@/lib/recipeIngredients";
 import { AppText } from "./AppText";
 import { FilterChip } from "./FilterChip";
@@ -57,7 +58,8 @@ function formatGramsField(value: number): string {
 
 function getAllergenConflict(
   item: IngredientItem,
-  allergies: string[]
+  allergies: string[],
+  fallbackLabel: string
 ): string | null {
   if (allergies.length === 0) return null;
   const res = checkRecipeAllergies(
@@ -71,13 +73,23 @@ function getAllergenConflict(
     },
     allergies
   );
-  return res.safe ? null : res.violatedAllergen ?? "Alergen";
+  return res.safe ? null : res.violatedAllergen ?? fallbackLabel;
+}
+
+function translateCategory(
+  category: CategoryFilter,
+  t: (key: TranslationKey) => string
+): string {
+  if (category === "Semua") return t("cooking.swap.allCategories");
+  return t(`cooking.category.${category}` as TranslationKey);
 }
 
 export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.memo(
   ({ visible, mode, targetRow, userAllergies = [], onClose, onConfirm }) => {
+    const { language, t } = useTranslation();
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
+    const bodyRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
     const pinFooter = windowHeight >= 620;
     const [query, setQuery] = useState("");
     const [selectedCategory, setSelectedCategory] =
@@ -129,12 +141,14 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
           return false;
         }
         if (!q) return true;
+        const localizedCat = translateCategory(item.category, t).toLowerCase();
         return (
           item.name.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q)
+          item.category.toLowerCase().includes(q) ||
+          localizedCat.includes(q)
         );
       });
-    }, [query, selectedCategory]);
+    }, [query, selectedCategory, t]);
 
     const parsedGrams = parseGramsInput(gramsInput);
     const livePreview = useMemo(() => {
@@ -142,13 +156,18 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
       return calculateIngredientNutrition(selectedItem, parsedGrams);
     }, [selectedItem, parsedGrams]);
 
+    const allergenFallback = t("cooking.swap.allergenFallback");
     const selectedAllergenConflict = useMemo(
       () =>
-        selectedItem ? getAllergenConflict(selectedItem, userAllergies) : null,
-      [selectedItem, userAllergies]
+        selectedItem
+          ? getAllergenConflict(selectedItem, userAllergies, allergenFallback)
+          : null,
+      [selectedItem, userAllergies, allergenFallback]
     );
 
     const handlePickItem = (item: IngredientItem) => {
+      Keyboard.dismiss();
+      bodyRef.current?.scrollTo({ y: 0, animated: false });
       setSelectedItem(item);
       if (
         mode === "replace" &&
@@ -187,16 +206,21 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
     };
 
     const isConfirmDisabled = !selectedItem || parsedGrams === null;
-    const headerTitle = mode === "replace" ? "Ganti bahan" : "Tambah bahan";
+    const headerTitle =
+      mode === "replace"
+        ? t("cooking.swap.replaceTitle")
+        : t("cooking.swap.addTitle");
     const confirmLabel =
-      mode === "replace" ? "Pakai bahan ini" : "Tambahkan bahan";
+      mode === "replace"
+        ? t("cooking.swap.apply")
+        : t("cooking.swap.add");
     const bottomPadding =
       Platform.OS === "web" ? 16 : Math.max(insets.bottom, 16);
 
     const footerActions = (
       <View className="flex-row items-center gap-2.5">
         <PillButton
-          label="Batal"
+          label={t("cooking.swap.cancel")}
           variant="plain"
           onPress={onClose}
           className="px-4"
@@ -233,19 +257,20 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
             </AppText>
             <AppText weight="medium" className="text-[13px] text-muted mt-0.5">
               {mode === "replace"
-                ? "Pilih bahan pengganti dan atur beratnya."
-                : "Cari bahan dari katalog untuk ditambahkan."}
+                ? t("cooking.swap.replaceSubtitle")
+                : t("cooking.swap.addSubtitle")}
             </AppText>
           </View>
           <RingButton
             icon="close"
             onPress={onClose}
-            accessibilityLabel="Tutup pilihan bahan"
+            accessibilityLabel={t("cooking.swap.closeA11y")}
           />
         </View>
 
         {/* Scrollable body */}
         <ScrollView
+          ref={bodyRef}
           style={{ flexShrink: 1, minHeight: 0 }}
           contentContainerStyle={{
             paddingHorizontal: 16,
@@ -266,7 +291,7 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
               />
               <View className="flex-1 min-w-0">
                 <AppText weight="medium" className="text-[11.5px] text-muted">
-                  Bahan saat ini
+                  {t("cooking.swap.currentIngredient")}
                 </AppText>
                 <AppText
                   weight="semibold"
@@ -294,8 +319,8 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                     <StatusPill
                       label={
                         targetRow.catalogId
-                          ? "Perlu angka gram"
-                          : "Belum di katalog"
+                          ? t("cooking.swap.needsGrams")
+                          : t("cooking.swap.notInCatalog")
                       }
                       tone="warn"
                     />
@@ -336,7 +361,9 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
               {selectedAllergenConflict ? (
                 <View className="mt-2.5">
                   <StatusPill
-                    label={`Perhatian alergi: ${selectedAllergenConflict}`}
+                    label={t("cooking.swap.allergenAlert", {
+                      allergen: selectedAllergenConflict,
+                    })}
                     tone="bad"
                     dot
                   />
@@ -348,7 +375,7 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                 <PressableScale
                   onPress={() => handleStepGrams(-10)}
                   accessibilityRole="button"
-                  accessibilityLabel="Kurangi 10 gram"
+                  accessibilityLabel={t("cooking.swap.minus10gA11y")}
                   className="min-w-[52px] min-h-[44px] h-11 px-2.5 rounded-full bg-card items-center justify-center"
                 >
                   <AppText
@@ -366,7 +393,7 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                     onChangeText={handleGramsChange}
                     keyboardType="numeric"
                     returnKeyType="done"
-                    accessibilityLabel="Berat bahan dalam gram"
+                    accessibilityLabel={t("cooking.swap.gramsA11y")}
                     placeholder="100"
                     placeholderTextColor="#7b837c"
                     className="flex-1 min-w-[40px] min-h-[44px] text-center text-ink"
@@ -391,7 +418,7 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                 <PressableScale
                   onPress={() => handleStepGrams(10)}
                   accessibilityRole="button"
-                  accessibilityLabel="Tambah 10 gram"
+                  accessibilityLabel={t("cooking.swap.plus10gA11y")}
                   className="min-w-[52px] min-h-[44px] h-11 px-2.5 rounded-full bg-card items-center justify-center"
                 >
                   <AppText
@@ -419,28 +446,28 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                     className="text-[12.5px] text-ink-2"
                     style={tnum}
                   >
-                    {`P ${livePreview.proteinGrams}g`}
+                    {`${t("macro.protein")} ${livePreview.proteinGrams}g`}
                   </AppText>
                   <AppText
                     weight="semibold"
                     className="text-[12.5px] text-ink-2"
                     style={tnum}
                   >
-                    {`K ${livePreview.carbsGrams}g`}
+                    {`${t("macro.carbs")} ${livePreview.carbsGrams}g`}
                   </AppText>
                   <AppText
                     weight="semibold"
                     className="text-[12.5px] text-ink-2"
                     style={tnum}
                   >
-                    {`L ${livePreview.fatGrams}g`}
+                    {`${t("macro.fat")} ${livePreview.fatGrams}g`}
                   </AppText>
                   <AppText
                     weight="semibold"
                     className="text-[12.5px] text-ink-2"
                     style={tnum}
                   >
-                    {`S ${livePreview.fiberGrams}g`}
+                    {`${t("macro.fiber")} ${livePreview.fiberGrams}g`}
                   </AppText>
                   {livePreview.estimatedCostIdr > 0 ? (
                     <AppText
@@ -448,7 +475,7 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                       className="text-[12.5px] text-muted"
                       style={tnum}
                     >
-                      {`Rp ${livePreview.estimatedCostIdr.toLocaleString("id-ID")}`}
+                      {formatCurrencyIdr(livePreview.estimatedCostIdr, language)}
                     </AppText>
                   ) : null}
                 </View>
@@ -457,18 +484,20 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                   weight="medium"
                   className="text-[12.5px] text-bad mt-2.5"
                 >
-                  Masukkan berat antara 1 sampai 2000 g.
+                  {t("cooking.swap.gramsRangeError")}
                 </AppText>
               )}
             </View>
           ) : null}
 
+          {!pinFooter && selectedItem ? <View className="mb-4">{footerActions}</View> : null}
+
           {/* Search */}
           <SearchField
             value={query}
             onChangeText={setQuery}
-            placeholder="Cari bahan, misalnya ayam atau tahu"
-            accessibilityLabel="Cari bahan makanan"
+            placeholder={t("cooking.swap.searchPlaceholder")}
+            accessibilityLabel={t("cooking.swap.searchA11y")}
           />
 
           {/* Category filter chips */}
@@ -481,7 +510,7 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
             {ALL_CATEGORIES.map((category) => (
               <FilterChip
                 key={category}
-                label={category}
+                label={translateCategory(category, t)}
                 selected={selectedCategory === category}
                 onPress={() => setSelectedCategory(category)}
               />
@@ -496,13 +525,17 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                   weight="medium"
                   className="text-[14px] text-muted text-center"
                 >
-                  Tidak ada bahan yang cocok. Coba kata kunci lain.
+                  {t("cooking.swap.emptyResults")}
                 </AppText>
               </View>
             ) : (
               filteredItems.map((item, idx) => {
                 const isSelected = selectedItem?.id === item.id;
-                const conflict = getAllergenConflict(item, userAllergies);
+                const conflict = getAllergenConflict(
+                  item,
+                  userAllergies,
+                  allergenFallback
+                );
                 const isLast = idx === filteredItems.length - 1;
                 return (
                   <PressableScale
@@ -511,9 +544,18 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                     pressedScale={0.985}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected }}
-                    accessibilityLabel={`${item.name}, ${item.per100g.calories} kilokalori per 100 gram${
-                      conflict ? `, perhatian alergi ${conflict}` : ""
-                    }`}
+                    accessibilityLabel={
+                      conflict
+                        ? t("cooking.swap.itemAllergyA11y", {
+                            name: item.name,
+                            calories: item.per100g.calories,
+                            allergen: conflict,
+                          })
+                        : t("cooking.swap.itemA11y", {
+                            name: item.name,
+                            calories: item.per100g.calories,
+                          })
+                    }
                     className={`flex-row items-center gap-3 py-3 min-h-[56px] ${
                       isLast ? "" : "border-b border-line"
                     }`}
@@ -540,11 +582,13 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                           className="text-[12px] text-muted"
                           style={tnum}
                         >
-                          {`${item.category}, ${item.defaultServingGrams} g`}
+                          {`${translateCategory(item.category, t)}, ${item.defaultServingGrams} g`}
                         </AppText>
                         {conflict ? (
                           <StatusPill
-                            label={`Alergi: ${conflict}`}
+                            label={t("cooking.swap.allergenShort", {
+                              allergen: conflict,
+                            })}
                             tone="bad"
                           />
                         ) : null}
@@ -588,7 +632,6 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
               })
             )}
           </View>
-          {!pinFooter ? <View className="pt-4 mt-2 border-t border-line">{footerActions}</View> : null}
         </ScrollView>
 
         {/* Sticky footer */}

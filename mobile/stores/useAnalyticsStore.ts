@@ -6,6 +6,7 @@ import {
 } from "../lib/analyticsDomain";
 import { analyticsApi } from "../lib/api/analyticsApi";
 import { accountRevision } from "../lib/accountScope";
+import { getCurrentLanguage } from "@/lib/i18n";
 
 interface AnalyticsState {
   range: DateRangeOption;
@@ -69,7 +70,11 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
     } catch (err: any) {
       if (revision !== accountRevision() || request !== latestRequest) return;
       set({
-        error: err.message || "Failed to load nutrition analytics.",
+        error:
+          err.message ||
+          (getCurrentLanguage() === "en"
+            ? "Failed to load nutrition analytics."
+            : "Gagal memuat analitik nutrisi."),
         isLoading: false,
       });
     }

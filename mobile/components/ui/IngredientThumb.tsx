@@ -8,6 +8,7 @@ import {
   getIngredientPhoto,
 } from "@/lib/ingredientPhotos";
 import type { IngredientCategory } from "@/data/ingredientsDatabase";
+import { useTranslation } from "@/lib/i18n";
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const INGREDIENT_PHOTO_ASSETS: Record<IngredientPhotoEntry["asset"], ImageSourcePropType> = {
@@ -41,8 +42,9 @@ export interface IngredientThumbProps {
  */
 export const IngredientThumb: React.FC<IngredientThumbProps> = React.memo(
   ({ catalogId, category, name, size = 40, rounded = "full" }) => {
+    const { language } = useTranslation();
     const photo = getIngredientPhoto(catalogId);
-    const fallback = getIngredientFallbackVisual(category);
+    const fallback = getIngredientFallbackVisual(category, language);
     const photoKey = photo?.asset ?? null;
 
     const [failedKey, setFailedKey] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export const IngredientThumb: React.FC<IngredientThumbProps> = React.memo(
         <View
           accessible
           accessibilityRole="image"
-          accessibilityLabel={formatIngredientPhotoLabel(name, photo)}
+          accessibilityLabel={formatIngredientPhotoLabel(name, photo, language)}
           style={{
             width: size,
             height: size,

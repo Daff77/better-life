@@ -185,12 +185,35 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
     const promise = (async () => {
       const key = accountStorageKey(STORAGE_KEY_PREFIX);
       let persisted: Record<string, CookingTimerState> = {};
+      const runningIdsInRaw = new Set<string>();
+      let rawEntryCount = 0;
 
       try {
         const raw = await getStorageItem(key);
         if (rev !== accountRevision()) return;
         if (raw) {
           const parsed: unknown = JSON.parse(raw);
+          if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+            const parsedObj = parsed as Record<string, unknown>;
+            const rawSource =
+              typeof parsedObj.timers === "object" &&
+              parsedObj.timers !== null &&
+              !Array.isArray(parsedObj.timers)
+                ? (parsedObj.timers as Record<string, unknown>)
+                : parsedObj;
+            rawEntryCount = Object.keys(rawSource).length;
+            for (const entry of Object.values(rawSource)) {
+              if (
+                typeof entry === "object" &&
+                entry !== null &&
+                !Array.isArray(entry) &&
+                (entry as Record<string, unknown>).status === "running" &&
+                typeof (entry as Record<string, unknown>).id === "string"
+              ) {
+                runningIdsInRaw.add(((entry as Record<string, unknown>).id as string).trim());
+              }
+            }
+          }
           persisted = sanitizePersistedTimers(parsed, Date.now());
         }
       } catch {
@@ -204,17 +227,33 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
       const merged: Record<string, CookingTimerState> = { ...persisted, ...live };
       const focused = { ...get().focusedTimerByRecipe };
 
+      const expiredCompletedIds: string[] = [];
       for (const timer of Object.values(merged)) {
         if (timer.status !== "idle" && !focused[timer.recipeId]) {
           focused[timer.recipeId] = timer.id;
         }
+        if (
+          runningIdsInRaw.has(timer.id) &&
+          !live[timer.id] &&
+          timer.status === "completed"
+        ) {
+          expiredCompletedIds.push(timer.id);
+        }
       }
+
+      const latestExpiredId =
+        expiredCompletedIds.length > 0
+          ? expiredCompletedIds[expiredCompletedIds.length - 1]
+          : null;
 
       hydratedRevision = rev;
       set({
         timers: merged,
         focusedTimerByRecipe: focused,
         isHydrated: true,
+        ...(latestExpiredId
+          ? { lastEvent: nextEvent(latestExpiredId, "completed") }
+          : {}),
       });
 
       const now = Date.now();
@@ -225,6 +264,12 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
             remainingMs: Math.max(0, timer.deadlineMs - now),
           });
         }
+      }
+      for (const expiredId of expiredCompletedIds) {
+        void notificationScheduler.cancelCookingTimerAlert(expiredId);
+      }
+      if (expiredCompletedIds.length > 0 || rawEntryCount > Object.keys(persisted).length) {
+        void persistTimers(merged, rev);
       }
     })().finally(() => {
       if (inflightHydrate && inflightHydrate.revision === rev) {
@@ -541,7 +586,8 @@ export const useCookingTimerStore = create<CookingTimerStoreState>((set, get) =>
     for (const completedId of newlyCompletedIds) {
       void notificationScheduler.cancelCookingTimerAlert(completedId);
     }
-    if (changed) {
+    // A running timer is restored from its deadline. Ordinary display ticks need no disk write.
+    if (Object.values(nextTimers).some(timer => timer.deadlineMs !== state.timers[timer.id]?.deadlineMs)) {
       void persistTimers(nextTimers, rev);
     }
   },

@@ -180,7 +180,7 @@ test("Stage 4: offline custom analytics range, midnight calendar boundary, share
         allergies: allIngredientNames,
         dietaryRestrictions: ["Vegan"],
       }),
-      /No recipes/i
+      /Tidak ada resep yang memenuhi filter alergi/i
     );
     assert.equal(useMealPlannerStore.getState().preferences, previousPreferences);
     assert.equal(useMealPlannerStore.getState().hasUnsavedChanges, false);
@@ -191,7 +191,7 @@ test("Stage 4: offline custom analytics range, midnight calendar boundary, share
           allergies: allIngredientNames,
           dietaryRestrictions: ["Vegan"],
         }),
-      /No recipes/i
+      /Tidak ada resep yang memenuhi filter alergi/i
     );
 
     // 4. Fractional portions, title-only rename without calorie drift, and over-target negative remainingCalories

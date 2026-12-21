@@ -4,6 +4,7 @@ import {
   type MembershipTier,
   type SubscriptionStatus,
 } from "./subscriptionDomain";
+import type { AppLanguage } from "./i18n/types";
 
 export type CookingTimerStatus = "idle" | "running" | "paused" | "completed";
 export type CookingTimerSource = "recipe" | "step";
@@ -373,17 +374,65 @@ export function getTimerProgress(timer: CookingTimerState): number {
   return clamp(timer.remainingMs / timer.totalMs, 0, 1);
 }
 
-export function getTimerStatusLabel(status: CookingTimerStatus): string {
+function resolveTimerLang(lang?: AppLanguage): AppLanguage {
+  if (lang) return lang;
+  try {
+    const { getCurrentLanguage } = require("@/stores/usePreferencesStore") as typeof import("@/stores/usePreferencesStore");
+    return getCurrentLanguage();
+  } catch {
+    return "id";
+  }
+}
+
+export function getCookingTimerDisplayLabel(
+  timer: Pick<CookingTimerState, "source" | "stepNumber" | "label">,
+  lang?: AppLanguage
+): string {
+  const activeLang = resolveTimerLang(lang);
+  if (timer.source === "step" && timer.stepNumber !== null) {
+    if (/^(Langkah|Step)\s+\d+$/i.test(timer.label.trim())) {
+      return activeLang === "en" ? `Step ${timer.stepNumber}` : `Langkah ${timer.stepNumber}`;
+    }
+    return timer.label;
+  }
+  if (/^(Timer memasak|Cooking timer)$/i.test(timer.label.trim())) {
+    return activeLang === "en" ? "Cooking timer" : "Timer memasak";
+  }
+  return timer.label;
+}
+
+export function formatTimerFinishTime(
+  deadlineMs: number | null | undefined,
+  lang?: AppLanguage
+): string | null {
+  if (typeof deadlineMs !== "number" || !Number.isFinite(deadlineMs)) return null;
+  const activeLang = resolveTimerLang(lang);
+  try {
+    return new Date(deadlineMs).toLocaleTimeString(
+      activeLang === "en" ? "en-US" : "id-ID",
+      { hour: "2-digit", minute: "2-digit", hour12: activeLang === "en" }
+    );
+  } catch {
+    const date = new Date(deadlineMs);
+    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  }
+}
+
+export function getTimerStatusLabel(
+  status: CookingTimerStatus,
+  lang?: AppLanguage
+): string {
+  const activeLang = resolveTimerLang(lang);
   switch (status) {
     case "running":
-      return "Berjalan";
+      return activeLang === "en" ? "Running" : "Berjalan";
     case "paused":
-      return "Dijeda";
+      return activeLang === "en" ? "Paused" : "Dijeda";
     case "completed":
-      return "Selesai";
+      return activeLang === "en" ? "Done" : "Selesai";
     case "idle":
     default:
-      return "Siap";
+      return activeLang === "en" ? "Ready" : "Siap";
   }
 }
 

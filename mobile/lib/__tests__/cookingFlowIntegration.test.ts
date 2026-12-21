@@ -60,23 +60,26 @@ describe("Cooking Flow End-to-End Integration & Regression Guards", () => {
     assert.equal(recipeDetailSrc.includes("step.timerMinutes || 3"), false);
     assert.ok(recipeDetailSrc.includes("getStepDurationMinutes(step)"));
 
-    // Wired timer & read-only ingredient identity/calorie components + journal snapshot props
+    // Wired timer & editable ingredient swap/nutrition components + journal snapshot props
     assert.ok(recipeDetailSrc.includes("<CookingTimerPanel"));
     assert.ok(recipeDetailSrc.includes("<CookingTimerMiniBar"));
     assert.ok(recipeDetailSrc.includes("<IngredientThumb"));
-    assert.ok(recipeDetailSrc.includes("calculateIngredientNutrition("));
-    assert.equal(recipeDetailSrc.includes("<IngredientSwapSheet"), false);
-    assert.equal(recipeDetailSrc.includes("Ganti bahan "), false);
-    assert.equal(recipeDetailSrc.includes("Hapus bahan "), false);
-    assert.equal(recipeDetailSrc.includes('label="Tambah bahan"'), false);
+    assert.ok(recipeDetailSrc.includes("<IngredientSwapSheet"));
+    assert.ok(recipeDetailSrc.includes("replaceIngredientInDraft("));
+    assert.ok(recipeDetailSrc.includes("addIngredientToDraft("));
+    assert.ok(recipeDetailSrc.includes("removeIngredientFromDraft("));
+    assert.ok(recipeDetailSrc.includes("buildUpdatedCustomRecipe("));
+    assert.ok(recipeDetailSrc.includes("evaluateCookingNutrition("));
+    assert.ok(recipeDetailSrc.includes("evaluateCookingSafety("));
     assert.ok(recipeDetailSrc.includes("nutritionNotice={journalSnapshot.nutritionNotice}"));
     assert.ok(recipeDetailSrc.includes("isModifiedRecipe={journalSnapshot.isModifiedForJournal}"));
     assert.ok(recipeDetailSrc.includes("fadeDuration={ANDROID_ZERO_FADE}"));
 
     // Web + native foreground resume listeners present
-    assert.ok(recipeDetailSrc.includes("visibilitychange"));
-    assert.ok(recipeDetailSrc.includes('window.addEventListener("focus"'));
-    assert.ok(recipeDetailSrc.includes('AppState.addEventListener("change"'));
+    const timerEffects = fs.readFileSync(path.join(MOBILE_ROOT, "components/CookingTimerEffects.tsx"), "utf8");
+    assert.ok(timerEffects.includes("visibilitychange"));
+    assert.ok(timerEffects.includes('window.addEventListener("focus"'));
+    assert.ok(timerEffects.includes('AppState.addEventListener("change"'));
 
     // MealLogModal deduplicates modified recipe snapshots & displays nutritionNotice
     assert.ok(mealLogModalSrc.includes("isModifiedRecipe"));

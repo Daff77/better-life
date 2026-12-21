@@ -14,6 +14,7 @@ import {
   SubstitutionCandidate,
 } from "../mealPlannerDomain";
 import { MOCK_RECIPES, FoodItem } from "../../data/mockRecipes";
+import { getCurrentLanguage } from "@/lib/i18n";
 
 export interface MealPlanPreviewResponse {
   feature: string;
@@ -51,6 +52,8 @@ function getSlotCalorieTarget(dailyTarget: number, slot: MealSlot, slots: MealSl
 }
 
 function generateLocalPlan(preferences: MealPlanPreferences): MealPlanRecord {
+  const activeLang = getCurrentLanguage();
+  const isEn = activeLang === "en";
   const slots: MealSlot[] =
     preferences.preferredMealSlots && preferences.preferredMealSlots.length > 0
       ? preferences.preferredMealSlots
@@ -66,7 +69,9 @@ function generateLocalPlan(preferences: MealPlanPreferences): MealPlanRecord {
 
   if (!safeRecipes.length) {
     throw new Error(
-      "No recipes match your allergy and dietary restrictions. Filter keamanan tidak dilonggarkan demi melindungi Anda."
+      isEn
+        ? "No recipes match your allergy and dietary restrictions. Safety filters are never relaxed."
+        : "Tidak ada resep yang memenuhi filter alergi dan pembatasan diet Anda. Filter keamanan tidak dilonggarkan demi melindungi Anda."
     );
   }
 
@@ -85,13 +90,21 @@ function generateLocalPlan(preferences: MealPlanPreferences): MealPlanRecord {
       return {
         slot,
         recipe,
-        selectionReasons: explainRecipeSelection(recipe, {
-          slotCalorieTarget: slotTarget,
-          dailyBudgetIdr: dailyBudget,
-          allergies: preferences.allergies,
-          dietaryRestrictions: preferences.dietaryRestrictions,
-        }),
-        ingredientsToVerify: inspectIngredientsToVerify(recipe, preferences.allergies),
+        selectionReasons: explainRecipeSelection(
+          recipe,
+          {
+            slotCalorieTarget: slotTarget,
+            dailyBudgetIdr: dailyBudget,
+            allergies: preferences.allergies,
+            dietaryRestrictions: preferences.dietaryRestrictions,
+          },
+          activeLang
+        ),
+        ingredientsToVerify: inspectIngredientsToVerify(
+          recipe,
+          preferences.allergies,
+          activeLang
+        ),
       };
     });
 
@@ -143,7 +156,7 @@ function generateLocalPlan(preferences: MealPlanPreferences): MealPlanRecord {
   const plan: MealPlanRecord = {
     id: `plan-${Date.now()}`,
     userId: "current-user",
-    title: "Rencana Makan 7 Hari Terpersonalisasi",
+    title: isEn ? "Personalized 7-Day Meal Plan" : "Rencana Makan 7 Hari Terpersonalisasi",
     status: "active",
     preferences,
     days,
@@ -161,21 +174,27 @@ function generateLocalPlan(preferences: MealPlanPreferences): MealPlanRecord {
         carbsPct: cPct,
         fatPct: fPct,
       },
-      tradeOffNotes: [
-        "Seluruh menu disaring ketat mengikuti aturan alergi dan pembatasan diet Anda.",
-        "Estimasi biaya bahan dihitung berdasarkan harga pasar lokal.",
-      ],
-      disclaimer:
-        "Estimasi nutrisi disusun dari database bahan makanan utuh. Periksa kemasan bumbu/saus dan konsultasikan dengan ahli gizi untuk kondisi medis khusus.",
+      tradeOffNotes: isEn
+        ? [
+            "All meals are strictly filtered against your allergies and dietary rules.",
+            "Ingredient cost estimates reflect local market benchmarks.",
+          ]
+        : [
+            "Seluruh menu disaring ketat mengikuti aturan alergi dan pembatasan diet Anda.",
+            "Estimasi biaya bahan dihitung berdasarkan harga pasar lokal.",
+          ],
+      disclaimer: isEn
+        ? "Nutrition estimates use whole-food reference data. Check packaged sauce labels and consult a dietitian for medical conditions."
+        : "Estimasi nutrisi disusun dari database bahan makanan utuh. Periksa kemasan bumbu/saus dan konsultasikan dengan ahli gizi untuk kondisi medis khusus.",
     },
     shoppingList: [
       {
-        category: "Bahan Belanja Mingguan",
+        category: isEn ? "Weekly Groceries" : "Bahan Belanja Mingguan",
         items: Array.from(ingredientMap.entries()).map(([name, amount], idx) => ({
           id: `shop-${idx + 1}`,
           name,
           amount,
-          category: "Bahan Utama",
+          category: isEn ? "Main Ingredients" : "Bahan Utama",
           checked: false,
         })),
       },
@@ -190,6 +209,7 @@ function generateLocalPlan(preferences: MealPlanPreferences): MealPlanRecord {
 
 export const mealPlannerApi = {
   async getPreview(): Promise<MealPlanPreviewResponse> {
+    const isEn = getCurrentLanguage() === "en";
     try {
       const res = await fetchApi(`${API_BASE_URL}/meal-plans/preview`);
       if (res.ok) {
@@ -199,9 +219,10 @@ export const mealPlannerApi = {
       // offline preview fallback
     }
     return {
-      feature: "Rencana Makan 7 Hari",
-      description:
-        "Jadwal menu mingguan dengan penyaringan alergen ketat dan estimasi belanja harian.",
+      feature: isEn ? "7-Day Meal Plan" : "Rencana Makan 7 Hari",
+      description: isEn
+        ? "Weekly menu schedule with strict allergen filtering and daily grocery estimates."
+        : "Jadwal menu mingguan dengan penyaringan alergen ketat dan estimasi belanja harian.",
       entitlementRequired: "MEAL_PLANNER",
       sampleDay: {
         day: "Monday",
@@ -216,12 +237,19 @@ export const mealPlannerApi = {
         },
       },
       sampleSummary: { totalDays: 7, averageDailyCalories: 1850 },
-      capabilities: [
-        "Jadwal 7 hari terpersonalisasi",
-        "Penyaringan alergi & diet ketat tanpa pelonggaran",
-        "Penjelasan alasan pemilihan tiap menu & bahan yang perlu diperiksa",
-        "Estimasi biaya belanja bahan lokal",
-      ],
+      capabilities: isEn
+        ? [
+            "Personalized 7-day schedule",
+            "Strict allergy & diet filtering with zero relaxation",
+            "Selection fit notes & packaged ingredients to check",
+            "Estimated local grocery cost",
+          ]
+        : [
+            "Jadwal 7 hari terpersonalisasi",
+            "Penyaringan alergi & diet ketat tanpa pelonggaran",
+            "Penjelasan alasan pemilihan tiap menu & bahan yang perlu diperiksa",
+            "Estimasi biaya belanja bahan lokal",
+          ],
     };
   },
 
@@ -278,21 +306,37 @@ export const mealPlannerApi = {
     },
     token?: string | null,
   ): Promise<MealPlanRecord> {
-    if (!token) throw new Error("Silakan masuk untuk menyimpan rencana makan.");
+    const isEn = getCurrentLanguage() === "en";
+    if (!token) {
+      throw new Error(
+        isEn
+          ? "Please sign in to save your meal plan."
+          : "Silakan masuk untuk menyimpan rencana makan."
+      );
+    }
     const revision = accountRevision();
     const res = await fetchApiWithTimeout(`${API_BASE_URL}/meal-plans/${action}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify(input),
     }, 15_000);
-    if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+    if (revision !== accountRevision()) {
+      throw new Error(isEn ? "Active account changed." : "Akun aktif berubah.");
+    }
     if (res.status === 401) await notifyUnauthorizedSession(revision);
     if (!res.ok) {
       const body = await res.json().catch(() => null);
-      throw new Error(body?.message || "Rencana belum tersimpan. Silakan coba lagi.");
+      throw new Error(
+        body?.message ||
+          (isEn
+            ? "Could not save your meal plan. Please try again."
+            : "Rencana belum tersimpan. Silakan coba lagi.")
+      );
     }
     const data = await res.json();
-    if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+    if (revision !== accountRevision()) {
+      throw new Error(isEn ? "Active account changed." : "Akun aktif berubah.");
+    }
     cachedLocalPlan = data.plan ?? data;
     return data.plan ?? data;
   },

@@ -4,6 +4,15 @@ import { accountStorageKey } from "./accountScope";
 import { getStorageItem, setStorageItem } from "./journalStorage";
 import { notifyUnauthorizedSession } from "./authToken";
 
+const msg = (id: string, en: string) => {
+  try {
+    const { getCurrentLanguage } = require("@/stores/usePreferencesStore");
+    return getCurrentLanguage() === "en" ? en : id;
+  } catch {
+    return id;
+  }
+};
+
 export const ChatMessageSchema = z.object({
   id: z.string(),
   role: z.enum(["user", "assistant"]),
@@ -80,7 +89,9 @@ async function localHistoryUnlocked(key: string): Promise<ChatThread[]> {
   const raw = await getStorageItem(key);
   if (!raw) return [];
   const result = z.array(ThreadSchema).safeParse(JSON.parse(raw));
-  if (!result.success) throw new Error("Riwayat chat tidak dapat dibaca.");
+  if (!result.success) {
+    throw new Error(msg("Riwayat chat tidak dapat dibaca.", "Chat history could not be read."));
+  }
   return result.data;
 }
 
@@ -113,7 +124,7 @@ async function cloud(
   const session = await sessionStorage.getSession();
   if (!session?.token) return null;
   if (expectedKey && expectedKey !== chatHistoryKey()) {
-    throw new Error("Sesi telah berubah.");
+    throw new Error(msg("Sesi telah berubah.", "Session changed."));
   }
   const { API_BASE_URL } = await import("./api/config");
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -137,14 +148,25 @@ async function cloud(
   }
   if (response.status === 401) {
     await notifyUnauthorizedSession();
-    throw new Error("Sesi Anda telah berakhir.");
+    throw new Error(msg("Sesi Anda telah berakhir.", "Your session expired."));
   }
   if (!response.ok) {
     if (response.status === 409 || response.status === 413) {
       const detail = await response.json().catch(() => null);
-      throw new Error(detail?.message || "Riwayat melebihi batas penyimpanan server.");
+      throw new Error(
+        detail?.message ||
+          msg(
+            "Riwayat melebihi batas penyimpanan server.",
+            "Chat history exceeds server storage limit."
+          )
+      );
     }
-    throw new Error("Riwayat belum tersinkron. Periksa koneksi lalu coba lagi.");
+    throw new Error(
+      msg(
+        "Riwayat belum tersinkron. Periksa koneksi lalu coba lagi.",
+        "History not synced yet. Check your connection and try again."
+      )
+    );
   }
   return response.json();
 }
@@ -154,7 +176,9 @@ async function saveLocalChatHistoryUnlocked(
   threads: ChatThread[],
   removedIds: string[] = []
 ): Promise<void> {
-  if (key !== chatHistoryKey()) throw new Error("Sesi telah berubah.");
+  if (key !== chatHistoryKey()) {
+    throw new Error(msg("Sesi telah berubah.", "Session changed."));
+  }
   await setStorageItem(key, JSON.stringify(threads));
   if (removedIds.length > 0) {
     const existingDeleted = await getPendingDeletedIdsUnlocked(key);
@@ -176,7 +200,7 @@ export function syncChatHistoryToCloud(key: string): Promise<ChatSyncResult> {
   const run = syncChain.then(async (): Promise<ChatSyncResult> => {
     try {
       if (key !== chatHistoryKey()) {
-        return { synced: false, error: "Sesi telah berubah." };
+        return { synced: false, error: msg("Sesi telah berubah.", "Session changed.") };
       }
 
       const deletedIds = await withKeyLock(key, () => getPendingDeletedIdsUnlocked(key));
@@ -247,7 +271,10 @@ export function syncChatHistoryToCloud(key: string): Promise<ChatSyncResult> {
       if (failedDeleted.length > 0 || hadThreadError) {
         return {
           synced: false,
-          error: "Riwayat belum tersinkron. Perubahan tetap tersimpan di perangkat.",
+          error: msg(
+            "Riwayat belum tersinkron. Perubahan tetap tersimpan di perangkat.",
+            "History not synced yet. Changes remain saved on device."
+          ),
         };
       }
       return { synced: true };
@@ -257,7 +284,10 @@ export function syncChatHistoryToCloud(key: string): Promise<ChatSyncResult> {
         error:
           err instanceof Error
             ? err.message
-            : "Riwayat belum tersinkron. Perubahan tetap tersimpan di perangkat.",
+            : msg(
+                "Riwayat belum tersinkron. Perubahan tetap tersimpan di perangkat.",
+                "History not synced yet. Changes remain saved on device."
+              ),
       };
     }
   });
@@ -304,13 +334,20 @@ export async function loadChatHistory(key: string): Promise<ChatThread[]> {
       serverThreads.push(...page.threads);
       nextCursor = page.nextCursor ?? null;
       if (nextCursor) {
-        if (seenCursors.has(nextCursor)) throw new Error("Server mengembalikan halaman riwayat berulang.");
+        if (seenCursors.has(nextCursor)) {
+          throw new Error(
+            msg(
+              "Server mengembalikan halaman riwayat berulang.",
+              "Server returned a repeated chat history page."
+            )
+          );
+        }
         seenCursors.add(nextCursor);
       }
     } while (nextCursor);
 
     return await withKeyLock(key, async () => {
-      if (key !== chatHistoryKey()) throw new Error("Sesi telah berubah.");
+      if (key !== chatHistoryKey()) throw new Error(msg("Sesi telah berubah.", "Session changed."));
       const afterSyncLocal = await localHistoryUnlocked(key);
       const latestDeletedIds = new Set(await getPendingDeletedIdsUnlocked(key));
       const stillPendingLocal = afterSyncLocal.filter(

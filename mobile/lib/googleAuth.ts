@@ -4,6 +4,15 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Crypto from "expo-crypto";
 import { decodeJwtPayload } from "./authToken";
 
+const msg = (id: string, en: string) => {
+  try {
+    const { getCurrentLanguage } = require("@/stores/usePreferencesStore");
+    return getCurrentLanguage() === "en" ? en : id;
+  } catch {
+    return id;
+  }
+};
+
 // Required for web and native auth session redirects to complete cleanly
 WebBrowser.maybeCompleteAuthSession();
 
@@ -167,7 +176,13 @@ export const googleAuthService = {
     return new Promise((resolve) => {
       const win = typeof window !== "undefined" ? window : undefined;
       if (!win || typeof win.location?.assign !== "function") {
-        resolve({ success: false, error: "Pengalihan browser untuk masuk dengan Google tidak tersedia." });
+        resolve({
+          success: false,
+          error: msg(
+            "Pengalihan browser untuk masuk dengan Google tidak tersedia.",
+            "Browser redirect for Google sign-in is unavailable."
+          ),
+        });
         return;
       }
 
@@ -179,7 +194,13 @@ export const googleAuthService = {
         if (typeof win.removeEventListener === "function") {
           win.removeEventListener("pageshow", onPageShow);
         }
-        resolve({ success: false, error: "Pengalihan ke Google dibatalkan atau terhenti. Silakan coba lagi." });
+        resolve({
+          success: false,
+          error: msg(
+            "Pengalihan ke Google dibatalkan atau terhenti. Silakan coba lagi.",
+            "Google sign-in redirect was cancelled or interrupted. Please try again."
+          ),
+        });
       };
       const onPageShow = (event: PageTransitionEvent) => {
         if (event?.persisted) finishCancelled();
@@ -218,7 +239,13 @@ export const googleAuthService = {
     if (supportsGoogleSignIn()) {
       return this.signInAndroid(clientId);
     }
-    return { success: false, error: "Masuk dengan Google belum tersedia di perangkat ini. Gunakan email dan kata sandi." };
+    return {
+      success: false,
+      error: msg(
+        "Masuk dengan Google belum tersedia di perangkat ini. Gunakan email dan kata sandi.",
+        "Google sign-in is unavailable on this device. Please use email and password."
+      ),
+    };
   },
 
   signInWebPopup(authUrl: string): Promise<{
@@ -239,7 +266,7 @@ export const googleAuthService = {
       if (!expectedState || !expectedNonce) {
         resolve({
           success: false,
-          error: "Parameter keamanan OAuth tidak valid.",
+          error: msg("Parameter keamanan OAuth tidak valid.", "Invalid OAuth security parameters."),
         });
         return;
       }
@@ -253,7 +280,10 @@ export const googleAuthService = {
       if (!popup) {
         resolve({
           success: false,
-          error: "Popup window was blocked by browser. Please allow popups for this site.",
+          error: msg(
+            "Jendela popup diblokir browser. Izinkan popup untuk situs ini.",
+            "Popup window was blocked by browser. Please allow popups for this site."
+          ),
         });
         return;
       }
@@ -288,7 +318,10 @@ export const googleAuthService = {
             cleanup();
             resolve({
               success: false,
-              error: "Sesi Google tidak dapat diverifikasi. Silakan masuk lagi.",
+              error: msg(
+                "Sesi Google tidak dapat diverifikasi. Silakan masuk lagi.",
+                "Google session could not be verified. Please sign in again."
+              ),
             });
             return;
           }
@@ -312,7 +345,9 @@ export const googleAuthService = {
           cleanup();
           resolve({
             success: false,
-            error: event.data.error || "Authentication cancelled or failed.",
+            error:
+              event.data.error ||
+              msg("Autentikasi dibatalkan atau gagal.", "Authentication cancelled or failed."),
           });
         }
       };
@@ -338,7 +373,10 @@ export const googleAuthService = {
           if (!isResolved) {
             resolve({
               success: false,
-              error: "Jendela masuk Google ditutup sebelum proses selesai.",
+              error: msg(
+                "Jendela masuk Google ditutup sebelum proses selesai.",
+                "Google sign-in window was closed before completion."
+              ),
             });
           }
         }
@@ -352,15 +390,28 @@ export const googleAuthService = {
       GoogleSignin.configure({ webClientId });
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       const result = await GoogleSignin.signIn();
-      if (result.type !== "success") return { success: false, error: "Login Google dibatalkan." };
+      if (result.type !== "success") {
+        return { success: false, error: msg("Login Google dibatalkan.", "Google sign-in cancelled.") };
+      }
       const { user, idToken } = result.data;
-      if (!idToken) return { success: false, error: "Google tidak mengembalikan ID token." };
+      if (!idToken) {
+        return {
+          success: false,
+          error: msg("Google tidak mengembalikan ID token.", "Google did not return an ID token."),
+        };
+      }
       return { success: true, user: {
         name: user.name || user.email, email: user.email,
         photoUrl: user.photo || undefined, googleId: user.id, idToken,
       } };
     } catch {
-      return { success: false, error: "Gagal masuk dengan Google. Coba lagi atau gunakan email dan kata sandi." };
+      return {
+        success: false,
+        error: msg(
+          "Gagal masuk dengan Google. Coba lagi atau gunakan email dan kata sandi.",
+          "Could not sign in with Google. Try again or use email and password."
+        ),
+      };
     }
   },
 };

@@ -17,7 +17,13 @@ import {
 import { sessionStorage } from "../lib/sessionStorage";
 import { accountRevision } from "../lib/accountScope";
 
-const changedAccount = { success: false, error: "Akun aktif berubah. Silakan ulangi." };
+import { getCurrentLanguage } from "@/lib/i18n";
+
+const msg = (id: string, en: string) => (getCurrentLanguage() === "en" ? en : id);
+const getChangedAccount = () => ({
+  success: false,
+  error: msg("Akun aktif berubah. Silakan ulangi.", "Active account changed. Please try again."),
+});
 
 interface SubscriptionState {
   tier: MembershipTier;
@@ -101,7 +107,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       if (revision !== accountRevision()) return;
       set({
         isLoading: false,
-        error: err.message || "Gagal memuat status langganan.",
+        error: err.message || msg("Gagal memuat status langganan.", "Failed to load subscription status."),
       });
     }
   },
@@ -111,17 +117,17 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     set({ isUpgrading: true, error: null });
     try {
       const session = await sessionStorage.getSession();
-      if (revision !== accountRevision()) return changedAccount;
+      if (revision !== accountRevision()) return getChangedAccount();
       const token = session?.token || null;
       const readiness = get().paymentReadiness;
       if (!readiness.liveCheckoutAvailable ||
           (explicitProvider && explicitProvider !== "stripe")) {
-        throw new Error("Pembayaran online belum tersedia saat ini.");
+        throw new Error(msg("Pembayaran online belum tersedia saat ini.", "Online payments are currently unavailable."));
       }
       const res = await subscriptionApi.checkout(planId, "stripe", token);
-      if (revision !== accountRevision()) return changedAccount;
+      if (revision !== accountRevision()) return getChangedAccount();
       if (res.sandboxMode || res.sessionId?.startsWith("cs_test_")) {
-        throw new Error("Pembayaran online belum tersedia saat ini.");
+        throw new Error(msg("Pembayaran online belum tersedia saat ini.", "Online payments are currently unavailable."));
       }
 
       set({
@@ -146,8 +152,8 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         message: res.message,
       };
     } catch (err: any) {
-      if (revision !== accountRevision()) return changedAccount;
-      const errorMsg = err.message || "Gagal memulai proses pembayaran.";
+      if (revision !== accountRevision()) return getChangedAccount();
+      const errorMsg = err.message || msg("Gagal memulai proses pembayaran.", "Could not start payment checkout.");
       set({ isUpgrading: false, error: errorMsg });
       return { success: false, error: errorMsg };
     }
@@ -158,10 +164,10 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     set({ isUpgrading: true, error: null });
     try {
       const session = await sessionStorage.getSession();
-      if (revision !== accountRevision()) return changedAccount;
+      if (revision !== accountRevision()) return getChangedAccount();
       const token = session?.token || null;
       const res = await subscriptionApi.verify(sessionId, "stripe", planId, token);
-      if (revision !== accountRevision()) return changedAccount;
+      if (revision !== accountRevision()) return getChangedAccount();
 
       set({
         tier: res.subscription.tier,
@@ -179,8 +185,8 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
 
       return { success: true, message: res.message };
     } catch (err: any) {
-      if (revision !== accountRevision()) return changedAccount;
-      const errorMsg = err.message || "Pembayaran belum terverifikasi.";
+      if (revision !== accountRevision()) return getChangedAccount();
+      const errorMsg = err.message || msg("Pembayaran belum terverifikasi.", "Payment is not verified yet.");
       set({ isUpgrading: false, error: errorMsg });
       return { success: false, error: errorMsg };
     }
@@ -191,10 +197,10 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const session = await sessionStorage.getSession();
-      if (revision !== accountRevision()) return changedAccount;
+      if (revision !== accountRevision()) return getChangedAccount();
       const token = session?.token || null;
       const res = await subscriptionApi.cancel(reason, token);
-      if (revision !== accountRevision()) return changedAccount;
+      if (revision !== accountRevision()) return getChangedAccount();
 
       set({
         tier: res.subscription.tier,
@@ -206,8 +212,8 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
 
       return { success: true };
     } catch (err: any) {
-      if (revision !== accountRevision()) return changedAccount;
-      const errorMsg = err.message || "Gagal membatalkan perpanjangan otomatis.";
+      if (revision !== accountRevision()) return getChangedAccount();
+      const errorMsg = err.message || msg("Gagal membatalkan perpanjangan otomatis.", "Could not cancel auto-renewal.");
       set({ isLoading: false, error: errorMsg });
       return { success: false, error: errorMsg };
     }
@@ -215,7 +221,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
 
   restorePurchases: async () => {
     const revision = accountRevision();
-    const switched = { restored: false, message: changedAccount.error };
+    const switched = { restored: false, message: getChangedAccount().error };
     set({ isLoading: true, error: null });
     try {
       const session = await sessionStorage.getSession();
@@ -243,7 +249,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     } catch (err: any) {
       if (revision !== accountRevision()) return switched;
       set({ isLoading: false, error: err.message });
-      return { restored: false, message: err.message || "Tidak dapat terhubung ke server langganan." };
+      return { restored: false, message: err.message || msg("Tidak dapat terhubung ke server langganan.", "Cannot reach the subscription server.") };
     }
   },
 

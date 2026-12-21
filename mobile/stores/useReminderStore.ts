@@ -242,7 +242,8 @@ async function syncReminderSnapshotToServer(
     });
     if (res.status === 401 && expectedRevision === accountRevision()) {
       await setReminderPendingSync(true);
-      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      const { t } = require("@/lib/i18n") as typeof import("@/lib/i18n");
+      await notifyUnauthorizedSession(t("auth.err.sessionExpired"));
       return;
     }
     if (res.ok) {
@@ -368,7 +369,8 @@ export const useReminderStore = create<ReminderState>((set, get) => {
             headers: { Authorization: `Bearer ${session.token}` },
           });
           if (res.status === 401 && rev === accountRevision()) {
-            await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+            const { t } = require("@/lib/i18n") as typeof import("@/lib/i18n");
+            await notifyUnauthorizedSession(t("auth.err.sessionExpired"));
             return;
           }
           if (res.ok && rev === accountRevision()) {

@@ -38,6 +38,7 @@ import { useRecipes } from "@/hooks/useRecipesQuery";
 import { JournalCategory, JournalEntry } from "@/lib/schemas";
 import { useJournalStore } from "@/stores/useJournalStore";
 import { useActivityIdentity } from "@/hooks/useActivityIdentity";
+import { useTranslation, type TranslationKey } from "@/lib/i18n";
 
 export interface MealLogModalProps {
   visible: boolean;
@@ -57,166 +58,165 @@ const tnum = { fontVariant: ["tabular-nums" as const] };
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
-/**
- * Curated everyday Indonesian & healthy presets per category so that when a user
- * taps "Catat" on a meal slot (Sarapan, Makan siang, Makan malam, Camilan, Minuman),
- * they immediately see real, recognizable food/drink names and can switch or type their own.
- */
-const QUICK_MENU_PRESETS: Record<string, FoodItem[]> = {
-  Breakfast: [
-    {
-      id: "id-bubur-ayam",
-      title: "Bubur Ayam Kampung",
-      category: "Breakfast",
-      calories: 340,
-      prepTimeMinutes: 10,
-      difficulty: "Easy",
-      description: "Bubur beras hangat dengan suwiran ayam kampung, telur rebus, dan daun bawang.",
-      svgIcon: "Breakfast",
-      nutrition: { proteinGrams: 22, carbsGrams: 42, fatGrams: 8, fiberGrams: 4 },
-      ingredients: [],
-      instructions: [],
-    },
-    {
-      id: "id-nasi-uduk-telur",
-      title: "Nasi Uduk & Telur Dadar",
-      category: "Breakfast",
-      calories: 410,
-      prepTimeMinutes: 10,
-      difficulty: "Easy",
-      description: "Nasi uduk porsi terukur dengan telur dadar, tempe orek, dan irisan timun.",
-      svgIcon: "Breakfast",
-      nutrition: { proteinGrams: 16, carbsGrams: 48, fatGrams: 16, fiberGrams: 5 },
-      ingredients: [],
-      instructions: [],
-    },
-  ],
-  Lunch: [
-    {
-      id: "id-nasi-merah-ayam-bakar",
-      title: "Nasi Merah & Ayam Bakar",
-      category: "Lunch",
-      calories: 520,
-      prepTimeMinutes: 20,
-      difficulty: "Easy",
-      description: "Nasi merah hangat dengan dada ayam bakar madu, lalapan segar, dan tahu kukus.",
-      svgIcon: "Lunch",
-      nutrition: { proteinGrams: 42, carbsGrams: 54, fatGrams: 14, fiberGrams: 8 },
-      ingredients: [],
-      instructions: [],
-    },
-    {
-      id: "id-gado-gado-telur",
-      title: "Gado-Gado Siram & Telur",
-      category: "Lunch",
-      calories: 480,
-      prepTimeMinutes: 15,
-      difficulty: "Easy",
-      description: "Sayuran rebus lengkap, tahu, tempe, telur rebus, dan saus kacang sangrai.",
-      svgIcon: "Lunch",
-      nutrition: { proteinGrams: 24, carbsGrams: 44, fatGrams: 22, fiberGrams: 11 },
-      ingredients: [],
-      instructions: [],
-    },
-  ],
-  Dinner: [
-    {
-      id: "id-capcay-ayam",
-      title: "Capcay Kuah Ayam & Nasi",
-      category: "Dinner",
-      calories: 430,
-      prepTimeMinutes: 15,
-      difficulty: "Easy",
-      description: "Tumis sayur brokoli, wortel, sawi, dan dada ayam kuah bening dengan nasi hangat.",
-      svgIcon: "Dinner",
-      nutrition: { proteinGrams: 30, carbsGrams: 46, fatGrams: 12, fiberGrams: 9 },
-      ingredients: [],
-      instructions: [],
-    },
-  ],
-  Snack: [
-    {
-      id: "id-pisang-rebus-keju",
-      title: "Pisang Kukus & Chia",
-      category: "Snack",
-      calories: 175,
-      prepTimeMinutes: 5,
-      difficulty: "Easy",
-      description: "Pisang kepok kukus hangat dengan taburan biji chia dan kayu manis.",
-      svgIcon: "Snacks",
-      nutrition: { proteinGrams: 4, carbsGrams: 34, fatGrams: 3, fiberGrams: 6 },
-      ingredients: [],
-      instructions: [],
-    },
-    {
-      id: "id-buah-potong",
-      title: "Pepaya & Melon Segar",
-      category: "Snack",
-      calories: 115,
-      prepTimeMinutes: 3,
-      difficulty: "Easy",
-      description: "Potongan buah pepaya dan melon dingin kaya serat dan air.",
-      svgIcon: "Snacks",
-      nutrition: { proteinGrams: 2, carbsGrams: 26, fatGrams: 1, fiberGrams: 5 },
-      ingredients: [],
-      instructions: [],
-    },
-  ],
-  Drink: [
-    {
-      id: "id-jus-alpukat",
-      title: "Jus Alpukat Murni",
-      category: "Drink",
-      calories: 165,
-      prepTimeMinutes: 5,
-      difficulty: "Easy",
-      description: "Alpukat mentega blender halus dengan sedikit susu oat tanpa tambahan gula.",
-      svgIcon: "Drinks",
-      nutrition: { proteinGrams: 4, carbsGrams: 14, fatGrams: 11, fiberGrams: 6 },
-      ingredients: [],
-      instructions: [],
-    },
-    {
-      id: "id-kopi-susu-oat",
-      title: "Es Kopi Susu Gula Aren",
-      category: "Drink",
-      calories: 140,
-      prepTimeMinutes: 4,
-      difficulty: "Easy",
-      description: "Espresso arabika dengan susu segar dan sedikit gula aren asli.",
-      svgIcon: "Drinks",
-      nutrition: { proteinGrams: 5, carbsGrams: 21, fatGrams: 4, fiberGrams: 2 },
-      ingredients: [],
-      instructions: [],
-    },
-    {
-      id: "id-smoothie-pisang-berry",
-      title: "Smoothie Pisang & Berry",
-      category: "Drink",
-      calories: 195,
-      prepTimeMinutes: 5,
-      difficulty: "Easy",
-      description: "Campuran pisang, stroberi, yogurt, dan biji chia kaya antioksidan.",
-      svgIcon: "Drinks",
-      nutrition: { proteinGrams: 8, carbsGrams: 32, fatGrams: 4, fiberGrams: 6 },
-      ingredients: [],
-      instructions: [],
-    },
-    {
-      id: "id-air-kelapa",
-      title: "Air Kelapa Muda Segar",
-      category: "Drink",
-      calories: 85,
-      prepTimeMinutes: 2,
-      difficulty: "Easy",
-      description: "Air kelapa muda murni dengan daging kelapa lembut penambah elektrolit.",
-      svgIcon: "Drinks",
-      nutrition: { proteinGrams: 2, carbsGrams: 18, fatGrams: 1, fiberGrams: 3 },
-      ingredients: [],
-      instructions: [],
-    },
-  ],
-};
+type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
+
+function buildQuickMenuPresets(t: TranslateFn): Record<string, FoodItem[]> {
+  return {
+    Breakfast: [
+      {
+        id: "id-bubur-ayam",
+        title: t("mealModal.preset.bubur.title"),
+        category: "Breakfast",
+        calories: 340,
+        prepTimeMinutes: 10,
+        difficulty: "Easy",
+        description: t("mealModal.preset.bubur.desc"),
+        svgIcon: "Breakfast",
+        nutrition: { proteinGrams: 22, carbsGrams: 42, fatGrams: 8, fiberGrams: 4 },
+        ingredients: [],
+        instructions: [],
+      },
+      {
+        id: "id-nasi-uduk-telur",
+        title: t("mealModal.preset.uduk.title"),
+        category: "Breakfast",
+        calories: 410,
+        prepTimeMinutes: 10,
+        difficulty: "Easy",
+        description: t("mealModal.preset.uduk.desc"),
+        svgIcon: "Breakfast",
+        nutrition: { proteinGrams: 16, carbsGrams: 48, fatGrams: 16, fiberGrams: 5 },
+        ingredients: [],
+        instructions: [],
+      },
+    ],
+    Lunch: [
+      {
+        id: "id-nasi-merah-ayam-bakar",
+        title: t("mealModal.preset.nasimerah.title"),
+        category: "Lunch",
+        calories: 520,
+        prepTimeMinutes: 20,
+        difficulty: "Easy",
+        description: t("mealModal.preset.nasimerah.desc"),
+        svgIcon: "Lunch",
+        nutrition: { proteinGrams: 42, carbsGrams: 54, fatGrams: 14, fiberGrams: 8 },
+        ingredients: [],
+        instructions: [],
+      },
+      {
+        id: "id-gado-gado-telur",
+        title: t("mealModal.preset.gadogado.title"),
+        category: "Lunch",
+        calories: 480,
+        prepTimeMinutes: 15,
+        difficulty: "Easy",
+        description: t("mealModal.preset.gadogado.desc"),
+        svgIcon: "Lunch",
+        nutrition: { proteinGrams: 24, carbsGrams: 44, fatGrams: 22, fiberGrams: 11 },
+        ingredients: [],
+        instructions: [],
+      },
+    ],
+    Dinner: [
+      {
+        id: "id-capcay-ayam",
+        title: t("mealModal.preset.capcay.title"),
+        category: "Dinner",
+        calories: 430,
+        prepTimeMinutes: 15,
+        difficulty: "Easy",
+        description: t("mealModal.preset.capcay.desc"),
+        svgIcon: "Dinner",
+        nutrition: { proteinGrams: 30, carbsGrams: 46, fatGrams: 12, fiberGrams: 9 },
+        ingredients: [],
+        instructions: [],
+      },
+    ],
+    Snack: [
+      {
+        id: "id-pisang-rebus-keju",
+        title: t("mealModal.preset.pisang.title"),
+        category: "Snack",
+        calories: 175,
+        prepTimeMinutes: 5,
+        difficulty: "Easy",
+        description: t("mealModal.preset.pisang.desc"),
+        svgIcon: "Snacks",
+        nutrition: { proteinGrams: 4, carbsGrams: 34, fatGrams: 3, fiberGrams: 6 },
+        ingredients: [],
+        instructions: [],
+      },
+      {
+        id: "id-buah-potong",
+        title: t("mealModal.preset.buah.title"),
+        category: "Snack",
+        calories: 115,
+        prepTimeMinutes: 3,
+        difficulty: "Easy",
+        description: t("mealModal.preset.buah.desc"),
+        svgIcon: "Snacks",
+        nutrition: { proteinGrams: 2, carbsGrams: 26, fatGrams: 1, fiberGrams: 5 },
+        ingredients: [],
+        instructions: [],
+      },
+    ],
+    Drink: [
+      {
+        id: "id-jus-alpukat",
+        title: t("mealModal.preset.alpukat.title"),
+        category: "Drink",
+        calories: 165,
+        prepTimeMinutes: 5,
+        difficulty: "Easy",
+        description: t("mealModal.preset.alpukat.desc"),
+        svgIcon: "Drinks",
+        nutrition: { proteinGrams: 4, carbsGrams: 14, fatGrams: 11, fiberGrams: 6 },
+        ingredients: [],
+        instructions: [],
+      },
+      {
+        id: "id-kopi-susu-oat",
+        title: t("mealModal.preset.kopi.title"),
+        category: "Drink",
+        calories: 140,
+        prepTimeMinutes: 4,
+        difficulty: "Easy",
+        description: t("mealModal.preset.kopi.desc"),
+        svgIcon: "Drinks",
+        nutrition: { proteinGrams: 5, carbsGrams: 21, fatGrams: 4, fiberGrams: 2 },
+        ingredients: [],
+        instructions: [],
+      },
+      {
+        id: "id-smoothie-pisang-berry",
+        title: t("mealModal.preset.smoothie.title"),
+        category: "Drink",
+        calories: 195,
+        prepTimeMinutes: 5,
+        difficulty: "Easy",
+        description: t("mealModal.preset.smoothie.desc"),
+        svgIcon: "Drinks",
+        nutrition: { proteinGrams: 8, carbsGrams: 32, fatGrams: 4, fiberGrams: 6 },
+        ingredients: [],
+        instructions: [],
+      },
+      {
+        id: "id-air-kelapa",
+        title: t("mealModal.preset.kelapa.title"),
+        category: "Drink",
+        calories: 85,
+        prepTimeMinutes: 2,
+        difficulty: "Easy",
+        description: t("mealModal.preset.kelapa.desc"),
+        svgIcon: "Drinks",
+        nutrition: { proteinGrams: 2, carbsGrams: 18, fatGrams: 1, fiberGrams: 3 },
+        ingredients: [],
+        instructions: [],
+      },
+    ],
+  };
+}
 
 export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   visible,
@@ -226,6 +226,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   onClose,
   onSuccess,
 }) => {
+  const { language, t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
@@ -261,6 +262,8 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   const isSlotTrigger = /^custom-(breakfast|lunch|dinner|snack|drink)$/.test(meal?.id ?? "");
   const isDrinkSlot = meal?.id === "custom-drink" || meal?.category === "Drink" || meal?.svgIcon === "Drinks";
 
+  const quickPresets = useMemo(() => buildQuickMenuPresets(t), [t]);
+
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (closeTimer.current !== null) clearTimeout(closeTimer.current);
@@ -286,10 +289,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
       setSelectedMealType(initialCategory);
 
-      // Only generic dashboard shortcuts should select a preset. Saved custom recipes have their own nutrition.
       if (isSlotTrigger) {
         const presetKey = meal.id === "custom-drink" ? "Drink" : initialCategory;
-        const presets = QUICK_MENU_PRESETS[presetKey] || QUICK_MENU_PRESETS.Breakfast;
+        const presets = quickPresets[presetKey] || quickPresets.Breakfast;
         const firstPreset = presets[0] || meal;
         setActiveMeal(firstPreset);
         setCustomTitle(firstPreset.title);
@@ -300,7 +302,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
         setCustomCaloriesInput(String(meal.calories));
       }
     }
-  }, [visible, meal, isSlotTrigger]);
+  }, [visible, meal, isSlotTrigger, quickPresets]);
 
   const currentMeal = activeMeal || meal;
 
@@ -311,18 +313,17 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
       recipes.find(recipe => recipe.id === fav.itemId) ?? favoriteToFoodItem(fav)
     );
     const key = isDrinkSlot ? "Drink" : selectedMealType || "Breakfast";
-    const presets = QUICK_MENU_PRESETS[key] ?? [];
+    const presets = quickPresets[key] ?? [];
     const list = [...presets, ...recipes.filter((recipe) => recipe.category === key)];
     // When opened with a modified cooking snapshot, keep it first and exclude the unmodified copy.
     if (!isSlotTrigger && isModifiedRecipe) {
       return [meal, ...list.filter((item) => item.id !== meal.id)];
     }
-    // If opened from a specific recipe not in the top presets, put it first
     if (!isSlotTrigger && !list.some((item) => item.id === meal.id)) {
       return [meal, ...list];
     }
     return list;
-  }, [meal, postId, isDrinkSlot, selectedMealType, isSlotTrigger, isModifiedRecipe, recipes, favoritesOnly, favorites]);
+  }, [meal, postId, isDrinkSlot, selectedMealType, isSlotTrigger, isModifiedRecipe, recipes, favoritesOnly, favorites, quickPresets]);
 
   const menuImageSources = useMemo(
     () =>
@@ -386,9 +387,8 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     ? `${quantity} × ${currentMeal.description}`
     : perServingGrams
     ? `${quantity} × ${perServingGrams} g = ${Math.round(perServingGrams * quantity)} g`
-    : `${quantity} × 1 porsi`;
+    : t("mealModal.portionOneSummary", { qty: quantity });
 
-  // Scale macros proportionally when custom calories are edited
   const calorieRatio =
     isCustomMode && currentMeal.calories > 0 ? baseCalories / currentMeal.calories : 1;
 
@@ -401,12 +401,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   const scaledFiber =
     Math.round((currentMeal.nutrition?.fiberGrams ?? 0) * calorieRatio * quantity * 10) / 10;
 
-  // Bar chart segments directly reflect the 4 gram values shown in the legend below it
   const macroItems = [
-    { key: "p", label: "Protein", grams: scaledProtein, color: MACRO.protein },
-    { key: "c", label: "Karbo", grams: scaledCarbs, color: MACRO.carbs },
-    { key: "f", label: "Lemak", grams: scaledFat, color: MACRO.fat },
-    { key: "fb", label: "Serat", grams: scaledFiber, color: MACRO.fiber },
+    { key: "p", label: t("macro.protein"), grams: scaledProtein, color: MACRO.protein },
+    { key: "c", label: t("macro.carbs"), grams: scaledCarbs, color: MACRO.carbs },
+    { key: "f", label: t("macro.fat"), grams: scaledFat, color: MACRO.fat },
+    { key: "fb", label: t("macro.fiber"), grams: scaledFiber, color: MACRO.fiber },
   ];
 
   const isFormValid =
@@ -436,9 +435,13 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   const handleMealTimeChange = (type: JournalCategory) => {
     setSelectedMealType(type);
     if (favoritesOnly) return;
-    // If opened from a Home slot card and not in custom mode, update preset to match the chosen meal time
-    if (isSlotTrigger && !isDrinkSlot && !isCustomMode && activeMeal === QUICK_MENU_PRESETS[selectedMealType || "Breakfast"]?.[0]) {
-      const nextList = QUICK_MENU_PRESETS[type] || [];
+    if (
+      isSlotTrigger &&
+      !isDrinkSlot &&
+      !isCustomMode &&
+      activeMeal?.id === quickPresets[selectedMealType || "Breakfast"]?.[0]?.id
+    ) {
+      const nextList = quickPresets[type] || [];
       if (nextList.length > 0) {
         setActiveMeal(nextList[0]);
         setCustomTitle(nextList[0].title);
@@ -499,7 +502,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
       }, 650);
     } catch {
       setIsSubmitting(false);
-      setErrorMessage("Belum bisa menyimpan ke jurnal. Silakan coba lagi.");
+      setErrorMessage(t("mealModal.saveError"));
     }
   };
 
@@ -507,13 +510,13 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
   const submitButton = (
     <PillButton
-      label={isSubmitting ? "Menyimpan..." : "Simpan"}
+      label={isSubmitting ? t("common.saving") : t("common.save")}
       variant="primary"
       icon="check"
       disabled={!isFormValid}
       onPress={handleLog}
       className="w-full"
-      accessibilityLabel="Simpan"
+      accessibilityLabel={t("common.save")}
     />
   );
 
@@ -522,7 +525,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
       visible={visible}
       onClose={onClose}
       variant="sheet"
-      accessibilityLabel="Catat makan"
+      accessibilityLabel={t("mealModal.titleToday")}
       contentClassName="w-full max-w-[480px] bg-card rounded-t-[26px] sm:rounded-[26px] border-t sm:border border-line overflow-hidden"
       contentStyle={SURFACE_SHADOW ? ({ boxShadow: SURFACE_SHADOW } as ViewStyle) : undefined}
     >
@@ -535,9 +538,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
             className="text-[19px] text-ink flex-1 min-w-0"
             style={{ letterSpacing: -0.3 }}
           >
-            {journalDate === today ? "Catat makan" : `Catat makan · ${journalDate}`}
+            {journalDate === today
+              ? t("mealModal.titleToday")
+              : t("mealModal.titleDate", { date: journalDate })}
           </AppText>
-          <RingButton icon="close" accessibilityLabel="Tutup" onPress={onClose} />
+          <RingButton icon="close" accessibilityLabel={t("common.close")} onPress={onClose} />
         </View>
 
         <ScrollView
@@ -556,7 +561,9 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                     <MealCheck size={22} color="#ffffff" strokeWidth={2.4} />
                   </View>
                   <AppText weight="bold" className="text-[17px] text-primary-text">
-                    Tercatat di {mealLabel(confirmation.mealType)}
+                    {t("mealModal.loggedIn", {
+                      slot: mealLabel(confirmation.mealType, language),
+                    })}
                   </AppText>
                   <AppText weight="semibold" className="text-[13px] text-ink mt-1 text-center" style={tnum}>
                     {confirmation.entry.title} · +{confirmation.entry.calories} kcal
@@ -589,41 +596,67 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                   )}
                   {isSlotTrigger && (
                     <View className="flex-row flex-wrap gap-2">
-                      <PillButton label="Cari" icon="search" accessibilityLabel="Cari makanan lain"
+                      <PillButton
+                        label={t("mealModal.search")}
+                        icon="search"
+                        accessibilityLabel={t("mealModal.searchA11y")}
                         onPress={() => {
                           onClose();
                           router.push("/(app)/(tabs)/meals");
-                        }} />
-                      <PillButton label="Favorit" variant={favoritesOnly ? "soft" : "plain"}
-                        accessibilityLabel="Favorit" onPress={() => setFavoritesOnly(prev => !prev)} />
-                      <PillButton label="Foto" icon="camera" accessibilityLabel="Estimasi dari foto makanan"
+                        }}
+                      />
+                      <PillButton
+                        label={t("mealModal.favorite")}
+                        variant={favoritesOnly ? "soft" : "plain"}
+                        accessibilityLabel={t("mealModal.favorite")}
+                        onPress={() => setFavoritesOnly(prev => !prev)}
+                      />
+                      <PillButton
+                        label={t("mealModal.photo")}
+                        icon="camera"
+                        accessibilityLabel={t("mealModal.photoA11y")}
                         onPress={() => {
                           onClose();
                           router.push({ pathname: "/(app)/assistant", params: {
                             mode: "photo", mealTime: selectedMealType ?? "Lunch", date: journalDate,
                           } });
-                        }} />
+                        }}
+                      />
                     </View>
                   )}
                   {!postId && <View>
                     <View className="flex-row items-center justify-between gap-1 mb-2">
                       <AppText weight="semibold" className="flex-1 min-w-0 text-[13px] text-ink">
-                        {favoritesOnly ? "Menu favorit" : isDrinkSlot ? "Pilih minuman" : `Menu ${mealLabel(selectedMealType || "Breakfast").toLowerCase()}`}
+                        {favoritesOnly
+                          ? t("mealModal.favTitle")
+                          : isDrinkSlot
+                          ? t("mealModal.pickDrinkTitle")
+                          : t("mealModal.slotMenuTitle", {
+                              slot: mealLabel(selectedMealType || "Breakfast", language).toLowerCase(),
+                            })}
                       </AppText>
                       <Pressable
                         onPress={handleEnableCustomMode}
                         className="min-h-[44px] px-2 flex-row items-center justify-center gap-1"
                         accessibilityRole="button"
-                        accessibilityLabel={isCustomMode ? "Pilih dari daftar" : "Ketik nama makanan sendiri"}
+                        accessibilityLabel={
+                          isCustomMode
+                            ? t("mealModal.pickFromListA11y")
+                            : t("mealModal.typeCustomA11y")
+                        }
                       >
                         <LineIcon name="edit" size={12} color="#0e7a52" strokeWidth={2} />
                         <AppText weight="semibold" className="text-[12px] text-primary-text">
-                          {isCustomMode ? "Pilih dari daftar" : "Ketik sendiri"}
+                          {isCustomMode
+                            ? t("mealModal.pickFromList")
+                            : t("mealModal.typeCustom")}
                         </AppText>
                       </Pressable>
                     </View>
                     {favoritesOnly && !menuOptions.length && (
-                      <AppText className="text-muted text-sm">Belum ada favorit. Ketuk hati pada menu untuk menyimpannya.</AppText>
+                      <AppText className="text-muted text-sm">
+                        {t("mealModal.emptyFavorites")}
+                      </AppText>
                     )}
 
                     <ScrollView
@@ -645,7 +678,10 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                             }`}
                             accessibilityRole="button"
                             accessibilityState={{ selected: isSelected }}
-                            accessibilityLabel={`Pilih ${item.title}, ${item.calories} kalori`}
+                            accessibilityLabel={t("mealModal.selectOptionA11y", {
+                              title: item.title,
+                              calories: item.calories,
+                            })}
                           >
                             <View className="w-6 h-6 rounded-[7px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
                               <Image
@@ -704,7 +740,11 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
                       <View className="flex-1 min-w-0 mr-2.5">
                         <StatusPill
-                          label={isDrinkSlot ? "Minuman" : mealLabel(selectedMealType || currentMeal.category)}
+                          label={
+                            isDrinkSlot
+                              ? mealLabel("Drink", language)
+                              : mealLabel(selectedMealType || currentMeal.category, language)
+                          }
                           tone="accent"
                           dot={false}
                         />
@@ -737,12 +777,12 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                         <View className="flex-row gap-2">
                           <View className="flex-[2]">
                             <AppText weight="semibold" className="text-[11.5px] text-muted mb-1">
-                              Nama makanan / minuman
+                              {t("mealModal.customNameLabel")}
                             </AppText>
                             <TextInput
                               value={customTitle}
                               onChangeText={setCustomTitle}
-                              placeholder="Contoh: Nasi Ayam Bakar"
+                              placeholder={t("mealModal.customNamePlaceholder")}
                               placeholderTextColor="#8c9690"
                               className="h-11 px-3 rounded-[12px] bg-card border border-line text-[16px] text-ink"
                               style={{ fontFamily: "Urbanist-SemiBold" }}
@@ -750,7 +790,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           </View>
                           <View className="flex-1">
                             <AppText weight="semibold" className="text-[11.5px] text-muted mb-1">
-                              Kalori / porsi
+                              {t("mealModal.customKcalLabel")}
                             </AppText>
                             <TextInput
                               value={customCaloriesInput}
@@ -771,7 +811,12 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                       <MixBar
                         height={8}
                         minSegmentWidth={6}
-                        accessibilityLabel={`Komposisi nutrisi: Protein ${scaledProtein}g, Karbo ${scaledCarbs}g, Lemak ${scaledFat}g, Serat ${scaledFiber}g`}
+                        accessibilityLabel={t("mealModal.mixBarA11y", {
+                          p: scaledProtein,
+                          c: scaledCarbs,
+                          f: scaledFat,
+                          fb: scaledFiber,
+                        })}
                         segments={macroItems.map((m) => ({
                           key: m.key,
                           label: m.label,
@@ -800,7 +845,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                     <View className="flex-row justify-between items-center gap-2">
                       <View className="flex-1 min-w-0">
                         <AppText weight="semibold" className="text-[14.5px] text-ink">
-                          Porsi
+                          {t("mealModal.portionTitle")}
                         </AppText>
                         <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={tnum}>
                           {portionSummaryText}
@@ -814,7 +859,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           disabled={quantity <= 0.5 || isSubmitting}
                           className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                           accessibilityRole="button"
-                          accessibilityLabel="Kurangi porsi"
+                          accessibilityLabel={t("mealModal.decreasePortionA11y")}
                         >
                           <LineIcon
                             name="minus"
@@ -831,7 +876,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                             </AppText>
                           </Animated.View>
                           <AppText weight="medium" className="text-[10px] text-muted -mt-0.5">
-                            porsi
+                            {t("mealModal.portionUnit")}
                           </AppText>
                         </View>
 
@@ -841,7 +886,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           disabled={quantity >= 10 || isSubmitting}
                           className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                           accessibilityRole="button"
-                          accessibilityLabel="Tambah porsi"
+                          accessibilityLabel={t("mealModal.increasePortionA11y")}
                         >
                           <LineIcon
                             name="plus"
@@ -857,7 +902,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                   {/* 3. Meal Time Selection: Clean 2x2 Grid */}
                   <View>
                     <AppText weight="semibold" className="text-[13.5px] text-ink mb-2">
-                      Waktu makan
+                      {t("mealModal.mealTimeTitle")}
                     </AppText>
 
                     <View className="gap-2">
@@ -865,6 +910,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                         <View key={rowIdx} className="flex-row gap-2">
                           {row.map((type) => {
                             const isSelected = selectedMealType === type;
+                            const label = mealLabel(type, language);
                             return (
                               <MealPressable
                                 key={type}
@@ -876,7 +922,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                                 }`}
                                 accessibilityRole="button"
                                 accessibilityState={{ selected: isSelected }}
-                                accessibilityLabel={`Catat sebagai ${mealLabel(type)}`}
+                                accessibilityLabel={t("mealModal.logAsA11y", { slot: label })}
                               >
                                 {!postId && <View className="w-7 h-7 rounded-[8px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
                                   <Image
@@ -891,7 +937,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                                   numberOfLines={2}
                                   className={`text-[13px] flex-1 ${isSelected ? "text-primary-dark" : "text-ink"}`}
                                 >
-                                  {mealLabel(type)}
+                                  {label}
                                 </AppText>
                                 {isSelected && (
                                   <MealCheck size={14} color={Colors.primary.dark} strokeWidth={2.3} />

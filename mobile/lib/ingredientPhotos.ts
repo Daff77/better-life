@@ -1,4 +1,5 @@
 import type { IngredientCategory } from "../data/ingredientsDatabase";
+import type { AppLanguage } from "./i18n";
 
 export interface IngredientPhotoEntry {
   asset: "chicken" | "carrot" | "spinach" | "rice" | "tofu" | "oats" | "apple" | "avocado" | "banana" | "broccoli" | "egg" | "salmon" | "tomato";
@@ -7,6 +8,7 @@ export interface IngredientPhotoEntry {
   license: string;
   attribution: string;
   alt: string;
+  altEn?: string;
 }
 
 // These photographs are bundled locally. Unmatched ingredients use the category icon.
@@ -14,6 +16,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-dada-ayam": {
     asset: "chicken",
     alt: "Dada ayam",
+    altEn: "Chicken breast",
     attribution: "alleksana",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/6107733/",
@@ -22,6 +25,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-wortel": {
     asset: "carrot",
     alt: "Wortel",
+    altEn: "Carrot",
     attribution: "Christopher Moon",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/12734292/",
@@ -30,6 +34,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-bayam": {
     asset: "spinach",
     alt: "Bayam",
+    altEn: "Spinach",
     attribution: "Jacqueline Howell",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/2325843/",
@@ -38,6 +43,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-nasi-putih": {
     asset: "rice",
     alt: "Nasi putih",
+    altEn: "White rice",
     attribution: "Robert Moutongoh",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/8923092/",
@@ -46,6 +52,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-tahu-putih": {
     asset: "tofu",
     alt: "Tahu putih",
+    altEn: "White tofu",
     attribution: "Polina Tankilevitch",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/4518583/",
@@ -54,6 +61,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-rolled-oats": {
     asset: "oats",
     alt: "Rolled oats",
+    altEn: "Rolled oats",
     attribution: "maria cerda",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/10883628/",
@@ -62,6 +70,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-apel": {
     asset: "apple",
     alt: "Apel merah",
+    altEn: "Red apple",
     attribution: "mali maeder",
     sourceName: "Wikimedia Commons",
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Apple15112024.jpg",
@@ -70,6 +79,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-alpukat": {
     asset: "avocado",
     alt: "Alpukat yang dibelah",
+    altEn: "Halved avocado",
     attribution: "Ellie Burgin",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/19653606/",
@@ -78,6 +88,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-pisang": {
     asset: "banana",
     alt: "Pisang matang",
+    altEn: "Ripe banana",
     attribution: "Daniel Dan",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/7543209/",
@@ -86,6 +97,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-brokoli": {
     asset: "broccoli",
     alt: "Brokoli segar",
+    altEn: "Fresh broccoli",
     attribution: "Bruce Dupree / Alabama Extension",
     sourceName: "Wikimedia Commons",
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Broccoli_close_up_(49200262862).jpg",
@@ -94,6 +106,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-telur-ayam": {
     asset: "egg",
     alt: "Telur ayam",
+    altEn: "Chicken egg",
     attribution: "Christopher Welsch Leveroni",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/31424889/",
@@ -102,6 +115,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-ikan-salmon": {
     asset: "salmon",
     alt: "Fillet salmon mentah",
+    altEn: "Raw salmon fillet",
     attribution: "Deane Bayas",
     sourceName: "Pexels",
     sourceUrl: "https://www.pexels.com/photo/14062142/",
@@ -110,6 +124,7 @@ export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhoto
   "ing-tomat": {
     asset: "tomato",
     alt: "Tomat merah",
+    altEn: "Red tomato",
     attribution: "Bruce Dupree / Alabama Extension",
     sourceName: "Wikimedia Commons",
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Red_Tomatoes_at_a_Farmers_Market.jpg",
@@ -124,15 +139,17 @@ export function getIngredientPhoto(catalogId?: string | null): IngredientPhotoEn
 
 export function formatIngredientPhotoLabel(
   name: string,
-  photo: IngredientPhotoEntry | null
+  photo: IngredientPhotoEntry | null,
+  lang: AppLanguage = "id"
 ): string {
   if (!photo) return name;
-  const alt = photo.alt.trim() || name;
+  const isEn = lang === "en";
+  const alt = (isEn ? photo.altEn?.trim() : undefined) || photo.alt.trim() || name;
   const parts = [alt];
   if (photo.attribution.trim()) {
-    parts.push(`Foto: ${photo.attribution.trim()}`);
+    parts.push(`${isEn ? "Photo" : "Foto"}: ${photo.attribution.trim()}`);
   } else if (photo.sourceName.trim()) {
-    parts.push(`Sumber: ${photo.sourceName.trim()}`);
+    parts.push(`${isEn ? "Source" : "Sumber"}: ${photo.sourceName.trim()}`);
   }
   return parts.join(". ");
 }
@@ -213,9 +230,25 @@ const DEFAULT_FALLBACK: IngredientFallbackVisual = {
   label: "Bahan makanan",
 };
 
+const FALLBACK_LABELS_EN: Record<IngredientCategory, string> = {
+  "Protein Hewani": "Animal protein",
+  "Protein Nabati": "Plant protein",
+  Karbohidrat: "Carbohydrate",
+  Sayuran: "Vegetables",
+  Buah: "Fruit",
+  "Susu & Telur": "Dairy and eggs",
+  "Lemak & Bumbu": "Fats and seasonings",
+  Minuman: "Beverages",
+};
+
 export function getIngredientFallbackVisual(
-  category?: IngredientCategory | null
+  category?: IngredientCategory | null,
+  lang: AppLanguage = "id"
 ): IngredientFallbackVisual {
-  if (!category) return DEFAULT_FALLBACK;
-  return FALLBACK_BY_CATEGORY[category] ?? DEFAULT_FALLBACK;
+  const base = category ? FALLBACK_BY_CATEGORY[category] ?? DEFAULT_FALLBACK : DEFAULT_FALLBACK;
+  if (lang !== "en") return base;
+  return {
+    ...base,
+    label: (category ? FALLBACK_LABELS_EN[category] : undefined) ?? "Food ingredient",
+  };
 }

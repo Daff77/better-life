@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { View, Image, ScrollView, ActivityIndicator, Platform, AppState, useWindowDimensions } from "react-native";
+import {
+  View,
+  Image,
+  ScrollView,
+  ActivityIndicator,
+  Platform,
+  useWindowDimensions,
+} from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
@@ -9,6 +16,7 @@ import {
   Header,
   NutritionCard,
   MealLogModal,
+  IngredientSwapSheet,
   PressableScale,
   FadeInView,
   Surface,
@@ -26,16 +34,18 @@ import {
   SURFACE_SHADOW,
 } from "@/components/ui";
 import { getMealLogImage } from "@/constants/Assets";
-import { mealLabel, DIFFICULTY_LABELS } from "@/constants/MealLabels";
+import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
 import { useRecipe } from "@/hooks/useRecipesQuery";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
 import { useFavoritesStore } from "@/stores/useFavoritesStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
-import { useCookingTimerStore } from "@/stores/useCookingTimerStore";
+import { syncRunningCookingTimerAlerts, useCookingTimerStore } from "@/stores/useCookingTimerStore";
+import { useReminderStore } from "@/stores/useReminderStore";
 import {
   formatTimerDisplay,
+  getCookingTimerDisplayLabel,
   getRecipeMainTimerId,
   getStepDurationMinutes,
   getStepTimerId,
@@ -44,24 +54,53 @@ import {
   type CookingTimerState,
 } from "@/lib/cookingTimer";
 import {
+  addIngredientToDraft,
   buildJournalMealSnapshot,
+  buildUpdatedCustomRecipe,
   createIngredientDraftState,
   evaluateCookingNutrition,
   evaluateCookingSafety,
+  removeIngredientFromDraft,
+  replaceIngredientInDraft,
+  resetIngredientDraft,
   setDraftServings,
+  type CookingIngredientDraft,
   type CookingIngredientDraftState,
 } from "@/lib/recipeIngredients";
-import { calculateIngredientNutrition } from "@/data/ingredientsDatabase";
+import {
+  calculateIngredientNutrition,
+  type IngredientItem,
+} from "@/data/ingredientsDatabase";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
+import { formatCurrencyIdr, useTranslation, type AppLanguage } from "@/lib/i18n";
 import { explainRecipeSelection } from "@better-life/shared";
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const HERO_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 const TABULAR_NUMS = { fontVariant: ["tabular-nums" as const] };
 
-function formatIdr(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "Belum tersedia";
-  return `Rp ${Math.round(value).toLocaleString("id-ID")}`;
+function translateCategory(category: string, language: AppLanguage): string {
+  if (language !== "en") return category;
+  switch (category) {
+    case "Protein Hewani":
+      return "Animal Protein";
+    case "Protein Nabati":
+      return "Plant Protein";
+    case "Karbohidrat":
+      return "Carbs";
+    case "Sayuran":
+      return "Vegetables";
+    case "Buah":
+      return "Fruits";
+    case "Susu & Telur":
+      return "Dairy & Eggs";
+    case "Lemak & Bumbu":
+      return "Fats & Seasonings";
+    case "Minuman":
+      return "Beverages";
+    default:
+      return category;
+  }
 }
 
 export default function RecipeDetailScreen() {
@@ -77,12 +116,14 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compactTimer = width < 380;
+  const { language, t } = useTranslation();
   const { data: recipe, isCustomRecipe, isLoading } = useRecipe(recipeId);
 
   const tier = useSubscriptionStore((state) => state.tier);
   const subStatus = useSubscriptionStore((state) => state.status);
   const currentPeriodEnd = useSubscriptionStore((state) => state.currentPeriodEnd);
 
+  const addCustomRecipe = useCustomRecipesStore((state) => state.addCustomRecipe);
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
   const favorites = useFavoritesStore((state) => state.favorites);
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
@@ -101,12 +142,16 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   const resetTimerById = useCookingTimerStore((state) => state.resetTimerById);
   const adjustTimerById = useCookingTimerStore((state) => state.adjustTimerById);
   const clearRecipeTimers = useCookingTimerStore((state) => state.clearRecipeTimers);
-  const reconcileAllTimers = useCookingTimerStore((state) => state.reconcileAll);
 
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [activeTab, setActiveTab] = useState<"instructions" | "ingredients">("instructions");
   const [isLogModalVisible, setIsLogModalVisible] = useState(false);
   const [ingredientDraft, setIngredientDraft] = useState<CookingIngredientDraftState | null>(null);
+  const [swapSheet, setSwapSheet] = useState<{
+    mode: "replace" | "add";
+    targetRow: CookingIngredientDraft | null;
+  } | null>(null);
+  const [isSavingCustom, setIsSavingCustom] = useState(false);
 
   const access = useMemo(
     () =>
@@ -139,7 +184,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     ensureRecipeTimer(recipe.id, recipe.prepTimeMinutes || 15);
   }, [recipe?.id, recipe?.prepTimeMinutes, canCook, timersHydrated, clearRecipeTimers, ensureRecipeTimer]);
 
-  // Keep ingredient draft aligned with recipe/account changes.
+  // Keep ingredient draft aligned with recipe/account/access transitions.
   useEffect(() => {
     if (!recipe) {
       setIngredientDraft(null);
@@ -154,60 +199,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   }, [recipe, canCook]);
 
   const activeRecipeId = recipe?.id ?? "";
-  const hasRunningRecipeTimer = useMemo(
-    () =>
-      Boolean(
-        activeRecipeId &&
-          canCook &&
-          Object.values(timers).some(
-            (item) => item.recipeId === activeRecipeId && item.status === "running"
-          )
-      ),
-    [timers, activeRecipeId, canCook]
-  );
-
-  // Reconcile running wall-clock deadlines on interval, foreground resume, and web tab visibility/focus.
-  useEffect(() => {
-    if (!hasRunningRecipeTimer) return;
-    reconcileAllTimers();
-    const interval = setInterval(() => {
-      reconcileAllTimers();
-    }, 500);
-    const appSub = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") {
-        reconcileAllTimers();
-      }
-    });
-    const onVisibility = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        reconcileAllTimers();
-      }
-    };
-    const onFocus = () => {
-      reconcileAllTimers();
-    };
-    if (Platform.OS === "web") {
-      if (typeof document !== "undefined") {
-        document.addEventListener("visibilitychange", onVisibility);
-      }
-      if (typeof window !== "undefined") {
-        window.addEventListener("focus", onFocus);
-      }
-    }
-    return () => {
-      clearInterval(interval);
-      appSub.remove();
-      if (Platform.OS === "web") {
-        if (typeof document !== "undefined") {
-          document.removeEventListener("visibilitychange", onVisibility);
-        }
-        if (typeof window !== "undefined") {
-          window.removeEventListener("focus", onFocus);
-        }
-      }
-    };
-  }, [hasRunningRecipeTimer, reconcileAllTimers]);
-
   const focusedTimer = useMemo<CookingTimerState | null>(() => {
     if (!activeRecipeId || !canCook) return null;
     const focusedId = focusedTimerByRecipe[activeRecipeId];
@@ -238,21 +229,37 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     if (!lastTimerEvent || !activeRecipeId || !canCook) return null;
     const target = timers[lastTimerEvent.timerId];
     if (!target || target.recipeId !== activeRecipeId) return null;
+    const label = getCookingTimerDisplayLabel(target, language);
     switch (lastTimerEvent.kind) {
       case "started":
-        return `${target.label} dimulai.`;
+        return t("cooking.event.started", { label });
       case "resumed":
-        return `${target.label} dilanjutkan.`;
+        return t("cooking.event.resumed", { label });
       case "paused":
-        return `${target.label} dijeda.`;
+        return t("cooking.event.paused", { label });
       case "reset":
-        return `${target.label} direset.`;
+        return t("cooking.event.reset", { label });
       case "completed":
-        return `${target.label} selesai.`;
+        return t("cooking.event.completed", { label });
       default:
         return null;
     }
-  }, [lastTimerEvent, activeRecipeId, canCook, timers]);
+  }, [lastTimerEvent, activeRecipeId, canCook, timers, language, t]);
+
+  const maybeEnsureTimerNotificationPermission = useCallback(() => {
+    const reminderState = useReminderStore.getState();
+    if (!reminderState.cookingTimerAlertEnabled) return;
+    if (reminderState.permissionStatus === "undetermined") {
+      void reminderState
+        .requestPermission()
+        .then((status) => {
+          if (status === "granted") {
+            syncRunningCookingTimerAlerts(true);
+          }
+        })
+        .catch(() => undefined);
+    }
+  }, []);
 
   const handleToggleTimerItem = useCallback(
     (item: CookingTimerState) => {
@@ -260,10 +267,32 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
       if (item.status === "running") {
         pauseTimerById(item.id);
       } else {
+        maybeEnsureTimerNotificationPermission();
         startOrResumeTimer(item.id);
       }
     },
-    [canCook, pauseTimerById, startOrResumeTimer]
+    [canCook, maybeEnsureTimerNotificationPermission, pauseTimerById, startOrResumeTimer]
+  );
+
+  const handleStartOrResumeFocusedTimer = useCallback(
+    (timerId: string) => {
+      if (!canCook) return;
+      maybeEnsureTimerNotificationPermission();
+      startOrResumeTimer(timerId);
+    },
+    [canCook, maybeEnsureTimerNotificationPermission, startOrResumeTimer]
+  );
+
+  const handleStartOrToggleStepTimer = useCallback(
+    (stepNumber: number, stepMins: number) => {
+      if (!recipe?.id || !canCook) return;
+      const existing = timers[getStepTimerId(recipe.id, stepNumber)];
+      if (!existing || existing.status !== "running") {
+        maybeEnsureTimerNotificationPermission();
+      }
+      startOrToggleStepTimer(recipe.id, stepNumber, stepMins);
+    },
+    [canCook, maybeEnsureTimerNotificationPermission, recipe?.id, startOrToggleStepTimer, timers]
   );
 
   const heroImageSource = useMemo(
@@ -295,20 +324,25 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   const nutritionSummary = useMemo(
     () =>
       recipe && effectiveDraft
-        ? evaluateCookingNutrition(recipe, effectiveDraft)
+        ? evaluateCookingNutrition(recipe, effectiveDraft, language)
         : null,
-    [recipe, effectiveDraft]
+    [recipe, effectiveDraft, language]
   );
 
   const cookingSafety = useMemo(
     () =>
       recipe && effectiveDraft
-        ? evaluateCookingSafety(recipe, effectiveDraft, {
-            allergies: personalization.allergies,
-            dietaryRestrictions: userRestrictions,
-          })
+        ? evaluateCookingSafety(
+            recipe,
+            effectiveDraft,
+            {
+              allergies: personalization.allergies,
+              dietaryRestrictions: userRestrictions,
+            },
+            language
+          )
         : null,
-    [recipe, effectiveDraft, personalization.allergies, userRestrictions]
+    [recipe, effectiveDraft, personalization.allergies, userRestrictions, language]
   );
 
   const journalSnapshot = useMemo(() => {
@@ -326,8 +360,44 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
         isModifiedForJournal: false,
       };
     }
-    return buildJournalMealSnapshot(recipe, effectiveDraft, nutritionSummary);
-  }, [recipe, effectiveDraft, nutritionSummary, canCook]);
+    return buildJournalMealSnapshot(recipe, effectiveDraft, nutritionSummary, language);
+  }, [recipe, effectiveDraft, nutritionSummary, canCook, language]);
+
+  const updatedCustomRecipe = useMemo(() => {
+    if (!recipe || !isCustomRecipe || !canCook || !effectiveDraft || !nutritionSummary) {
+      return null;
+    }
+    return buildUpdatedCustomRecipe(recipe, effectiveDraft, nutritionSummary);
+  }, [recipe, isCustomRecipe, canCook, effectiveDraft, nutritionSummary]);
+
+  const handleConfirmSwap = useCallback(
+    (item: IngredientItem, grams: number) => {
+      if (!canCook || !swapSheet) return;
+      setIngredientDraft((prev) => {
+        if (!prev) return prev;
+        if (swapSheet.mode === "add") {
+          return addIngredientToDraft(prev, item, grams);
+        }
+        if (swapSheet.targetRow) {
+          return replaceIngredientInDraft(prev, swapSheet.targetRow.rowId, item, grams);
+        }
+        return prev;
+      });
+      setSwapSheet(null);
+    },
+    [canCook, swapSheet]
+  );
+
+  const handleRemoveIngredientRow = useCallback(
+    (rowId: string) => {
+      if (!canCook) return;
+      setIngredientDraft((prev) => {
+        if (!prev || prev.items.length <= 1) return prev;
+        return removeIngredientFromDraft(prev, rowId);
+      });
+    },
+    [canCook]
+  );
 
   const handleChangeServings = useCallback(
     (delta: number) => {
@@ -339,12 +409,31 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     [canCook]
   );
 
+  const handleResetIngredients = useCallback(() => {
+    if (!recipe) return;
+    setIngredientDraft(resetIngredientDraft(recipe));
+  }, [recipe]);
+
+  const handleSaveCustomChanges = useCallback(async () => {
+    if (!updatedCustomRecipe || isSavingCustom) return;
+    setIsSavingCustom(true);
+    try {
+      await addCustomRecipe(updatedCustomRecipe);
+      setIngredientDraft(createIngredientDraftState(updatedCustomRecipe));
+      showAlert(t("cooking.detail.savedTitle"), t("cooking.detail.savedBody"));
+    } catch {
+      showAlert(t("cooking.detail.saveErrorTitle"), t("cooking.detail.saveErrorBody"));
+    } finally {
+      setIsSavingCustom(false);
+    }
+  }, [updatedCustomRecipe, isSavingCustom, addCustomRecipe, t]);
+
   if (isLoading && !recipe) {
     return (
       <ScreenWrapper className="flex-1 bg-[#edf1ee] items-center justify-center">
         <ActivityIndicator size="large" color="#0e7a52" />
         <AppText weight="medium" className="text-sm text-[#56605a] mt-3">
-          Memuat detail resep...
+          {t("cooking.detail.loading")}
         </AppText>
       </ScreenWrapper>
     );
@@ -353,23 +442,26 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   if (!recipe || !effectiveDraft || !nutritionSummary || !cookingSafety) {
     return (
       <ScreenWrapper className="flex-1 bg-[#edf1ee]">
-        <Header onBack={() => router.back()} title="Resep tidak ditemukan" />
+        <Header
+          onBack={() => (router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/recipes"))}
+          title={t("cooking.detail.notFoundHeader")}
+        />
         <View className="flex-1 items-center justify-center p-6">
           <Surface className="items-center max-w-sm w-full py-8">
             <View className="w-12 h-12 rounded-2xl bg-[#fde9e7] items-center justify-center mb-3">
               <LineIcon name="alert" size={22} color="#b92d26" />
             </View>
             <AppText weight="bold" className="text-lg text-[#121a16] mb-1 text-center">
-              Resep tidak tersedia
+              {t("cooking.detail.notFoundTitle")}
             </AppText>
             <AppText weight="regular" className="text-xs text-[#56605a] text-center mb-5 max-w-xs leading-relaxed">
-              Resep yang Anda cari tidak ditemukan atau telah dipindahkan dari katalog.
+              {t("cooking.detail.notFoundBody")}
             </AppText>
             <PillButton
-              label="Lihat semua resep"
+              label={t("cooking.detail.backToCatalog")}
               variant="primary"
               onPress={() => router.replace("/(app)/(tabs)/recipes")}
-              accessibilityLabel="Kembali ke katalog resep"
+              accessibilityLabel={t("cooking.detail.backToCatalogA11y")}
             />
           </Surface>
         </View>
@@ -377,7 +469,8 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     );
   }
 
-  const diffLabel = DIFFICULTY_LABELS[recipe.difficulty] ?? recipe.difficulty;
+  const diffLabel = difficultyLabel(recipe.difficulty, language);
+  const minUnit = t("ui.minUnit");
   const isFavorited = favorites.some((f) => f.itemId === recipe.id);
   const isLivePartial =
     nutritionSummary.mode === "live_ingredients" &&
@@ -389,13 +482,27 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     nutritionSummary.mode === "live_ingredients" &&
     nutritionSummary.completeness === "complete";
   const logButtonLabel = isLivePartial
-    ? "Catat subtotal"
+    ? t("cooking.detail.logSubtotalBtn")
     : isLiveUnavailable
-      ? "Catat nilai awal"
-      : "Catat";
+      ? t("cooking.detail.logOriginalBtn")
+      : t("cooking.detail.logBtn");
   const displayPerServing = isLiveUnavailable
     ? nutritionSummary.originalPerServing
     : nutritionSummary.perServing;
+
+  const completenessTone: "good" | "warn" | "bad" | "plain" =
+    nutritionSummary.completeness === "complete"
+      ? "good"
+      : nutritionSummary.completeness === "partial"
+      ? "warn"
+      : nutritionSummary.completeness === "unavailable"
+      ? "bad"
+      : "plain";
+
+  const formatCostDisplay = (value: number | null) =>
+    value === null || !Number.isFinite(value)
+      ? t("cooking.detail.costNotAvailable")
+      : formatCurrencyIdr(value, language);
 
   const fitReasons = explainRecipeSelection(
     {
@@ -419,21 +526,25 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
       slotCalorieTarget: Math.round((personalization.targetCalories || 2000) / 3),
       allergies: personalization.allergies,
       dietaryRestrictions: userRestrictions,
-    }
+    },
+    language
   );
 
   const costCaption = isLivePartial
-    ? `Subtotal sementara (${nutritionSummary.matchedCount}/${nutritionSummary.totalCount} bahan)`
+    ? t("cooking.detail.costPartial", {
+        matched: nutritionSummary.matchedCount,
+        total: nutritionSummary.totalCount,
+      })
     : isLiveUnavailable
-    ? "Memakai estimasi awal resep"
-    : "Rata-rata pasar lokal per porsi";
+    ? t("cooking.detail.costUnavailable")
+    : t("cooking.detail.costMarketAvg");
 
   return (
     <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
       <Header
-        onBack={() => router.back()}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/recipes"))}
         title={recipe.title}
-        subtitle={`${mealLabel(recipe.category)} · ${recipe.prepTimeMinutes} mnt · ${diffLabel}`}
+        subtitle={`${mealLabel(recipe.category, language)} · ${recipe.prepTimeMinutes} ${minUnit} · ${diffLabel}`}
         rightComponent={
           <View className="flex-row items-center gap-2">
             <PressableScale
@@ -445,7 +556,9 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
               accessibilityRole="button"
               accessibilityState={{ selected: isFavorited }}
               accessibilityLabel={
-                isFavorited ? `Hapus ${recipe.title} dari favorit` : `Simpan ${recipe.title} ke favorit`
+                isFavorited
+                  ? t("cooking.detail.removeFavA11y", { title: recipe.title })
+                  : t("cooking.detail.addFavA11y", { title: recipe.title })
               }
             >
               <AnimatedHeart
@@ -459,19 +572,22 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
               <RingButton
                 icon="trash"
                 size="md"
-                accessibilityLabel={`Hapus ${recipe.title}`}
+                accessibilityLabel={t("cooking.detail.deleteA11y", { title: recipe.title })}
                 onPress={() => {
                   confirmDestructive(
-                    "Hapus Resep Saya",
-                    `Hapus resep "${recipe.title}" dari koleksi Anda?`,
-                    "Hapus",
+                    t("cooking.detail.deleteTitle"),
+                    t("cooking.detail.deleteConfirm", { title: recipe.title }),
+                    t("cooking.detail.deleteBtn"),
                     async () => {
                       try {
                         await removeCustomRecipe(recipe.id);
                         clearRecipeTimers(recipe.id);
                         router.replace("/(app)/(tabs)/recipes");
                       } catch {
-                        showAlert("Resep belum dihapus", "Silakan coba lagi.");
+                        showAlert(
+                          t("cooking.detail.deleteFailTitle"),
+                          t("cooking.detail.deleteFailBody")
+                        );
                       }
                     }
                   );
@@ -505,12 +621,16 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                 <View className="absolute top-3.5 left-3.5 right-3.5 flex-row items-center gap-1.5 flex-wrap">
                   <StatusPill
                     tone="good"
-                    label={isCustomRecipe ? "Resep Saya" : "Terverifikasi"}
+                    label={
+                      isCustomRecipe
+                        ? t("cooking.detail.badgeCustom")
+                        : t("cooking.detail.badgeVerified")
+                    }
                   />
                   {isLivePartial || isLiveUnavailable ? (
-                    <StatusPill tone="warn" label="Belum lengkap" />
+                    <StatusPill tone="warn" label={t("cooking.detail.badgeIncomplete")} />
                   ) : isLiveComplete ? (
-                    <StatusPill tone="accent" label="Disesuaikan" />
+                    <StatusPill tone="accent" label={t("cooking.detail.badgeAdjusted")} />
                   ) : null}
                   <View className="px-3 py-1 rounded-full bg-card">
                     <AppText
@@ -528,7 +648,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                       className="text-[11px] text-[#121a16]"
                       style={TABULAR_NUMS}
                     >
-                      {recipe.prepTimeMinutes} mnt
+                      {recipe.prepTimeMinutes} {minUnit}
                     </AppText>
                   </View>
                 </View>
@@ -542,7 +662,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                   </RowIcon>
                   <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-[13px] text-[#121a16]">
-                      Estimasi biaya bahan
+                      {t("cooking.detail.costTitle")}
                     </AppText>
                     <AppText weight="regular" className="text-[11px] text-[#56605a]">
                       {costCaption}
@@ -554,7 +674,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                   className="text-[15px] text-[#0e7a52] flex-shrink-0"
                   style={TABULAR_NUMS}
                 >
-                  {formatIdr(displayPerServing.estimatedCostIdr)}
+                  {formatCostDisplay(displayPerServing.estimatedCostIdr)}
                 </AppText>
               </View>
             </Surface>
@@ -596,15 +716,19 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
             {/* Nutritional Fit Reasons & Ingredient Verification Notes */}
             <Surface>
-              <CardHead title="Kesesuaian menu & pemeriksaan bahan" />
+              <CardHead title={t("cooking.detail.safetyTitle")} />
               <View className="gap-2.5">
                 {(!cookingSafety.allergy.safe || !cookingSafety.dietary.compliant) && (
                   <View className="p-3 rounded-[14px] bg-[#fde9e7] border border-[#f5c2be] flex-row items-start gap-2">
                     <LineIcon name="alert" size={16} color="#b92d26" />
                     <AppText weight="semibold" className="text-xs text-[#b92d26] flex-1 leading-relaxed">
                       {!cookingSafety.allergy.safe
-                        ? `Perhatian alergi: bahan aktif terdeteksi terkait "${cookingSafety.allergy.violatedAllergen}".`
-                        : `Perhatian pola makan: bahan aktif tidak sesuai dengan preferensi "${cookingSafety.dietary.violatedRestriction}".`}
+                        ? t("cooking.detail.allergyAlert", {
+                            allergen: cookingSafety.allergy.violatedAllergen ?? "",
+                          })
+                        : t("cooking.detail.dietAlert", {
+                            restriction: cookingSafety.dietary.violatedRestriction ?? "",
+                          })}
                     </AppText>
                   </View>
                 )}
@@ -621,7 +745,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                 {cookingSafety.cautions.length > 0 && (
                   <View className="mt-1 pt-2.5 border-t border-[#e6eae7] gap-2">
                     <AppText weight="semibold" className="text-xs text-[#946000]">
-                      Periksa label bahan:
+                      {t("cooking.detail.verifyLabelTitle")}
                     </AppText>
                     {cookingSafety.cautions.map((item, idx) => (
                       <View key={idx} className="flex-row items-start gap-2">
@@ -641,14 +765,41 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
             <View className="hidden lg:flex">
               <PressableScale
-                onPress={() => setIsLogModalVisible(true)}
-                className="w-full py-3.5 px-5 rounded-full bg-[#0e7a52] flex-row items-center justify-center gap-2 min-h-[48px]"
+                disabled={requiresConnection}
+                onPress={() => {
+                  if (isLocked) {
+                    router.push("/(app)/upgrade");
+                    return;
+                  }
+                  if (!canCook) return;
+                  setIsLogModalVisible(true);
+                }}
+                className={`w-full py-3.5 px-5 rounded-full flex-row items-center justify-center gap-2 min-h-[48px] ${
+                  requiresConnection ? "bg-muted opacity-60" : "bg-[#0e7a52]"
+                }`}
                 accessibilityRole="button"
-                accessibilityLabel={`Catat ${journalSnapshot.meal?.title ?? recipe.title}`}
+                accessibilityState={{ disabled: requiresConnection }}
+                accessibilityLabel={
+                  isLocked
+                    ? t("cooking.detail.premiumBtn")
+                    : requiresConnection
+                    ? t("cooking.detail.connectionLockedBtn")
+                    : t("cooking.detail.logA11y", {
+                        title: journalSnapshot.meal?.title ?? recipe.title,
+                      })
+                }
               >
-                <LineIcon name="plus" size={16} color="#ffffff" />
+                <LineIcon
+                  name={isLocked ? "crown" : requiresConnection ? "alert" : "plus"}
+                  size={16}
+                  color="#ffffff"
+                />
                 <AppText weight="semibold" className="text-sm text-white">
-                  {logButtonLabel}
+                  {isLocked
+                    ? t("cooking.detail.premiumBtn")
+                    : requiresConnection
+                    ? t("cooking.detail.connectionLockedBtn")
+                    : logButtonLabel}
                 </AppText>
               </PressableScale>
             </View>
@@ -662,10 +813,10 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                   <LineIcon name="alert" size={16} color="#121a16" />
                   <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-sm text-ink" accessibilityRole="alert">
-                      Resep lengkap tersedia saat terhubung ke server.
+                      {t("cooking.detail.connectionTitle")}
                     </AppText>
                     <AppText weight="regular" className="text-xs text-muted mt-0.5 leading-relaxed">
-                      Timer memasak dikunci sementara agar langkah tidak keliru.
+                      {t("cooking.detail.connectionBody")}
                     </AppText>
                   </View>
                 </View>
@@ -679,21 +830,21 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     <View className="flex-row items-center gap-1.5 mb-1">
                       <LineIcon name="crown" size={15} color="#1b1406" />
                       <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-[#1b1406]/75">
-                        Koleksi Resep Premium
+                        {t("cooking.detail.premiumEyebrow")}
                       </AppText>
                     </View>
                     <AppText weight="semibold" className="text-base text-[#1b1406] mb-1">
-                      Buka takaran, timer, dan panduan memasak
+                      {t("cooking.detail.premiumTitle")}
                     </AppText>
                     <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-3">
-                      Aktifkan Premium untuk membuka instruksi lengkap, timer langkah, dan rincian bahan.
+                      {t("cooking.detail.premiumBody")}
                     </AppText>
                     <View className="self-start">
                       <PillButton
-                        label="Lihat paket Premium"
+                        label={t("cooking.detail.premiumBtn")}
                         variant="primary"
                         onPress={() => router.push("/(app)/upgrade")}
-                        accessibilityLabel="Lihat paket Premium"
+                        accessibilityLabel={t("cooking.detail.premiumBtn")}
                       />
                     </View>
                   </View>
@@ -703,11 +854,18 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
             <Surface>
               <CardHead
-                title={activeTab === "instructions" ? "Langkah memasak" : "Komposisi bahan"}
+                title={
+                  activeTab === "instructions"
+                    ? t("cooking.detail.tabInstructions")
+                    : t("cooking.detail.tabComposition")
+                }
                 subtitle={
                   activeTab === "instructions"
-                    ? `${recipe.instructions.length} langkah`
-                    : `${effectiveDraft.items.length} bahan · ${effectiveDraft.servings} porsi`
+                    ? t("cooking.detail.stepsCount", { count: recipe.instructions.length })
+                    : t("cooking.detail.ingredientsSummaryCount", {
+                        count: effectiveDraft.items.length,
+                        servings: effectiveDraft.servings,
+                      })
                 }
               />
 
@@ -717,8 +875,13 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                   value={activeTab}
                   onChange={setActiveTab}
                   options={[
-                    { value: "instructions", label: "Langkah memasak" },
-                    { value: "ingredients", label: `Bahan (${effectiveDraft.items.length})` },
+                    { value: "instructions", label: t("cooking.detail.tabInstructions") },
+                    {
+                      value: "ingredients",
+                      label: t("cooking.detail.tabIngredients", {
+                        count: effectiveDraft.items.length,
+                      }),
+                    },
                   ]}
                 />
               </View>
@@ -731,7 +894,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                       otherTimers={otherActiveTimers}
                       compact={compactTimer}
                       announcement={timerAnnouncement}
-                      onStartOrResume={() => startOrResumeTimer(focusedTimer.id)}
+                      onStartOrResume={() => handleStartOrResumeFocusedTimer(focusedTimer.id)}
                       onPause={() => pauseTimerById(focusedTimer.id)}
                       onReset={() => resetTimerById(focusedTimer.id)}
                       onAdjustMinutes={(deltaMinutes) =>
@@ -751,11 +914,15 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     const isStepPaused = stepTimer?.status === "paused";
                     const stepLabel = stepTimer
                       ? isStepCompleted
-                        ? "Selesai · Ulangi"
+                        ? t("cooking.detail.stepDoneRepeat")
                         : `${formatTimerDisplay(getTimerDisplaySeconds(stepTimer))} · ${
-                            isStepRunning ? "Jeda" : isStepPaused ? "Lanjut" : "Mulai"
+                            isStepRunning
+                              ? t("cooking.timer.action.pause")
+                              : isStepPaused
+                              ? t("cooking.timer.action.resume")
+                              : t("cooking.timer.action.start")
                           }`
-                      : `Timer ${stepMins} mnt`;
+                      : t("cooking.detail.stepTimerDefault", { mins: stepMins ?? 0 });
 
                     return (
                       <View
@@ -783,7 +950,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
                           {stepMins !== null ? (
                             <PressableScale
-                              onPress={() => startOrToggleStepTimer(recipe.id, step.step, stepMins)}
+                              onPress={() => handleStartOrToggleStepTimer(step.step, stepMins)}
                               pressedScale={0.96}
                               className={`flex-row items-center mt-2 min-h-[44px] px-3.5 py-2 rounded-full self-start gap-1.5 border ${
                                 isStepRunning
@@ -791,7 +958,10 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                                   : "bg-[#fbfdfc] border-[#e6eae7]"
                               }`}
                               accessibilityRole="button"
-                              accessibilityLabel={`Timer langkah ${step.step}, ${stepMins} menit`}
+                              accessibilityLabel={t("cooking.detail.stepTimerA11y", {
+                                step: step.step,
+                                mins: stepMins,
+                              })}
                             >
                               <LineIcon
                                 name={isStepRunning ? "pause" : "clock"}
@@ -829,12 +999,15 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     <View className="flex-row items-center justify-between gap-2 flex-wrap">
                       <View className="flex-1 min-w-[140px]">
                         <AppText weight="semibold" className="text-[14px] text-ink">
-                          Jumlah porsi masak
+                          {t("cooking.detail.servingsTitle")}
                         </AppText>
                         <AppText weight="medium" className="text-[12px] text-muted mt-0.5" style={TABULAR_NUMS}>
-                          {nutritionSummary.matchedCount > 0
-                            ? `${nutritionSummary.matchedCount}/${nutritionSummary.totalCount} bahan terdata di katalog`
-                            : "Memakai gizi bawaan resep"}
+                          {nutritionSummary.mode === "live_ingredients"
+                            ? t("cooking.detail.liveCounted", {
+                                matched: nutritionSummary.matchedCount,
+                                total: nutritionSummary.totalCount,
+                              })
+                            : t("cooking.detail.usingSavedNutrition")}
                         </AppText>
                       </View>
 
@@ -846,7 +1019,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                             variant="solid"
                             disabled={effectiveDraft.servings <= 1}
                             onPress={() => handleChangeServings(-1)}
-                            accessibilityLabel="Kurangi jumlah porsi"
+                            accessibilityLabel={t("cooking.detail.reduceServingsA11y")}
                           />
                           <AppText
                             weight="bold"
@@ -861,64 +1034,117 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                             variant="solid"
                             disabled={effectiveDraft.servings >= 12}
                             onPress={() => handleChangeServings(1)}
-                            accessibilityLabel="Tambah jumlah porsi"
+                            accessibilityLabel={t("cooking.detail.increaseServingsA11y")}
                           />
                         </View>
                       ) : (
-                        <StatusPill label="1 porsi" tone="plain" />
+                        <StatusPill label={t("cooking.detail.oneServing")} tone="plain" />
                       )}
                     </View>
 
                     <View className="border-t border-line pt-2.5 flex-row flex-wrap gap-x-4 gap-y-2">
                       <View className="flex-1 min-w-[120px]">
                         <AppText weight="medium" className="text-[11.5px] text-muted">
-                          {`Total menu (${effectiveDraft.servings} porsi)`}
+                          {isLivePartial
+                            ? t("cooking.detail.subtotalMenuServings", {
+                                servings: effectiveDraft.servings,
+                              })
+                            : isLiveUnavailable
+                            ? t("cooking.detail.subtotalMenu")
+                            : t("cooking.detail.totalMenuServings", {
+                                servings: effectiveDraft.servings,
+                              })}
                         </AppText>
                         <AppText weight="bold" className="text-[16px] text-ink mt-0.5" style={TABULAR_NUMS}>
-                          {`${nutritionSummary.totalMenu.calories} kcal`}
+                          {isLiveUnavailable
+                            ? t("cooking.detail.notCalculated")
+                            : `${nutritionSummary.totalMenu.calories} kcal`}
                         </AppText>
-                        <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
-                          {`P ${nutritionSummary.totalMenu.proteinGrams}g · K ${nutritionSummary.totalMenu.carbsGrams}g · L ${nutritionSummary.totalMenu.fatGrams}g`}
-                        </AppText>
+                        {!isLiveUnavailable ? (
+                          <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
+                            {`${t("macro.pShort")} ${nutritionSummary.totalMenu.proteinGrams}g · ${t("macro.cShort")} ${nutritionSummary.totalMenu.carbsGrams}g · ${t("macro.fShort")} ${nutritionSummary.totalMenu.fatGrams}g`}
+                          </AppText>
+                        ) : null}
                       </View>
 
                       <View className="flex-1 min-w-[120px]">
                         <AppText weight="medium" className="text-[11.5px] text-muted">
-                          Per porsi
+                          {isLivePartial
+                            ? t("cooking.detail.subtotalPerServing")
+                            : t("cooking.detail.perServing")}
                         </AppText>
                         <AppText weight="bold" className="text-[16px] text-primary-text mt-0.5" style={TABULAR_NUMS}>
-                          {`${nutritionSummary.perServing.calories} kcal`}
+                          {isLiveUnavailable
+                            ? t("cooking.detail.originalPerServingValue", {
+                                calories: nutritionSummary.originalPerServing.calories,
+                              })
+                            : `${nutritionSummary.perServing.calories} kcal`}
                         </AppText>
-                        <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
-                          {`S ${nutritionSummary.perServing.fiberGrams}g · ${formatIdr(nutritionSummary.perServing.estimatedCostIdr)}`}
-                        </AppText>
+                        {nutritionSummary.deltaFromOriginalCalories !== null &&
+                        nutritionSummary.deltaFromOriginalCalories !== 0 ? (
+                          <AppText weight="semibold" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
+                            {t("cooking.detail.deltaFromOriginal", {
+                              sign: nutritionSummary.deltaFromOriginalCalories > 0 ? "+" : "",
+                              delta: nutritionSummary.deltaFromOriginalCalories,
+                            })}
+                          </AppText>
+                        ) : isLivePartial ? (
+                          <AppText weight="medium" className="text-[11.5px] text-warn mt-0.5" style={TABULAR_NUMS}>
+                            {t("cooking.detail.originalRate", {
+                              calories: nutritionSummary.originalPerServing.calories,
+                            })}
+                          </AppText>
+                        ) : (
+                          <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5" style={TABULAR_NUMS}>
+                            {`${t("macro.fiberShort")} ${nutritionSummary.perServing.fiberGrams}g · ${formatCostDisplay(nutritionSummary.perServing.estimatedCostIdr)}`}
+                          </AppText>
+                        )}
                       </View>
                     </View>
 
                     <View className="flex-row items-center gap-2 flex-wrap">
                       <StatusPill
-                        tone={
-                          nutritionSummary.matchedCount === nutritionSummary.totalCount &&
-                          nutritionSummary.rows.every((r) => r.nutrition !== null)
-                            ? "good"
-                            : "plain"
-                        }
+                        tone={completenessTone}
                         label={
-                          nutritionSummary.matchedCount === nutritionSummary.totalCount &&
-                          nutritionSummary.rows.every((r) => r.nutrition !== null)
-                            ? "Lengkap di katalog"
-                            : "Data resmi resep"
+                          isLiveComplete
+                            ? t("cooking.detail.statusComplete")
+                            : isLivePartial
+                            ? t("cooking.detail.statusPartial", {
+                                matched: nutritionSummary.matchedCount,
+                                total: nutritionSummary.totalCount,
+                              })
+                            : isLiveUnavailable
+                            ? t("cooking.detail.statusUnavailable")
+                            : t("cooking.detail.statusOriginal")
                         }
                       />
                       {effectiveDraft.servings > 1 ? (
                         <AppText weight="medium" className="text-[11.5px] text-muted">
-                          Takaran di daftar bawah berlaku per 1 porsi
+                          {t("cooking.detail.perServingNotice")}
                         </AppText>
                       ) : null}
                     </View>
+
+                    {nutritionSummary.missingIngredients.length > 0 &&
+                    nutritionSummary.mode === "live_ingredients" ? (
+                      <View className="border-t border-line pt-2 gap-1">
+                        <AppText weight="semibold" className="text-[11.5px] text-warn">
+                          {t("cooking.detail.missingIngredientsTitle")}
+                        </AppText>
+                        {nutritionSummary.missingIngredients.map((missing) => (
+                          <AppText
+                            key={missing.rowId}
+                            weight="medium"
+                            className="text-[11.5px] text-muted leading-4"
+                          >
+                            {`• ${missing.name}: ${missing.reason}`}
+                          </AppText>
+                        ))}
+                      </View>
+                    ) : null}
                   </View>
 
-                  {/* Read-only Ingredient List with identity, photo/icon, and nutrition info */}
+                  {/* Ingredient List (Hairline-divided rows, editable when canCook) */}
                   <View>
                     {effectiveDraft.items.map((draftRow, idx) => {
                       const evaluation = nutritionSummary.rows[idx];
@@ -937,7 +1163,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                       return (
                         <View
                           key={draftRow.rowId}
-                          className={`py-3 ${isLast ? "" : "border-b border-line"}`}
+                          className={`py-3 gap-2 ${isLast ? "" : "border-b border-line"}`}
                         >
                           <View className="flex-row items-start gap-3">
                             <IngredientThumb
@@ -970,12 +1196,12 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                               {catalogItem ? (
                                 <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5 leading-4">
                                   {catalogAliasDifferent
-                                    ? `${catalogItem.category} · ${catalogItem.name}`
-                                    : catalogItem.category}
+                                    ? `${translateCategory(catalogItem.category, language)} · ${catalogItem.name}`
+                                    : translateCategory(catalogItem.category, language)}
                                 </AppText>
                               ) : (
                                 <AppText weight="medium" className="text-[11.5px] text-muted mt-0.5 leading-4">
-                                  Pelengkap resep · Data gizi mengikuti total menu
+                                  {t("cooking.detail.unmatchedComplement")}
                                 </AppText>
                               )}
 
@@ -993,7 +1219,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                                     className="text-[12px] text-muted"
                                     style={TABULAR_NUMS}
                                   >
-                                    {`P ${rowNutrition.proteinGrams}g · K ${rowNutrition.carbsGrams}g · L ${rowNutrition.fatGrams}g · S ${rowNutrition.fiberGrams}g`}
+                                    {`${t("macro.pShort")} ${rowNutrition.proteinGrams}g · ${t("macro.cShort")} ${rowNutrition.carbsGrams}g · ${t("macro.fShort")} ${rowNutrition.fatGrams}g · ${t("macro.fiberShort")} ${rowNutrition.fiberGrams}g`}
                                   </AppText>
                                 </View>
                               ) : catalogItem && defaultServingCalc ? (
@@ -1011,7 +1237,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                                       className="text-[12px] text-muted"
                                       style={TABULAR_NUMS}
                                     >
-                                      {`P ${catalogItem.per100g.proteinGrams}g · K ${catalogItem.per100g.carbsGrams}g · L ${catalogItem.per100g.fatGrams}g`}
+                                      {`${t("macro.pShort")} ${catalogItem.per100g.proteinGrams}g · ${t("macro.cShort")} ${catalogItem.per100g.carbsGrams}g · ${t("macro.fShort")} ${catalogItem.per100g.fatGrams}g`}
                                     </AppText>
                                   </View>
                                   <AppText
@@ -1019,30 +1245,115 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                                     className="text-[11.5px] text-muted leading-4"
                                     style={TABULAR_NUMS}
                                   >
-                                    {`Referensi porsi katalog: ${catalogItem.servingLabel} (${defaultServingCalc.calories} kcal)`}
+                                    {t("cooking.detail.catalogRef", {
+                                      serving: catalogItem.servingLabel,
+                                      calories: defaultServingCalc.calories,
+                                    })}
                                   </AppText>
                                 </View>
                               ) : null}
 
-                              {(catalogItem?.allergens?.length || evaluation?.isVolumeEstimated) ? (
+                              {(draftRow.isModified ||
+                                evaluation?.statusReason ||
+                                (catalogItem?.allergens?.length ?? 0) > 0) ? (
                                 <View className="flex-row items-center flex-wrap gap-1.5 mt-1.5">
-                                  {evaluation?.isVolumeEstimated ? (
-                                    <StatusPill tone="plain" label="Estimasi 1 ml ≈ 1 g" />
+                                  {draftRow.isModified ? (
+                                    <StatusPill
+                                      tone="accent"
+                                      label={
+                                        draftRow.isAdded
+                                          ? t("cooking.detail.rowAdded")
+                                          : t("cooking.detail.rowSwapped")
+                                      }
+                                    />
+                                  ) : null}
+                                  {evaluation?.statusReason ? (
+                                    <StatusPill
+                                      tone={evaluation.status === "calculated" ? "plain" : "warn"}
+                                      label={evaluation.statusReason}
+                                    />
                                   ) : null}
                                   {catalogItem?.allergens?.length ? (
                                     <StatusPill
                                       tone="warn"
-                                      label={`Alergen: ${catalogItem.allergens.join(", ")}`}
+                                      label={t("cooking.swap.allergenShort", {
+                                        allergen: catalogItem.allergens.join(", "),
+                                      })}
                                     />
                                   ) : null}
                                 </View>
                               ) : null}
                             </View>
                           </View>
+
+                          {canCook ? (
+                            <View className="flex-row items-center justify-end gap-2 pl-[54px] flex-wrap">
+                              <PillButton
+                                label={t("cooking.detail.rowSwapBtn")}
+                                icon="swap"
+                                size="sm"
+                                variant="ghost"
+                                onPress={() =>
+                                  setSwapSheet({ mode: "replace", targetRow: draftRow })
+                                }
+                                accessibilityLabel={t("cooking.detail.rowSwapA11y", {
+                                  name: draftRow.name,
+                                })}
+                              />
+                              {effectiveDraft.items.length > 1 ? (
+                                <RingButton
+                                  icon="trash"
+                                  size="sm"
+                                  accessibilityLabel={t("cooking.detail.rowRemoveA11y", {
+                                    name: draftRow.name,
+                                  })}
+                                  onPress={() => handleRemoveIngredientRow(draftRow.rowId)}
+                                />
+                              ) : null}
+                            </View>
+                          ) : null}
                         </View>
                       );
                     })}
                   </View>
+
+                  {canCook ? (
+                    <View className="flex-row items-center flex-wrap gap-2 pt-2 border-t border-line">
+                      <PillButton
+                        label={t("cooking.detail.addIngredientBtn")}
+                        icon="plus"
+                        size="sm"
+                        variant="soft"
+                        onPress={() => setSwapSheet({ mode: "add", targetRow: null })}
+                        accessibilityLabel={t("cooking.detail.addIngredientA11y")}
+                      />
+                      {effectiveDraft.hasModifications ? (
+                        <PillButton
+                          label={t("cooking.detail.resetIngredientsBtn")}
+                          icon="refresh"
+                          size="sm"
+                          variant="plain"
+                          onPress={handleResetIngredients}
+                          accessibilityLabel={t("cooking.detail.resetIngredientsA11y")}
+                        />
+                      ) : null}
+                      {isCustomRecipe && updatedCustomRecipe ? (
+                        <PillButton
+                          label={
+                            isSavingCustom
+                              ? t("cooking.detail.savingCustom")
+                              : t("cooking.detail.saveCustomBtn")
+                          }
+                          icon="check"
+                          size="sm"
+                          variant="primary"
+                          disabled={isSavingCustom}
+                          onPress={() => void handleSaveCustomChanges()}
+                          accessibilityLabel={t("cooking.detail.saveCustomA11y")}
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
                 </FadeInView>
               )}
             </Surface>
@@ -1066,19 +1377,53 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
             </AppText>
             <AppText weight="regular" numberOfLines={1} className="text-xs text-[#56605a]">
               {isLivePartial
-                ? `Subtotal ${nutritionSummary.matchedCount}/${nutritionSummary.totalCount} bahan`
-                : `${recipe.prepTimeMinutes} mnt · ${diffLabel}`}
+                ? t("cooking.detail.dockSubtotal", {
+                    matched: nutritionSummary.matchedCount,
+                    total: nutritionSummary.totalCount,
+                  })
+                : `${recipe.prepTimeMinutes} ${minUnit} · ${diffLabel}`}
             </AppText>
           </View>
           <PillButton
-            label={logButtonLabel}
+            label={
+              isLocked
+                ? t("cooking.detail.premiumBtn")
+                : requiresConnection
+                ? t("cooking.detail.connectionLockedBtn")
+                : logButtonLabel
+            }
             variant="primary"
-            icon={<LineIcon name="plus" size={15} color="#ffffff" />}
-            onPress={() => setIsLogModalVisible(true)}
-            accessibilityLabel={`Catat ${journalSnapshot.meal?.title ?? recipe.title}`}
+            disabled={requiresConnection}
+            icon={<LineIcon name={isLocked ? "crown" : requiresConnection ? "alert" : "plus"} size={15} color="#ffffff" />}
+            onPress={() => {
+              if (isLocked) {
+                router.push("/(app)/upgrade");
+                return;
+              }
+              if (!canCook) return;
+              setIsLogModalVisible(true);
+            }}
+            accessibilityLabel={
+              isLocked
+                ? t("cooking.detail.premiumBtn")
+                : requiresConnection
+                ? t("cooking.detail.connectionLockedBtn")
+                : t("cooking.detail.logA11y", {
+                    title: journalSnapshot.meal?.title ?? recipe.title,
+                  })
+            }
           />
         </View>
       </View>
+
+      <IngredientSwapSheet
+        visible={Boolean(swapSheet)}
+        mode={swapSheet?.mode ?? "replace"}
+        targetRow={swapSheet?.targetRow ?? null}
+        userAllergies={personalization.allergies}
+        onClose={() => setSwapSheet(null)}
+        onConfirm={handleConfirmSwap}
+      />
 
       <MealLogModal
         visible={isLogModalVisible}

@@ -8,6 +8,7 @@ import { deleteStorageItem } from "@/lib/journalStorage";
 import { journalRepository } from "@/lib/journalRepository";
 import { notificationScheduler } from "@/lib/notificationScheduler";
 import { sessionStorage } from "@/lib/sessionStorage";
+import { getCurrentLanguage, type AppLanguage } from "@/lib/i18n";
 
 export interface AccountDeletionPolicyInfo {
   confirmationPhrase: string;
@@ -16,6 +17,24 @@ export interface AccountDeletionPolicyInfo {
   retainedData: string[];
   subscriptionNotice: string;
 }
+
+export const ACCOUNT_DELETION_POLICY_FALLBACK_EN: AccountDeletionPolicyInfo = {
+  confirmationPhrase: "HAPUS AKUN",
+  timeframe: "Immediate (real-time) on Better Life servers and active devices once confirmed.",
+  deletedData: [
+    "Account identity details (name, email, phone number, profile photo, password credentials, and Google link)",
+    "Active sign-in sessions and authentication tokens on the server",
+    "Health profile, birth date, height, weight, weight target, diet preferences, and allergies",
+    "Daily food journal, activity and step logs, favorites, meal plans, reminders, and assistant chat history",
+    "Your food community posts, comments, ratings, reports, and community preferences",
+  ],
+  retainedData: [
+    "Anonymized payment transaction and webhook audit logs (user ID detached and personal fields cleared) kept strictly for accounting, tax, and fraud prevention.",
+    "External store purchase history (Google Play, Apple App Store, or Stripe) retained by the payment provider under their privacy policy.",
+  ],
+  subscriptionNotice:
+    "Deleting your Better Life account does not automatically cancel paid subscriptions in Google Play Store or Apple App Store. Cancel active billing directly in your app store to prevent renewals.",
+};
 
 export const ACCOUNT_DELETION_POLICY_FALLBACK: AccountDeletionPolicyInfo = {
   confirmationPhrase: "HAPUS AKUN",
@@ -35,14 +54,24 @@ export const ACCOUNT_DELETION_POLICY_FALLBACK: AccountDeletionPolicyInfo = {
     "Menghapus akun Better Life tidak otomatis membatalkan langganan berbayar di Google Play Store atau Apple App Store. Batalkan langganan aktif langsung di toko aplikasi agar tidak tertagih otomatis.",
 };
 
-export async function fetchAccountDeletionInfo(): Promise<AccountDeletionPolicyInfo> {
+export function getAccountDeletionPolicyFallback(
+  lang: AppLanguage = getCurrentLanguage()
+): AccountDeletionPolicyInfo {
+  return lang === "en" ? ACCOUNT_DELETION_POLICY_FALLBACK_EN : ACCOUNT_DELETION_POLICY_FALLBACK;
+}
+
+export async function fetchAccountDeletionInfo(
+  lang: AppLanguage = getCurrentLanguage()
+): Promise<AccountDeletionPolicyInfo> {
+  const fallback = getAccountDeletionPolicyFallback(lang);
   try {
     const res = await fetchApiWithTimeout(
       `${API_BASE_URL}/auth/account/deletion-info`,
       { method: "GET" },
       8000
     );
-    if (!res.ok) return ACCOUNT_DELETION_POLICY_FALLBACK;
+    if (!res.ok) return fallback;
+    if (lang === "en") return fallback;
     const data: any = await res.json();
     if (
       typeof data?.confirmationPhrase === "string" &&
@@ -58,13 +87,13 @@ export async function fetchAccountDeletionInfo(): Promise<AccountDeletionPolicyI
         subscriptionNotice:
           typeof data.subscriptionNotice === "string"
             ? data.subscriptionNotice
-            : ACCOUNT_DELETION_POLICY_FALLBACK.subscriptionNotice,
+            : fallback.subscriptionNotice,
       };
     }
   } catch {
     // Offline fallback stays consistent with server policy
   }
-  return ACCOUNT_DELETION_POLICY_FALLBACK;
+  return fallback;
 }
 
 const SCOPED_KEY_BASES = [
