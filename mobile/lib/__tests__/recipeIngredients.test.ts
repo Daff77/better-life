@@ -1,8 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { checkRecipeDietaryRestrictions } from "@better-life/shared";
 import {
   INGREDIENT_CATEGORIES,
   INGREDIENTS_DATABASE,
+  calculateRecipeTotalNutrition,
   type IngredientItem,
 } from "../../data/ingredientsDatabase";
 import { MOCK_RECIPES, type FoodItem } from "../../data/mockRecipes";
@@ -37,6 +39,40 @@ function requireCatalogItem(id: string): IngredientItem {
 }
 
 describe("recipeIngredients & ingredientPhotos", () => {
+  it("rounds a new private recipe after summing its ingredients and has no minimum cost", () => {
+    const ingredient: IngredientItem = {
+      ...requireCatalogItem("ing-dada-ayam"),
+      per100g: { calories: 20, proteinGrams: 2.4, carbsGrams: 0, fatGrams: 0, fiberGrams: 0 },
+      estimatedCostPer100g: 3000,
+    };
+    const list = Array.from({ length: 4 }, () => ({ ingredient, grams: 2 }));
+    const total = calculateRecipeTotalNutrition(list, 1);
+    assert.equal(total.calories, 2);
+    assert.equal(total.proteinGrams, 0.2);
+    assert.equal(total.estimatedCostIdr, 240);
+  });
+
+  it("does not infer a diet claim from a single ingredient or override declared allergens", () => {
+    const bread = requireCatalogItem("ing-roti-sourdough");
+    const rice = requireCatalogItem("ing-nasi-merah");
+    const mixed = calculateRecipeTotalNutrition([
+      { ingredient: bread, grams: 30 },
+      { ingredient: rice, grams: 100 },
+    ]);
+    assert.ok(!mixed.dietaryTags.includes("Gluten-Free"));
+    const conflictingRecipe = {
+      id: "mixed-dish",
+      title: "Mixed dish",
+      category: "Lunch",
+      calories: 100,
+      ingredients: [{ name: "bread" }, { name: "milk" }],
+      dietaryTags: ["Gluten-Free", "Dairy-Free"],
+      allergens: ["Wheat/Gluten", "Dairy"],
+    };
+    assert.equal(checkRecipeDietaryRestrictions(conflictingRecipe, ["Gluten-Free"]).compliant, false);
+    assert.equal(checkRecipeDietaryRestrictions(conflictingRecipe, ["Dairy-Free"]).compliant, false);
+  });
+
   it("parseLegacyIngredientName strips old CreateRecipeModal nutrition suffixes without harming valid parentheses", () => {
     const legacy = parseLegacyIngredientName(
       "Dada Ayam Tanpa Kulit (Mentah) (198 kcal · P 37.2g)"

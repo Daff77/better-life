@@ -122,6 +122,7 @@ export const cookingId = {
   "cooking.detail.premiumBtn": "Lihat paket Premium",
 
   "cooking.detail.tabInstructions": "Langkah memasak",
+  "cooking.detail.emptySteps": "Belum ada langkah memasak untuk resep ini.",
   "cooking.detail.tabComposition": "Komposisi bahan",
   "cooking.detail.stepsCount": "{{count}} langkah",
   "cooking.detail.ingredientsSummaryCount": "{{count}} bahan · {{servings}} porsi",
@@ -305,6 +306,7 @@ export const cookingEn: Record<keyof typeof cookingId, string> = {
   "cooking.detail.premiumBtn": "View Premium plans",
 
   "cooking.detail.tabInstructions": "Cooking steps",
+  "cooking.detail.emptySteps": "This recipe has no cooking instructions yet.",
   "cooking.detail.tabComposition": "Ingredient composition",
   "cooking.detail.stepsCount": "{{count}} steps",
   "cooking.detail.ingredientsSummaryCount": "{{count}} ingredients · {{servings}} servings",

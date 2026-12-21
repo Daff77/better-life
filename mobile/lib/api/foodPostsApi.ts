@@ -13,7 +13,7 @@ import { sessionStorage } from "@/lib/sessionStorage";
 import { API_BASE_URL } from "./config";
 import { fetchApiWithTimeout } from "./transport";
 
-export type PostView = "all" | "recipes" | "chef" | "mine" | "reports" | "hidden";
+export type PostView = "meals" | "recipes" | "chef" | "mine" | "reports" | "hidden";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const revision = accountRevision();

@@ -94,7 +94,7 @@ foodPostsRouter.post("/", rateLimit({
 const cursorSchema = z.string().regex(/^\d{13}:[0-9a-f-]{36}$/);
 
 const filters = z.object({
-  view: z.enum(["all", "recipes", "chef", "verified", "mine", "reports", "hidden"]).default("all"),
+  view: z.enum(["all", "meals", "recipes", "chef", "verified", "mine", "reports", "hidden"]).default("all"),
   q: z.string().trim().max(100).default(""),
   cursor: cursorSchema.optional(),
 });
@@ -106,6 +106,7 @@ foodPostsRouter.get("/", asyncHandler(async (req, res) => {
   const reviewing = view === "reports" || view === "hidden";
   if (reviewing && !canModerate) return res.sendStatus(403);
   const isVerifiedView = view === "chef" || view === "verified";
+  const kind = view === "recipes" ? "recipe" : view === "meals" ? "meal" : null;
   const chefs = chefIds();
   const db = await ensureDbReady();
   const pageSize = 12;
@@ -122,7 +123,7 @@ foodPostsRouter.get("/", asyncHandler(async (req, res) => {
     reviewing ? ne(foodPosts.authorId, userId) : undefined,
     view === "reports" ? sql`exists (select 1 from food_post_reports r
       where r.post_id = ${foodPosts.id} and r.decision is null)` : undefined,
-    view === "recipes" ? sql`${foodPosts.content}->>'kind' = 'recipe'` : undefined,
+    kind ? sql`${foodPosts.content}->>'kind' = ${kind}` : undefined,
     isVerifiedView
       ? (chefs.length ? and(eq(foodPosts.verified, true), inArray(foodPosts.verifiedBy, chefs)) : sql`false`)
       : undefined,

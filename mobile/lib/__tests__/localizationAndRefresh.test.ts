@@ -227,7 +227,7 @@ describe("App-wide i18n parity, persistence & feed pull-to-refresh coverage", ()
     assert.ok(detailSrc.includes('effectiveDraft.servings > 1 && nutritionSummary.mode === "saved_recipe"'));
   });
 
-  it("ensures Home adaptive reminder insight updates on language switch, onboarding 401 uses i18n, and CreateRecipeModal does not re-seed on delete", () => {
+  it("keeps translated reminder and session states, and starts recipes without example steps or ingredients", () => {
     const homeSrc = fs.readFileSync(path.join(MOBILE_ROOT, "app/(app)/(tabs)/index.tsx"), "utf8");
     assert.match(homeSrc, /computeAdaptiveReminderInsight\(\{[\s\S]*?language[\s\S]*?\}\)/);
     assert.ok(homeSrc.includes("[journals, mealSlots, masterEnabled, language]"));
@@ -237,8 +237,8 @@ describe("App-wide i18n parity, persistence & feed pull-to-refresh coverage", ()
     assert.ok(!onboardingSrc.includes("Sesi berakhir. Silakan masuk kembali."));
 
     const createRecipeSrc = fs.readFileSync(path.join(MOBILE_ROOT, "components/ui/CreateRecipeModal.tsx"), "utf8");
-    assert.ok(createRecipeSrc.includes("wasVisibleRef"));
-    assert.ok(!createRecipeSrc.includes("[visible, selectedIngredients.length]"));
+    assert.doesNotMatch(createRecipeSrc, /defaultStep1|fallbackStep|setSelectedIngredients\(starter\)/);
+    assert.match(createRecipeSrc, /matchIngredientToCatalog\(ingNameInput\)/);
 
     const upgradeSrc = fs.readFileSync(path.join(MOBILE_ROOT, "app/(app)/upgrade.tsx"), "utf8");
     assert.ok(upgradeSrc.includes('t("upgrade.checkoutA11y"'));

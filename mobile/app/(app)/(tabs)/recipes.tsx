@@ -80,7 +80,6 @@ const RecipeListItem: React.FC<{
           carbsGrams={recipe.nutrition?.carbsGrams}
           fatGrams={recipe.nutrition?.fatGrams}
           imageUrl={recipe.imageUrl}
-          svgName={recipe.svgIcon}
           isPremium={isPremiumRecipe}
           isLocked={isLocked}
           isCustom={isCustom}

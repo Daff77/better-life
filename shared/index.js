@@ -412,14 +412,16 @@ function checkRecipeDietaryRestrictions(recipe, restrictions) {
 
     if (r === "gluten-free") {
       const checkGluten = checkRecipeAllergies(recipe, ["wheat/gluten"]);
-      if (!checkGluten.safe && !tags.includes("gluten-free")) {
+      const declaredGluten = checkRecipeAllergies({ allergens: recipe.allergens }, ["wheat/gluten"]);
+      if (!declaredGluten.safe || (!checkGluten.safe && !tags.includes("gluten-free"))) {
         return { compliant: false, violatedRestriction: "Gluten-Free" };
       }
     }
 
     if (r === "dairy-free") {
       const checkDairy = checkRecipeAllergies(recipe, ["dairy"]);
-      if (!checkDairy.safe && !tags.includes("dairy-free")) {
+      const declaredDairy = checkRecipeAllergies({ allergens: recipe.allergens }, ["dairy"]);
+      if (!declaredDairy.safe || (!checkDairy.safe && !tags.includes("dairy-free"))) {
         return { compliant: false, violatedRestriction: "Dairy-Free" };
       }
     }

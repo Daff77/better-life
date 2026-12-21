@@ -7,6 +7,7 @@ import { FoodPostCommentsSheet } from "./FoodPostCommentsSheet";
 import { PostModeration } from "./PostModeration";
 import { VerifiedBadge } from "./VerifiedBadge";
 import { FoodPostPhoto } from "@/components/FoodPostPhoto";
+import { Mascot } from "@/components/ui/Mascot";
 import {
   AppText, Header, LineIcon, PillButton, PressableScale, RingButton, SearchField, Surface,
 } from "@/components/ui";
@@ -171,7 +172,7 @@ const PostCard = memo(function PostCard({
 export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
   const { t } = useTranslation();
   const filters = [
-    { id: "all", label: t("community.filter.all") },
+    { id: "meals", label: t("community.filter.meals") },
     { id: "recipes", label: t("community.filter.recipes") },
     { id: "chef", label: t("community.filter.verified") },
     { id: "mine", label: t("community.filter.mine") },
@@ -213,7 +214,8 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
     if (!feed.isFetching) void feed.refetch({ cancelRefetch: false });
   };
   const canPublishTemplate = feed.data?.pages[0]?.canPublishTemplate ?? false;
-  const create = () => onCreate?.(view === "recipes" || view === "chef" ? "recipe" : "meal", canPublishTemplate);
+  const creatingRecipe = view === "recipes" || view === "chef";
+  const create = () => onCreate?.(creatingRecipe ? "recipe" : "meal", canPublishTemplate);
 
   const { mutate: remove, isPending: removing, variables: removingId } = useMutation({
     mutationFn: (id: string) => foodPostsApi.remove(id),
@@ -291,7 +293,8 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
     <>
       <Header title={t(reviewing ? "moderation.title" : "community.title")} onBack={onBack}
         rightElement={!reviewing && onCreate && (view !== "chef" || canPublishTemplate) ? (
-          <PillButton label={t("community.action.create")} accessibilityLabel={t("community.action.createA11y")}
+          <PillButton label={t("community.action.create")}
+            accessibilityLabel={t(creatingRecipe ? "community.shareRecipe" : "community.action.createA11y")}
             size="sm" icon="plus" variant="primary" disabled={!feed.data} onPress={create} />
         ) : undefined} />
       <View className="mb-4">
@@ -350,12 +353,13 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         onTouchCancel={() => { bottomPull.current = null; }}
         ListEmptyComponent={
           <View className="items-center px-3 py-8 gap-4" accessibilityLiveRegion="polite">
-            {feed.isPending ? (
+            {feed.isPending || feed.isRefetching ? (
               <ActivityIndicator color="#0e7a52" accessibilityLabel={t(reviewing ? "moderation.loading" : "community.loadingPosts")} />
             ) : feed.isError ? (
               <AppText className="text-center text-muted">{t(reviewing ? "moderation.loadError" : "community.loadError")}</AppText>
             ) : (
               <>
+                {view === "recipes" && !term && <Mascot pose="chef" size={84} />}
                 <AppText className="text-center text-muted text-[15px]">
                   {term ? t("community.noSearchMatch") : view === "reports" || view === "hidden"
                     ? t(`moderation.empty.${view}`) : t(`community.empty.${view}`)}
@@ -365,7 +369,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
                 ) : reviewing ? null : view === "chef" && !canPublishTemplate ? (
                   <PillButton label={t("community.viewCommunityRecipes")} onPress={() => setView("recipes")} />
                 ) : (
-                  <PillButton label={t(view === "all" || view === "mine" ? "community.shareMeal" : "community.shareRecipe")}
+                  <PillButton label={t(creatingRecipe ? "community.shareRecipe" : "community.shareMeal")}
                     onPress={create} />
                 )}
               </>
@@ -373,7 +377,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
           </View>
         }
         ListFooterComponent={
-          feed.isFetchingNextPage || feed.isRefetching ? <ActivityIndicator color="#0e7a52" accessibilityLabel={t("common.loading")} /> :
+          feed.isFetchingNextPage || (feed.isRefetching && posts.length > 0) ? <ActivityIndicator color="#0e7a52" accessibilityLabel={t("common.loading")} /> :
           feed.isError ? <PillButton label={t("common.retry")} onPress={() => {
             if (feed.isFetchNextPageError) void feed.fetchNextPage();
             else void feed.refetch();

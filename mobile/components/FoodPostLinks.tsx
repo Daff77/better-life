@@ -16,7 +16,7 @@ type Props = {
 export function FoodPostLinks({ recipes, mealTime, onNavigate }: Props) {
   const router = useRouter();
   const { t } = useTranslation();
-  const open = (view: "all" | "recipes" | "chef") => {
+  const open = (view: "meals" | "recipes" | "chef") => {
     onNavigate?.();
     router.push({ pathname: "/(app)/food-posts", params: { view, ...(mealTime && { mealTime }) } });
   };
@@ -25,7 +25,7 @@ export function FoodPostLinks({ recipes, mealTime, onNavigate }: Props) {
   return (
     <View className="flex-row gap-2">
       <PressableScale accessibilityRole="button" accessibilityLabel={primaryLabel}
-        onPress={() => open(recipes ? "recipes" : "all")}
+        onPress={() => open(recipes ? "recipes" : "meals")}
         className="flex-1 min-h-[48px] py-2 px-2 gap-1.5 rounded-2xl bg-primary-light flex-row items-center justify-center">
         <LineIcon name={recipes ? "book" : "utensils"} size={17} color="#0a6544" />
         <AppText weight="bold" className="text-primary-dark text-[14px] flex-shrink text-center">

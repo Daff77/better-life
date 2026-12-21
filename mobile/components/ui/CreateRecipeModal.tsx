@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   View,
   ScrollView,
@@ -24,13 +24,12 @@ import {
 } from "@/lib/imagePicker";
 import { isSafeImageUrl, isLocalUploadedUri } from "@better-life/shared";
 import {
-  INGREDIENTS_DATABASE,
   IngredientItem,
   calculateIngredientNutrition,
   calculateRecipeTotalNutrition,
-  resolveIngredientByName,
   suggestIngredients,
 } from "@/data/ingredientsDatabase";
+import { matchIngredientToCatalog } from "@/lib/recipeIngredients";
 import { FoodItem } from "@/data/mockRecipes";
 import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
 
@@ -147,39 +146,15 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     Array<{ ingredient: IngredientItem; grams: number }>
   >([]);
 
-  const defaultStep1 = t("createRecipe.defaultStep1");
-  const defaultStep2 = t("createRecipe.defaultStep2");
-  const [steps, setSteps] = useState<string[]>(() => [defaultStep1, defaultStep2]);
-  const [stepsTouched, setStepsTouched] = useState(false);
+  const [steps, setSteps] = useState([""]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [ingredientError, setIngredientError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (!stepsTouched) {
-      setSteps([defaultStep1, defaultStep2]);
-    }
-  }, [defaultStep1, defaultStep2, stepsTouched]);
-
-  const wasVisibleRef = useRef(false);
-  const selectedIngredientsLengthRef = useRef(selectedIngredients.length);
-  useEffect(() => {
-    selectedIngredientsLengthRef.current = selectedIngredients.length;
-  }, [selectedIngredients.length]);
-
-  useEffect(() => {
-    const justOpened = visible && !wasVisibleRef.current;
-    wasVisibleRef.current = visible;
-    if (!justOpened) return;
-    setErrorMsg(null);
-    if (selectedIngredientsLengthRef.current === 0) {
-      const chicken = INGREDIENTS_DATABASE.find((i) => i.id === "ing-dada-ayam");
-      const rice = INGREDIENTS_DATABASE.find((i) => i.id === "ing-nasi-merah");
-      const broccoli = INGREDIENTS_DATABASE.find((i) => i.id === "ing-brokoli");
-      const starter: Array<{ ingredient: IngredientItem; grams: number }> = [];
-      if (chicken) starter.push({ ingredient: chicken, grams: 120 });
-      if (rice) starter.push({ ingredient: rice, grams: 120 });
-      if (broccoli) starter.push({ ingredient: broccoli, grams: 80 });
-      setSelectedIngredients(starter);
+    if (visible) {
+      setErrorMsg(null);
+      setIngredientError(null);
     }
   }, [visible]);
 
@@ -206,14 +181,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     [ingNameInput]
   );
 
-  const liveTypedPreview = useMemo(() => {
-    const clean = ingNameInput.trim();
-    if (!clean) return null;
-    const { ingredient } = resolveIngredientByName(clean);
-    const g = Math.max(1, parseInt(ingGramsInput, 10) || ingredient.defaultServingGrams);
-    const calc = calculateIngredientNutrition(ingredient, g);
-    return { ingredient, grams: g, calc };
-  }, [ingNameInput, ingGramsInput]);
+  const matchedIngredient = useMemo(() => matchIngredientToCatalog(ingNameInput).catalogItem, [ingNameInput]);
+  const enteredGrams = Number(ingGramsInput);
+  const validAmount = enteredGrams >= 1 && enteredGrams <= 2000;
+  const liveTypedPreview = matchedIngredient && validAmount
+    ? calculateIngredientNutrition(matchedIngredient, enteredGrams)
+    : null;
 
   const calculatedTotal = useMemo(
     () => calculateRecipeTotalNutrition(selectedIngredients, servings),
@@ -289,33 +262,23 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
 
   const handleAddTypedIngredient = (presetItem?: IngredientItem) => {
     setErrorMsg(null);
-    if (presetItem) {
-      const g = Math.max(5, parseInt(ingGramsInput, 10) || presetItem.defaultServingGrams);
-      setSelectedIngredients((prev) => [
-        ...prev,
-        {
-          ingredient: {
-            ...presetItem,
-            id: `${presetItem.id}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          },
-          grams: g,
-        },
-      ]);
-      setIngNameInput("");
-      setIngGramsInput("100");
+    setIngredientError(null);
+    const ingredient = presetItem ?? matchedIngredient;
+    if (!ingredient) {
+      setIngredientError(t(ingNameInput.trim() ? "createRecipe.errUnknownIngredient" : "createRecipe.errTypeIngredient"));
       return;
     }
-
-    const clean = ingNameInput.trim();
-    if (!clean) {
-      setErrorMsg(t("createRecipe.errTypeIngredient"));
+    if (!validAmount) {
+      setIngredientError(t("createRecipe.errIngredientGrams"));
       return;
     }
-
-    const { ingredient } = resolveIngredientByName(clean);
-    const g = Math.max(5, parseInt(ingGramsInput, 10) || ingredient.defaultServingGrams);
-
-    setSelectedIngredients((prev) => [...prev, { ingredient, grams: g }]);
+    setSelectedIngredients((prev) => [...prev, {
+      ingredient: {
+        ...ingredient,
+        id: `${ingredient.id}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      },
+      grams: enteredGrams,
+    }]);
     setIngNameInput("");
     setIngGramsInput("100");
   };
@@ -325,7 +288,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
       prev
         .map((item) =>
           item.ingredient.id === id
-            ? { ...item, grams: Math.max(0, item.grams + delta) }
+            ? { ...item, grams: Math.min(2000, Math.max(0, item.grams + delta)) }
             : item
         )
         .filter((item) => item.grams > 0)
@@ -348,18 +311,15 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
   };
 
   const handleUpdateStep = (idx: number, text: string) => {
-    setStepsTouched(true);
     setSteps((prev) => prev.map((s, i) => (i === idx ? text : s)));
   };
 
   const handleAddStep = () => {
-    setStepsTouched(true);
     setSteps((prev) => [...prev, ""]);
   };
 
   const handleRemoveStep = (idx: number) => {
     if (steps.length <= 1) return;
-    setStepsTouched(true);
     setSteps((prev) => prev.filter((_, i) => i !== idx));
   };
 
@@ -368,6 +328,10 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setErrorMsg(t("createRecipe.errTitle"));
+      return;
+    }
+    if (ingNameInput.trim()) {
+      setErrorMsg(t("createRecipe.errPendingIngredient"));
       return;
     }
     const validIngredients = selectedIngredients.filter((i) => i.grams > 0);
@@ -394,7 +358,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
       id: `custom-recipe-${Date.now()}`,
       title: cleanTitle,
       category,
-      calories: Math.max(10, calculatedTotal.calories),
+      calories: calculatedTotal.calories,
       prepTimeMinutes: Math.max(1, parseInt(prepTime, 10) || 15),
       difficulty,
       description: autoDescription,
@@ -409,12 +373,9 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
       },
       ingredients: validIngredients.map(({ ingredient, grams }) => ({
         name: ingredient.name,
-        amount: `${Math.round(grams / Math.max(1, servings))} g`,
+        amount: `${Number((grams / Math.max(1, servings)).toFixed(2))} g`,
       })),
-      instructions:
-        validSteps.length > 0
-          ? validSteps.map((text, idx) => ({ step: idx + 1, text }))
-          : [{ step: 1, text: t("createRecipe.fallbackStep") }],
+      instructions: validSteps.map((text, idx) => ({ step: idx + 1, text })),
       dietaryTags: ["Resep Saya", ...calculatedTotal.dietaryTags.slice(0, 3)],
       allergens: calculatedTotal.allergens,
     };
@@ -429,6 +390,14 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
       setIsSaving(false);
     }
     setTitle("");
+    setCategory("Lunch");
+    setPrepTime("15");
+    setDifficulty("Easy");
+    setServings(1);
+    setSelectedIngredients([]);
+    setIngNameInput("");
+    setIngGramsInput("100");
+    setSteps([""]);
     handleResetPhoto();
     setShowUrlInput(false);
     onRecipeCreated?.(newRecipe);
@@ -493,6 +462,13 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
           </AppText>
           <RingButton icon="close" onPress={onClose} accessibilityLabel={t("common.close")} />
         </View>
+        {errorMsg && (
+          <View className="px-4 py-2 bg-bad-soft">
+            <AppText accessibilityRole="alert" weight="semibold" className="text-[12.5px] text-bad">
+              {errorMsg}
+            </AppText>
+          </View>
+        )}
 
         <ScrollView
           style={{ flexShrink: 1, minHeight: 0 }}
@@ -504,14 +480,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
             paddingBottom: pinFooter ? 20 : bottomPadding + 12,
           }}
         >
-              {errorMsg && (
-                <View className="p-3 mb-4 rounded-2xl bg-bad-soft border border-bad/20">
-                  <AppText weight="semibold" className="text-[12.5px] text-bad text-center">
-                    {errorMsg}
-                  </AppText>
-                </View>
-              )}
-
               {/* 1. Foto / Gambar Resep + Ringkasan Nutrisi */}
               <View className="rounded-[20px] overflow-hidden border border-line bg-card-2 mb-4">
                 <View className="w-full h-[148px] bg-card relative overflow-hidden">
@@ -925,10 +893,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                       value={ingNameInput}
                       onChangeText={(txt) => {
                         setIngNameInput(txt);
+                        setIngredientError(null);
                         if (errorMsg) setErrorMsg(null);
                       }}
                       onSubmitEditing={() => handleAddTypedIngredient()}
                       placeholder={t("createRecipe.ingNamePlaceholder")}
+                      accessibilityLabel={t("createRecipe.ingNameA11y")}
                       placeholderTextColor="#8a948e"
                       className="min-h-[44px] text-[13px] text-ink"
                       style={{ fontFamily: "Urbanist-Medium", includeFontPadding: false, padding: 0, minHeight: 44 }}
@@ -938,8 +908,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                   <View className="w-[70px] h-11 bg-card-2 border border-line rounded-[13px] px-2 flex-row items-center justify-center">
                     <TextInput
                       value={ingGramsInput}
-                      onChangeText={(txt) => setIngGramsInput(txt.replace(/[^0-9]/g, ""))}
+                      onChangeText={(txt) => {
+                        setIngGramsInput(txt.replace(/[^0-9]/g, ""));
+                        setIngredientError(null);
+                      }}
                       keyboardType="numeric"
+                      accessibilityLabel={t("createRecipe.ingGramsA11y")}
                       placeholder="100"
                       placeholderTextColor="#8a948e"
                       className="flex-1 min-h-[44px] text-center text-[13px] text-ink"
@@ -960,17 +934,24 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                     <LineIcon name="plus" size={18} color="#ffffff" strokeWidth={2.4} />
                   </PressableScale>
                 </View>
+                {ingredientError && (
+                  <AppText accessibilityRole="alert" className="mt-2 text-xs text-bad">
+                    {ingredientError}
+                  </AppText>
+                )}
 
-                {liveTypedPreview && (
+                {(liveTypedPreview || inlineSuggestions.length > 0) && (
                   <View className="mt-2 bg-primary-light/60 border border-primary/20 rounded-[12px] px-3 py-2">
-                    <View className="flex-row items-center justify-between">
-                      <AppText weight="bold" className="text-[11.5px] text-primary-text" style={tnum}>
-                        {liveTypedPreview.calc.calories} kcal ({liveTypedPreview.grams}g)
-                      </AppText>
-                      <AppText weight="medium" className="text-[11px] text-ink-2" style={tnum}>
-                        {`${pShort} ${liveTypedPreview.calc.proteinGrams}g · ${cShort} ${liveTypedPreview.calc.carbsGrams}g · ${fShort} ${liveTypedPreview.calc.fatGrams}g`}
-                      </AppText>
-                    </View>
+                    {liveTypedPreview && (
+                      <View className="flex-row items-center justify-between">
+                        <AppText weight="bold" className="text-[11.5px] text-primary-text" style={tnum}>
+                          {liveTypedPreview.calories} kcal ({enteredGrams}g)
+                        </AppText>
+                        <AppText weight="medium" className="text-[11px] text-ink-2" style={tnum}>
+                          {`${pShort} ${liveTypedPreview.proteinGrams}g · ${cShort} ${liveTypedPreview.carbsGrams}g · ${fShort} ${liveTypedPreview.fatGrams}g`}
+                        </AppText>
+                      </View>
+                    )}
 
                     {inlineSuggestions.length > 0 && (
                       <ScrollView
@@ -982,13 +963,14 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
                         {inlineSuggestions.map((sug) => (
                           <PressableScale
                             key={sug.id}
+                            accessibilityRole="button"
                             onPress={() => handleAddTypedIngredient(sug)}
                             pressedScale={0.96}
                             className="min-h-[44px] px-3 py-2 rounded-full bg-card border border-line flex-row items-center gap-1"
                           >
                             <LineIcon name="plus" size={10} color="#0e7a52" />
                             <AppText weight="semibold" className="text-[11px] text-ink">
-                              {sug.name.split("(")[0].trim()}
+                              {sug.name}
                             </AppText>
                           </PressableScale>
                         ))}

@@ -89,6 +89,7 @@ describe("Shared food posts", () => {
     assert.equal((await page(member, { view: "mine", q: "goreng" })).posts[0].mine, true);
     assert.deepEqual((await page(chef, { view: "mine", q: "goreng" })).posts, []);
     assert.deepEqual((await page(chef, { view: "recipes", q: "goreng" })).posts, []);
+    assert.deepEqual((await page(chef, { view: "meals", q: "goreng" })).posts.map(p => p.id), [id]);
 
     const path = url + "/" + id;
     await request(app).delete(path).set(chef.auth).expect(404);
@@ -114,6 +115,8 @@ describe("Shared food posts", () => {
     assert.equal(result.canPublishTemplate, false);
     assert.deepEqual(result.posts.map(p => [p.id, p.chefTemplate]), [[body.id, true]]);
     assert.equal((await page(member, { view: "recipes", q: "kunyit" })).posts.length, 2);
+    assert.equal((await page(member, { view: "all", q: "kunyit" })).posts.length, 2);
+    assert.deepEqual((await page(member, { view: "meals", q: "kunyit" })).posts, []);
     try {
       delete process.env.BETTER_LIFE_CHEF_IDS;
       assert.deepEqual((await page(member, { view: "chef" })).posts, []);

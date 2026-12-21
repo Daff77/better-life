@@ -5,17 +5,25 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { FoodPostContent } from "@better-life/shared";
 import { AppText, Header, Input, PillButton, Segmented, ToggleSwitch } from "@/components/ui";
 import { AppButton } from "@/components/ui/AppButton";
+import type { FoodItem } from "@/data/mockRecipes";
 import { foodPostsApi } from "@/lib/api/foodPostsApi";
 import { accountRevision } from "@/lib/accountScope";
+import { parseLegacyIngredientName } from "@/lib/recipeIngredients";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
 
 interface FoodPostComposerProps {
   initialKind: FoodPostContent["kind"];
   canPublishTemplate: boolean;
+  sourceRecipe?: FoodItem;
   onCancel: () => void;
-  onPublished: () => void;
+  onPublished: (kind: FoodPostContent["kind"]) => void;
 }
+
+const MAX_PHOTO_LENGTH = 5_500_000;
+const MAX_TITLE_LENGTH = 120;
+const MAX_INGREDIENTS_LENGTH = 3000;
+const MAX_STEPS_LENGTH = 5000;
 
 function grams(text: string) {
   const decimal = text.trim().replace(",", ".");
@@ -30,11 +38,11 @@ function photoData(asset: ImagePicker.ImagePickerAsset, t: (key: TranslationKey)
     : bytes.startsWith("UklGR") ? "webp" : null;
   if (!type) throw new Error(t("community.composer.err.photoFormat"));
   const data = `data:image/${type};base64,${bytes}`;
-  if (data.length > 5_500_000) throw new Error(t("community.composer.err.photoSize"));
+  if (data.length > MAX_PHOTO_LENGTH) throw new Error(t("community.composer.err.photoSize"));
   return data;
 }
 
-export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, onPublished }: FoodPostComposerProps) {
+export function FoodPostComposer({ initialKind, canPublishTemplate, sourceRecipe, onCancel, onPublished }: FoodPostComposerProps) {
   const { t } = useTranslation();
   const kinds = [
     { value: "meal", label: t("community.composer.kindMeal") },
@@ -49,14 +57,25 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
   const insets = useSafeAreaInsets();
   const name = useAuthStore(state => state.user?.name);
   const [kind, setKind] = useState(initialKind);
-  const [photo, setPhoto] = useState("");
-  const [title, setTitle] = useState("");
+  const [photo, setPhoto] = useState(() => {
+    const uri = sourceRecipe?.imageUrl;
+    // Reuse saved image uploads, never a recipe cover URL.
+    return uri && uri.length <= MAX_PHOTO_LENGTH && /^data:image\/(jpeg|png|webp);base64,/.test(uri) ? uri : "";
+  });
+  const [title, setTitle] = useState(() => sourceRecipe?.title ?? "");
   const [caption, setCaption] = useState("");
-  const [serving, setServing] = useState("");
-  const [calories, setCalories] = useState("");
-  const [values, setValues] = useState({ proteinGrams: "", carbsGrams: "", fatGrams: "", fiberGrams: "" });
-  const [ingredients, setIngredients] = useState("");
-  const [steps, setSteps] = useState("");
+  const [serving, setServing] = useState(() => sourceRecipe ? t("community.composer.oneServing") : "");
+  const [calories, setCalories] = useState(() => sourceRecipe ? String(Math.round(sourceRecipe.calories)) : "");
+  const [values, setValues] = useState(() => ({
+    proteinGrams: sourceRecipe?.nutrition.proteinGrams?.toString() ?? "",
+    carbsGrams: sourceRecipe?.nutrition.carbsGrams?.toString() ?? "",
+    fatGrams: sourceRecipe?.nutrition.fatGrams?.toString() ?? "",
+    fiberGrams: sourceRecipe?.nutrition.fiberGrams?.toString() ?? "",
+  }));
+  const [ingredients, setIngredients] = useState(() => sourceRecipe?.ingredients.map(({ name, amount }) =>
+    [parseLegacyIngredientName(name).displayName, amount.trim()].filter(Boolean).join(" ")
+  ).join("\n") ?? "");
+  const [steps, setSteps] = useState(() => sourceRecipe?.instructions.map(({ text }) => text).join("\n") ?? "");
   const [chefTemplate, setChefTemplate] = useState(false);
   const [picking, setPicking] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -114,8 +133,13 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
       scroll.current?.scrollTo({ y: 0 });
       return;
     }
-    if (!title.trim()) return setError(t("community.composer.err.titleRequired"));
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return setError(t("community.composer.err.titleRequired"));
+    if (cleanTitle.length > MAX_TITLE_LENGTH) return setError(t("community.composer.err.titleLength", { limit: MAX_TITLE_LENGTH }));
     if (recipe && (!ingredients.trim() || !steps.trim())) return setError(t("community.composer.err.recipeFieldsRequired"));
+    if (recipe && (ingredients.trim().length > MAX_INGREDIENTS_LENGTH || steps.trim().length > MAX_STEPS_LENGTH)) {
+      return setError(t("community.composer.err.recipeFieldsLength"));
+    }
     if (!serving.trim()) return setError(t("community.composer.err.servingRequired"));
     const kcal = Number(calories);
     if (!/^\d+$/.test(calories.trim()) || kcal < 1 || kcal > 10_000) {
@@ -136,11 +160,11 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
     setError("");
     try {
       await foodPostsApi.publish({
-        kind, photo, title: title.trim(), caption: caption.trim(), serving: serving.trim(),
+        kind, photo, title: cleanTitle, caption: caption.trim(), serving: serving.trim(),
         calories: kcal, nutrition, chefTemplate: recipe && canPublishTemplate && chefTemplate,
         ingredients: recipe ? ingredients.trim() : "", steps: recipe ? steps.trim() : "",
       });
-      if (revision.current === accountRevision()) onPublished();
+      if (revision.current === accountRevision()) onPublished(kind);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("community.composer.err.publishFailed"));
       locked.current = false;
@@ -150,17 +174,17 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
 
   return (
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Header title={t("community.composer.title")} onBack={publishing ? undefined : onCancel} />
+      <Header title={t(recipe ? "community.shareRecipe" : "community.composer.title")} onBack={publishing ? undefined : onCancel} />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 24 }}>
-        <Segmented options={kinds} value={kind} stretch accessibilityLabel={t("community.composer.kindA11y")}
+        {!sourceRecipe && <Segmented options={kinds} value={kind} stretch accessibilityLabel={t("community.composer.kindA11y")}
           onChange={value => {
             if (!busy) {
               setKind(value);
               setChefTemplate(false);
               setError("");
             }
-          }} />
+          }} />}
         <View className="gap-3 my-4">
           {photo ? (
             <Image source={{ uri: photo }} resizeMode="contain" accessibilityLabel={t("community.composer.photoSelectedA11y")}
@@ -174,15 +198,15 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
           </View>
           {!!photoError && <AppText accessibilityRole="alert" className="text-bad">{photoError}</AppText>}
         </View>
-        <Input label={t("community.composer.foodName")} value={title} onChangeText={setTitle} maxLength={120} editable={!publishing} />
+        <Input label={t("community.composer.foodName")} value={title} onChangeText={setTitle} maxLength={MAX_TITLE_LENGTH} editable={!publishing} />
         <Input label={t("community.composer.caption")} value={caption} onChangeText={setCaption} maxLength={1200}
           multiline textAlignVertical="top" editable={!publishing} />
         {recipe && (
           <>
-            <Input label={t("community.composer.ingredients")} value={ingredients} onChangeText={setIngredients} maxLength={3000}
+            <Input label={t("community.composer.ingredients")} value={ingredients} onChangeText={setIngredients} maxLength={MAX_INGREDIENTS_LENGTH}
               multiline textAlignVertical="top" style={{ minHeight: 88 }} editable={!publishing}
               placeholder={t("community.composer.ingredientsPlaceholder")} />
-            <Input label={t("community.composer.steps")} value={steps} onChangeText={setSteps} maxLength={5000}
+            <Input label={t("community.composer.steps")} value={steps} onChangeText={setSteps} maxLength={MAX_STEPS_LENGTH}
               multiline textAlignVertical="top" style={{ minHeight: 108 }} editable={!publishing}
               placeholder={t("community.composer.stepsPlaceholder")} />
           </>

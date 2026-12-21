@@ -33,7 +33,7 @@ import {
   IngredientThumb,
   SURFACE_SHADOW,
 } from "@/components/ui";
-import { getMealLogImage } from "@/constants/Assets";
+import { Mascot } from "@/components/ui/Mascot";
 import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
 import { useRecipe } from "@/hooks/useRecipesQuery";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -299,8 +299,8 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     () =>
       recipe?.imageUrl && !heroImgFailed
         ? { uri: recipe.imageUrl }
-        : getMealLogImage(recipe?.category || recipe?.svgIcon),
-    [recipe?.imageUrl, heroImgFailed, recipe?.category, recipe?.svgIcon]
+        : null,
+    [recipe?.imageUrl, heroImgFailed]
   );
 
   const effectiveDraft = useMemo(
@@ -606,17 +606,30 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
         <View className="flex-col lg:flex-row lg:gap-5 mt-1">
           {/* Left Column: Hero Art + Cost + Nutrition + Safety + Desktop Action */}
           <FadeInView index={0} className="w-full lg:w-5/12 gap-4 mb-4 lg:mb-0">
+            {isCustomRecipe && canCook && (
+              <View className="items-start">
+                <PillButton
+                  label={t("community.shareRecipe")}
+                  icon="send"
+                  variant="soft"
+                  onPress={() => router.push({
+                    pathname: "/(app)/food-posts",
+                    params: { view: "recipes", shareRecipeId: recipe.id },
+                  })}
+                />
+              </View>
+            )}
             <Surface noPadding className="overflow-hidden">
               <View className="w-full h-56 sm:h-64 lg:h-72 bg-[#f0f4f1] items-center justify-center relative overflow-hidden">
-                <Image
-                  source={heroImageSource}
-                  style={HERO_IMAGE_STYLE}
-                  resizeMode="cover"
-                  fadeDuration={ANDROID_ZERO_FADE}
-                  onError={() => {
-                    if (recipe?.imageUrl) setHeroImgFailed(true);
-                  }}
-                />
+                {heroImageSource ? (
+                  <Image
+                    source={heroImageSource}
+                    style={HERO_IMAGE_STYLE}
+                    resizeMode="cover"
+                    fadeDuration={ANDROID_ZERO_FADE}
+                    onError={() => setHeroImgFailed(true)}
+                  />
+                ) : <Mascot pose="bowl" size={92} />}
 
                 <View className="absolute top-3.5 left-3.5 right-3.5 flex-row items-center gap-1.5 flex-wrap">
                   <StatusPill
@@ -905,6 +918,9 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     />
                   ) : null}
 
+                  {recipe.instructions.length === 0 && (
+                    <AppText className="text-sm text-muted">{t("cooking.detail.emptySteps")}</AppText>
+                  )}
                   {recipe.instructions.map((step) => {
                     const stepMins = canCook && timersHydrated ? getStepDurationMinutes(step) : null;
                     const stepTimerId = getStepTimerId(recipe.id, step.step);

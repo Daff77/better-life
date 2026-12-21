@@ -16,6 +16,7 @@ import {
 } from "@/constants/AnimationTokens";
 import { AnimatedPressable, type InteropAnimatedPressableProps } from "@/lib/nativewindInterop";
 import { LineIcon, type LineIconProps } from "./LineIcon";
+import { webPressableState } from "./PressableScale";
 
 const easeOut = Easing.bezier(...MotionCurves.out);
 
@@ -41,6 +42,7 @@ export function MealPressable({
 
   return (
     <AnimatedPressable
+      {...webPressableState(props)}
       {...props}
       disabled={disabled}
       className={`${Platform.OS === "web" ? "cursor-pointer select-none" : ""} ${className ?? ""}`}

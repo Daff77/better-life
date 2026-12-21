@@ -19,6 +19,17 @@ export interface PressableScaleProps extends Omit<PressableProps, "style"> {
   hoverScale?: number;
 }
 
+// React Native Web expects the corresponding ARIA props for these states.
+export function webPressableState({ accessibilityRole: role, accessibilityState: state }: PressableProps) {
+  if (Platform.OS !== "web" || !state) return undefined;
+  return {
+    "aria-expanded": state.expanded,
+    "aria-checked": state.checked ?? (role === "radio" ? state.selected : undefined),
+    "aria-selected": role === "tab" ? state.selected : undefined,
+    "aria-pressed": role === "button" ? state.selected : undefined,
+  };
+}
+
 /**
  * Lightweight tactile press wrapper using native Pressable states directly
  * with zero per-item Reanimated worklet allocation for instant 60fps response.
@@ -47,6 +58,7 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
             }
           : null,
       ]}
+      {...webPressableState(props)}
       {...props}
     >
       {children}

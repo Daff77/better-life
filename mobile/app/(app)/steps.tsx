@@ -77,7 +77,11 @@ export default function StepsScreen() {
       : t("steps.providerWeb");
 
   const permissionStatusText =
-    status === "tracking"
+    Platform.OS === "web"
+      ? t("steps.statusWeb")
+      : status === "build-required"
+      ? t("steps.statusUnavailable")
+      : status === "tracking"
       ? t("steps.statusTracking")
       : status === "history-only"
       ? t("steps.statusHistoryOnly")
@@ -211,32 +215,33 @@ export default function StepsScreen() {
           </AppText>
           <ListRow
             first
+            last={Platform.OS === "web"}
             leading={<RowIcon icon="steps" tone="green" />}
             title={t("steps.sourceTitle")}
             caption={sensorProviderLabel}
           />
-          <ListRow
-            leading={<RowIcon icon="shield" tone={active ? "accent" : "plain"} />}
-            title={t("steps.permStatusTitle")}
-            caption={permissionStatusText}
-          />
-          <ListRow
-            last
-            onPress={() => {
-              setSettingsError(null);
-              if (Platform.OS === "web") {
-                setSettingsError(t("steps.webSettingsHint"));
-                return;
-              }
-              void Linking.openSettings().catch(() =>
-                setSettingsError(t("steps.errOpenSettings"))
-              );
-            }}
-            accessibilityLabel={t("steps.systemSettingsA11y")}
-            leading={<RowIcon icon="settings" tone="plain" />}
-            title={t("steps.systemSettingsTitle")}
-            trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
-          />
+          {Platform.OS !== "web" && (
+            <>
+              <ListRow
+                leading={<RowIcon icon="shield" tone={active ? "accent" : "plain"} />}
+                title={t("steps.permStatusTitle")}
+                caption={permissionStatusText}
+              />
+              <ListRow
+                last
+                onPress={() => {
+                  setSettingsError(null);
+                  void Linking.openSettings().catch(() =>
+                    setSettingsError(t("steps.errOpenSettings"))
+                  );
+                }}
+                accessibilityLabel={t("steps.systemSettingsA11y")}
+                leading={<RowIcon icon="settings" tone="plain" />}
+                title={t("steps.systemSettingsTitle")}
+                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+              />
+            </>
+          )}
         </Surface>
       </ScrollView>
     </ScreenWrapper>
