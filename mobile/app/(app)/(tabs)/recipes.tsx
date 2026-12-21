@@ -24,8 +24,7 @@ import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { Entitlement, isEntitled } from "@/lib/subscriptionDomain";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
-import { MealLogImages } from "@/constants/Assets";
-import { resolveRecipeDisplayImageUrl } from "@/lib/catalogImage";
+import { MealCategoryIllustrations } from "@/constants/Assets";
 import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
@@ -80,11 +79,7 @@ const RecipeListItem: React.FC<{
           proteinGrams={recipe.nutrition?.proteinGrams}
           carbsGrams={recipe.nutrition?.carbsGrams}
           fatGrams={recipe.nutrition?.fatGrams}
-          imageUrl={resolveRecipeDisplayImageUrl({
-            id: recipe.id,
-            imageUrl: recipe.imageUrl,
-            isCustom,
-          })}
+          imageUrl={recipe.imageUrl}
           isPremium={isPremiumRecipe}
           isLocked={isLocked}
           isCustom={isCustom}
@@ -162,31 +157,31 @@ export default function RecipesScreen() {
         id: "Breakfast",
         label: mealLabel("Breakfast", language),
         subtitle: t("meals.catSub.breakfast"),
-        image: MealLogImages.Breakfast,
+        image: MealCategoryIllustrations.Breakfast,
       },
       {
         id: "Lunch",
         label: mealLabel("Lunch", language),
         subtitle: t("meals.catSub.lunch"),
-        image: MealLogImages.Lunch,
+        image: MealCategoryIllustrations.Lunch,
       },
       {
         id: "Dinner",
         label: mealLabel("Dinner", language),
         subtitle: t("meals.catSub.dinner"),
-        image: MealLogImages.Dinner,
+        image: MealCategoryIllustrations.Dinner,
       },
       {
         id: "Snack",
         label: mealLabel("Snack", language),
         subtitle: t("meals.catSub.snack"),
-        image: MealLogImages.Snacks,
+        image: MealCategoryIllustrations.Snacks,
       },
       {
         id: "Drink",
         label: mealLabel("Drink", language),
         subtitle: t("meals.catSub.drink"),
-        image: MealLogImages.Drinks,
+        image: MealCategoryIllustrations.Drinks,
       },
     ],
     [language, t]

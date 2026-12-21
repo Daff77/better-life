@@ -60,8 +60,7 @@ import {
 import { ActivityMetricsGrid } from "@/components/dashboard/ActivityMetricsGrid";
 import { MealPressable } from "@/components/ui/MealFeedback";
 import { Colors } from "@/constants/DesignTokens";
-import { MealLogImages, getMealLogImage } from "@/constants/Assets";
-import { resolveRecipeDisplayImageUrl } from "@/lib/catalogImage";
+import { MealCategoryIllustrations, MealLogImages, getMealLogImage } from "@/constants/Assets";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import type { FoodItem } from "@/lib/schemas";
 import { useRecipes } from "@/hooks/useRecipesQuery";
@@ -172,7 +171,7 @@ export default function HomeScreen() {
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
   const favoriteIdSet = useMemo(() => new Set(favorites.map((f) => f.itemId)), [favorites]);
 
-  const { data: recipes, customIds, refetch: refetchRecipes } = useRecipes();
+  const { data: recipes, refetch: refetchRecipes } = useRecipes();
   const suggestions = useMemo(
     () => filterEligibleRecipes(recipes, {
       allergies: personalization.allergies,
@@ -285,7 +284,7 @@ export default function HomeScreen() {
         subtitle: t("home.slot.breakfastSub"),
         icon: "sunrise",
         legacyIcon: "Breakfast",
-        illustration: MealLogImages.Breakfast,
+        illustration: MealCategoryIllustrations.Breakfast,
         accentBg: "#fff3da",
       },
       {
@@ -294,7 +293,7 @@ export default function HomeScreen() {
         subtitle: t("home.slot.lunchSub"),
         icon: "sun",
         legacyIcon: "Lunch",
-        illustration: MealLogImages.Lunch,
+        illustration: MealCategoryIllustrations.Lunch,
         accentBg: "#e5f5eb",
       },
       {
@@ -303,7 +302,7 @@ export default function HomeScreen() {
         subtitle: t("home.slot.dinnerSub"),
         icon: "moon",
         legacyIcon: "Dinner",
-        illustration: MealLogImages.Dinner,
+        illustration: MealCategoryIllustrations.Dinner,
         accentBg: "#edf0fa",
       },
       {
@@ -312,7 +311,7 @@ export default function HomeScreen() {
         subtitle: t("home.slot.snackSub"),
         icon: "apple",
         legacyIcon: "Snacks",
-        illustration: MealLogImages.Snacks,
+        illustration: MealCategoryIllustrations.Snacks,
         accentBg: "#f0f5df",
       },
     ],
@@ -900,7 +899,7 @@ export default function HomeScreen() {
           >
             <View className="w-[68px] h-[52px] rounded-[12px] overflow-hidden bg-card-2 relative flex-shrink-0">
               <Image
-                source={MealLogImages.Drinks}
+                source={MealCategoryIllustrations.Drinks}
                 style={FULL_IMAGE_STYLE}
                 resizeMode="cover"
                 fadeDuration={ANDROID_ZERO_FADE}
@@ -977,12 +976,7 @@ export default function HomeScreen() {
               const matchedRecipe = recipes.find(
                 (r) => r.id === item.mealId || r.title.toLowerCase() === item.title.toLowerCase()
               );
-              const rawPhotoUrl = (item as any).imageUrl || matchedRecipe?.imageUrl;
-              const photoUrl = resolveRecipeDisplayImageUrl({
-                id: matchedRecipe?.id ?? item.mealId,
-                imageUrl: rawPhotoUrl,
-                isCustom: matchedRecipe ? customIds.has(matchedRecipe.id) : undefined,
-              });
+              const photoUrl = (item as any).imageUrl || matchedRecipe?.imageUrl;
               const isDrinkEntry =
                 item.mealId === "custom-drink" ||
                 /minum|jus|smoothie|kopi|teh|susu|infused|matcha|kelapa|latte|sparkler/i.test(item.title);
@@ -1181,11 +1175,7 @@ export default function HomeScreen() {
               description={meal.description}
               prepTimeMinutes={meal.prepTimeMinutes}
               estimatedCostIdr={meal.estimatedCostIdr}
-              imageUrl={resolveRecipeDisplayImageUrl({
-                id: meal.id,
-                imageUrl: meal.imageUrl,
-                isCustom: customIds.has(meal.id),
-              })}
+              imageUrl={meal.imageUrl}
               isFavorite={favoriteIdSet.has(meal.id)}
               onToggleFavorite={() => void toggleFavorite(meal)}
               showLogButton

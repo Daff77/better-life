@@ -34,8 +34,6 @@ import {
   SURFACE_SHADOW,
 } from "@/components/ui";
 import { Mascot } from "@/components/ui/Mascot";
-import { getMealIllustration } from "@/constants/Assets";
-import { resolveRecipeDisplayImageUrl } from "@/lib/catalogImage";
 import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
 import { useRecipe } from "@/hooks/useRecipesQuery";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -297,24 +295,12 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     [canCook, maybeEnsureTimerNotificationPermission, recipe?.id, startOrToggleStepTimer, timers]
   );
 
-  const heroImageUrl = useMemo(
-    () =>
-      resolveRecipeDisplayImageUrl({
-        id: recipe?.id,
-        imageUrl: recipe?.imageUrl,
-        isCustom: isCustomRecipe,
-      }),
-    [recipe?.id, recipe?.imageUrl, isCustomRecipe]
-  );
-
   const heroImageSource = useMemo(
     () =>
-      heroImageUrl && !heroImgFailed
-        ? { uri: heroImageUrl }
-        : recipe
-        ? getMealIllustration(recipe.category)
+      recipe?.imageUrl && !heroImgFailed
+        ? { uri: recipe.imageUrl }
         : null,
-    [heroImageUrl, heroImgFailed, recipe]
+    [recipe?.imageUrl, heroImgFailed]
   );
 
   const effectiveDraft = useMemo(
@@ -647,9 +633,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     style={HERO_IMAGE_STYLE}
                     resizeMode="cover"
                     fadeDuration={ANDROID_ZERO_FADE}
-                    onError={() => {
-                      if (heroImageUrl) setHeroImgFailed(true);
-                    }}
+                    onError={() => setHeroImgFailed(true)}
                   />
                 ) : <Mascot pose="bowl" size={92} />}
 

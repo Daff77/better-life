@@ -10,8 +10,8 @@ import {
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
+import { Mascot } from "./Mascot";
 import { SURFACE_SHADOW, StatusPill, RingButton } from "./Surface";
-import { getMealIllustration } from "@/constants/Assets";
 import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
 import { useTranslation } from "@/lib/i18n";
 
@@ -68,10 +68,8 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   }, [imageUrl, imageSource]);
 
   const effectiveImageSource = useMemo(
-    () =>
-      imageSource ??
-      (imageUrl && !imgFailed ? { uri: imageUrl } : getMealIllustration(category)),
-    [imageSource, imageUrl, imgFailed, category]
+    () => imgFailed ? null : imageSource ?? (imageUrl ? { uri: imageUrl } : null),
+    [imageSource, imageUrl, imgFailed]
   );
 
   const hasMacros =
@@ -93,17 +91,15 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
       })}
     >
       <View className="h-[154px] w-full bg-card-2 items-center justify-center flex-shrink-0">
-        <Image
-          source={effectiveImageSource}
-          style={FULL_IMAGE_STYLE}
-          resizeMode="cover"
-          fadeDuration={ANDROID_ZERO_FADE}
-          onError={() => {
-            if (imageUrl && !imageSource) {
-              setImgFailed(true);
-            }
-          }}
-        />
+        {effectiveImageSource ? (
+          <Image
+            source={effectiveImageSource}
+            style={FULL_IMAGE_STYLE}
+            resizeMode="cover"
+            fadeDuration={ANDROID_ZERO_FADE}
+            onError={() => setImgFailed(true)}
+          />
+        ) : <Mascot pose="bowl" size={72} />}
 
         {isCustom === false && (
           <View className="absolute top-3 right-3 w-6 h-6 rounded-full bg-primary border border-white items-center justify-center">

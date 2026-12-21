@@ -536,6 +536,14 @@ export const MascotImages = {
 } as const;
 
 export const MealLogImages = {
+  Breakfast: require("../assets/images/meal-photos/breakfast.jpg"),
+  Lunch: require("../assets/images/meal-photos/lunch.jpg"),
+  Dinner: require("../assets/images/meal-photos/dinner.jpg"),
+  Snacks: require("../assets/images/meal-photos/snacks.jpg"),
+  Drinks: require("../assets/images/meal-photos/drinks.jpg"),
+} as const;
+
+export const MealCategoryIllustrations = {
   Breakfast: require("../assets/images/dashboard-meals/breakfast.png"),
   Lunch: require("../assets/images/dashboard-meals/lunch.png"),
   Dinner: require("../assets/images/dashboard-meals/dinner.png"),

@@ -33,8 +33,7 @@ import { useFavoritesStore, favoriteToFoodItem } from "@/stores/useFavoritesStor
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
-import { MealLogImages } from "@/constants/Assets";
-import { resolveRecipeDisplayImageUrl } from "@/lib/catalogImage";
+import { MealCategoryIllustrations } from "@/constants/Assets";
 import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
@@ -55,7 +54,6 @@ const mealKeyExtractor = (item: FoodItem) => item.id;
 
 const MealListItem: React.FC<{
   meal: FoodItem;
-  isCustom?: boolean;
   useRowCards: boolean;
   numColumns: number;
   isFavorite: boolean;
@@ -65,7 +63,6 @@ const MealListItem: React.FC<{
 }> = React.memo(
   ({
     meal,
-    isCustom,
     useRowCards,
     numColumns,
     isFavorite,
@@ -76,11 +73,6 @@ const MealListItem: React.FC<{
     const handleToggle = useCallback(() => onToggleFavorite(meal), [onToggleFavorite, meal]);
     const handleLog = useCallback(() => onOpenLogModal(meal), [onOpenLogModal, meal]);
     const handlePress = useCallback(() => onOpenDetail(meal.id), [onOpenDetail, meal.id]);
-    const displayImageUrl = resolveRecipeDisplayImageUrl({
-      id: meal.id,
-      imageUrl: meal.imageUrl,
-      isCustom,
-    });
 
     if (useRowCards) {
       return (
@@ -93,7 +85,7 @@ const MealListItem: React.FC<{
             description={meal.description}
             prepTimeMinutes={meal.prepTimeMinutes}
             estimatedCostIdr={meal.estimatedCostIdr}
-            imageUrl={displayImageUrl}
+            imageUrl={meal.imageUrl}
             isFavorite={isFavorite}
             onToggleFavorite={handleToggle}
             showLogButton
@@ -114,7 +106,7 @@ const MealListItem: React.FC<{
           description={meal.description}
           prepTimeMinutes={meal.prepTimeMinutes}
           estimatedCostIdr={meal.estimatedCostIdr}
-          imageUrl={displayImageUrl}
+          imageUrl={meal.imageUrl}
           isFavorite={isFavorite}
           onToggleFavorite={handleToggle}
           showLogButton
@@ -136,7 +128,7 @@ export default function MealsScreen() {
   const useRowCards = width < 640;
   const numColumns = useRowCards ? 1 : width >= 1280 ? 4 : width >= 1024 ? 3 : 2;
   const isPremium = useSubscriptionStore((state) => state.isPremium);
-  const { data: recipes = [], customIds, isLoading, isRefetching, isError, refetch } = useRecipes();
+  const { data: recipes = [], isLoading, isRefetching, isError, refetch } = useRecipes();
   const { slot: slotParam } = useLocalSearchParams<{ slot?: string }>();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<string>("Semua");
@@ -189,11 +181,11 @@ export default function MealsScreen() {
 
   const illustratedSlots = useMemo(
     () => [
-      { id: "Breakfast", label: mealLabel("Breakfast", language), subtitle: t("meals.catSub.breakfast"), image: MealLogImages.Breakfast },
-      { id: "Lunch", label: mealLabel("Lunch", language), subtitle: t("meals.catSub.lunch"), image: MealLogImages.Lunch },
-      { id: "Dinner", label: mealLabel("Dinner", language), subtitle: t("meals.catSub.dinner"), image: MealLogImages.Dinner },
-      { id: "Snack", label: mealLabel("Snack", language), subtitle: t("meals.catSub.snack"), image: MealLogImages.Snacks },
-      { id: "Drink", label: mealLabel("Drink", language), subtitle: t("meals.catSub.drink"), image: MealLogImages.Drinks },
+      { id: "Breakfast", label: mealLabel("Breakfast", language), subtitle: t("meals.catSub.breakfast"), image: MealCategoryIllustrations.Breakfast },
+      { id: "Lunch", label: mealLabel("Lunch", language), subtitle: t("meals.catSub.lunch"), image: MealCategoryIllustrations.Lunch },
+      { id: "Dinner", label: mealLabel("Dinner", language), subtitle: t("meals.catSub.dinner"), image: MealCategoryIllustrations.Dinner },
+      { id: "Snack", label: mealLabel("Snack", language), subtitle: t("meals.catSub.snack"), image: MealCategoryIllustrations.Snacks },
+      { id: "Drink", label: mealLabel("Drink", language), subtitle: t("meals.catSub.drink"), image: MealCategoryIllustrations.Drinks },
     ],
     [language, t]
   );
@@ -349,7 +341,6 @@ export default function MealsScreen() {
     ({ item: meal }: { item: FoodItem }) => (
       <MealListItem
         meal={meal}
-        isCustom={recipeIds.has(meal.id) ? customIds.has(meal.id) : undefined}
         useRowCards={useRowCards}
         numColumns={numColumns}
         isFavorite={favoriteIdSet.has(meal.id)}
@@ -358,7 +349,7 @@ export default function MealsScreen() {
         onOpenDetail={recipeIds.has(meal.id) ? handleOpenDetail : () => handleOpenLogModal(meal)}
       />
     ),
-    [customIds, useRowCards, numColumns, favoriteIdSet, handleToggleFavorite, handleOpenLogModal, handleOpenDetail, recipeIds]
+    [useRowCards, numColumns, favoriteIdSet, handleToggleFavorite, handleOpenLogModal, handleOpenDetail, recipeIds]
   );
 
   const listHeader = useMemo(() => (

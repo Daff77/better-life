@@ -2,17 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  isCatalogRecipeId,
-  isUserUploadedImageUri,
-  resolveMealImageKey,
-  resolveRecipeDisplayImageUrl,
-} from "../catalogImage";
-import { MOCK_RECIPES } from "../../data/mockRecipes";
+import { resolveMealImageKey } from "../catalogImage";
 
 const MOBILE_ROOT = path.resolve(__dirname, "../..");
 
-test("resolveMealImageKey maps EN/ID meal slots, drinks, and smoothies to dashboard-meals keys", () => {
+function collectSourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...collectSourceFiles(full));
+    } else if (/\.(ts|tsx)$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+test("resolveMealImageKey maps EN/ID meal slots, drinks, and smoothies to meal image keys", () => {
   assert.equal(resolveMealImageKey(undefined), "Breakfast");
   assert.equal(resolveMealImageKey(""), "Breakfast");
   assert.equal(resolveMealImageKey("Breakfast"), "Breakfast");
@@ -32,99 +39,45 @@ test("resolveMealImageKey maps EN/ID meal slots, drinks, and smoothies to dashbo
   assert.equal(resolveMealImageKey("Hidrasi"), "Drinks");
 });
 
-test("isCatalogRecipeId recognizes all built-in mock recipes and excludes custom/community IDs", () => {
-  assert.equal(MOCK_RECIPES.length, 19);
-  for (const recipe of MOCK_RECIPES) {
-    assert.equal(isCatalogRecipeId(recipe.id), true, `Expected ${recipe.id} to be catalog`);
-  }
-  assert.equal(isCatalogRecipeId("custom-recipe-1700000000000"), false);
-  assert.equal(isCatalogRecipeId("post-abc123"), false);
-  assert.equal(isCatalogRecipeId(null), false);
-});
+test("Assets.tsx uses meal-photos for fallbacks and reserves dashboard-meals for MealCategoryIllustrations", () => {
+  const assetsSource = fs.readFileSync(path.join(MOBILE_ROOT, "constants/Assets.tsx"), "utf8");
 
-test("isUserUploadedImageUri preserves local device uploads and data image URIs", () => {
-  assert.equal(isUserUploadedImageUri("file:///data/user/0/app/cache/meal.jpg"), true);
-  assert.equal(isUserUploadedImageUri("content://media/external/images/media/42"), true);
-  assert.equal(isUserUploadedImageUri("ph://ABCDEF-1234/L0/001"), true);
-  assert.equal(isUserUploadedImageUri("data:image/jpeg;base64,/9j/4AAQSkZJRg=="), true);
-  assert.equal(isUserUploadedImageUri("https://images.unsplash.com/photo-123"), false);
-  assert.equal(isUserUploadedImageUri("https://cdn.example.com/user.jpg"), false);
-});
-
-test("resolveRecipeDisplayImageUrl uses local artwork for catalog recipes while preserving user/community photos", () => {
-  const catalogUrl = "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=800&q=80";
-
-  // Catalog recipes drop their remote cover URL so UI falls back to dashboard-meals artwork.
-  for (const recipe of MOCK_RECIPES) {
-    assert.equal(
-      resolveRecipeDisplayImageUrl({ id: recipe.id, imageUrl: recipe.imageUrl }),
-      undefined,
-      `Catalog recipe ${recipe.id} must resolve to local artwork`
+  const mealLogMatch = assetsSource.match(/export const MealLogImages = \{[\s\S]*?\} as const;/);
+  assert.ok(mealLogMatch, "Assets.tsx must export MealLogImages");
+  const expectedPhotos = [
+    "breakfast.jpg",
+    "lunch.jpg",
+    "dinner.jpg",
+    "snacks.jpg",
+    "drinks.jpg",
+  ];
+  for (const file of expectedPhotos) {
+    assert.ok(
+      mealLogMatch[0].includes(`../assets/images/meal-photos/${file}`),
+      `MealLogImages must require meal-photos/${file}`
+    );
+    assert.ok(
+      fs.existsSync(path.join(MOBILE_ROOT, "assets/images/meal-photos", file)),
+      `meal-photos/${file} must exist on disk`
     );
   }
+  assert.equal(mealLogMatch[0].includes("dashboard-meals/"), false);
 
-  // Server catalog recipes not present in MOCK_RECIPES also use local artwork when isCustom is false.
-  assert.equal(
-    resolveRecipeDisplayImageUrl({
-      id: "server-only-catalog-recipe",
-      imageUrl: catalogUrl,
-      isCustom: false,
-    }),
-    undefined
+  const categoryMatch = assetsSource.match(
+    /export const MealCategoryIllustrations = \{[\s\S]*?\} as const;/
   );
-
-  // Empty / whitespace imageUrl resolves to undefined.
-  assert.equal(resolveRecipeDisplayImageUrl({ id: "custom-recipe-1", imageUrl: "   " }), undefined);
-
-  // Personal recipes (isCustom or custom-recipe-* ID) keep their photo URL.
-  assert.equal(
-    resolveRecipeDisplayImageUrl({ id: "custom-recipe-1", imageUrl: "https://cdn.example.com/my-dish.jpg" }),
-    "https://cdn.example.com/my-dish.jpg"
-  );
-  assert.equal(
-    resolveRecipeDisplayImageUrl({ id: "grilled-salmon", imageUrl: catalogUrl, isCustom: true }),
-    catalogUrl
-  );
-
-  // Community post entries keep their imageUrl.
-  assert.equal(
-    resolveRecipeDisplayImageUrl({ id: "post-xyz", imageUrl: "https://cdn.example.com/community.jpg" }),
-    "https://cdn.example.com/community.jpg"
-  );
-
-  // Direct user upload URIs are always preserved even if paired with a catalog meal ID.
-  const dataUri = "data:image/png;base64,iVBORw0KGgo=";
-  assert.equal(
-    resolveRecipeDisplayImageUrl({ id: "grilled-salmon", imageUrl: dataUri }),
-    dataUri
-  );
-  const localUri = "file:///storage/emulated/0/DCIM/meal.jpg";
-  assert.equal(
-    resolveRecipeDisplayImageUrl({ id: "chicken-bowl", imageUrl: localUri }),
-    localUri
-  );
-
-  // Non-catalog URLs (e.g. external favorites) are preserved.
-  assert.equal(
-    resolveRecipeDisplayImageUrl({ id: "ext-fav-1", imageUrl: "https://cdn.example.com/salad.jpg" }),
-    "https://cdn.example.com/salad.jpg"
-  );
-});
-
-test("Assets.tsx uses dashboard-meals as the single source of truth and all five files exist", () => {
-  const assetsSource = fs.readFileSync(path.join(MOBILE_ROOT, "constants/Assets.tsx"), "utf8");
-  const expectedFiles = [
+  assert.ok(categoryMatch, "Assets.tsx must export MealCategoryIllustrations");
+  const expectedIllustrations = [
     "breakfast.png",
     "lunch.png",
     "dinner.png",
     "snacks.png",
     "drinks.jpg",
   ];
-
-  for (const file of expectedFiles) {
+  for (const file of expectedIllustrations) {
     assert.ok(
-      assetsSource.includes(`../assets/images/dashboard-meals/${file}`),
-      `Assets.tsx must require dashboard-meals/${file}`
+      categoryMatch[0].includes(`../assets/images/dashboard-meals/${file}`),
+      `MealCategoryIllustrations must require dashboard-meals/${file}`
     );
     assert.ok(
       fs.existsSync(path.join(MOBILE_ROOT, "assets/images/dashboard-meals", file)),
@@ -132,32 +85,113 @@ test("Assets.tsx uses dashboard-meals as the single source of truth and all five
     );
   }
 
-  assert.equal(assetsSource.includes("assets/images/meal-photos/"), false);
   assert.equal(assetsSource.includes("assets/images/meals/"), false);
 });
 
-test("RecipeCard, recipe-detail, recipes, meals, index, MealLogModal, and meal-planner wire local catalog artwork", () => {
+test("dashboard-meals illustrations are only used in top category navigation on Jurnal, Catat Makan, and Resep", () => {
+  const allowedCategoryFiles = new Set([
+    path.normalize("app/(app)/(tabs)/index.tsx"),
+    path.normalize("app/(app)/(tabs)/meals.tsx"),
+    path.normalize("app/(app)/(tabs)/recipes.tsx"),
+  ]);
+
   const files = [
-    "components/ui/RecipeCard.tsx",
-    "app/(app)/recipe-detail.tsx",
-    "app/(app)/(tabs)/recipes.tsx",
-    "app/(app)/(tabs)/meals.tsx",
-    "app/(app)/(tabs)/index.tsx",
-    "components/ui/MealLogModal.tsx",
-    "app/(app)/meal-planner.tsx",
+    ...collectSourceFiles(path.join(MOBILE_ROOT, "app")),
+    ...collectSourceFiles(path.join(MOBILE_ROOT, "components")),
   ];
 
-  for (const rel of files) {
-    const content = fs.readFileSync(path.join(MOBILE_ROOT, rel), "utf8");
-    assert.ok(
-      content.includes("resolveRecipeDisplayImageUrl") || content.includes("getMealIllustration"),
-      `${rel} must use local catalog artwork resolution`
+  for (const file of files) {
+    const rel = path.normalize(path.relative(MOBILE_ROOT, file));
+    const source = fs.readFileSync(file, "utf8");
+    const usesCategoryArt =
+      source.includes("MealCategoryIllustrations") || source.includes("dashboard-meals");
+
+    if (allowedCategoryFiles.has(rel)) {
+      assert.equal(
+        usesCategoryArt,
+        true,
+        `${rel} must use MealCategoryIllustrations for top category navigation`
+      );
+    } else {
+      assert.equal(
+        usesCategoryArt,
+        false,
+        `${rel} must not use dashboard-meals illustrations outside top category navigation`
+      );
+    }
+
+    assert.equal(
+      source.includes("resolveRecipeDisplayImageUrl"),
+      false,
+      `${rel} must not strip catalog recipe photos`
     );
   }
+});
 
+test("Recipe catalog card/detail, journal entries, suggestions, modal, and planner preserve real photo URLs", () => {
   const recipeCardSource = fs.readFileSync(
     path.join(MOBILE_ROOT, "components/ui/RecipeCard.tsx"),
     "utf8"
   );
-  assert.equal(recipeCardSource.includes("<Mascot"), false);
+  assert.ok(recipeCardSource.includes('<Mascot pose="bowl" size={72} />'));
+  assert.equal(recipeCardSource.includes("getMealIllustration"), false);
+
+  const recipeDetailSource = fs.readFileSync(
+    path.join(MOBILE_ROOT, "app/(app)/recipe-detail.tsx"),
+    "utf8"
+  );
+  assert.ok(recipeDetailSource.includes('<Mascot pose="bowl" size={92} />'));
+  assert.ok(recipeDetailSource.includes("{ uri: recipe.imageUrl }"));
+  assert.equal(recipeDetailSource.includes("getMealIllustration"), false);
+
+  const indexSource = fs.readFileSync(
+    path.join(MOBILE_ROOT, "app/(app)/(tabs)/index.tsx"),
+    "utf8"
+  );
+  assert.ok(indexSource.includes("const photoUrl = (item as any).imageUrl || matchedRecipe?.imageUrl;"));
+  assert.ok(indexSource.includes("imageUrl={meal.imageUrl}"));
+  assert.ok(indexSource.includes("FoodPostPhoto"));
+
+  const mealsSource = fs.readFileSync(
+    path.join(MOBILE_ROOT, "app/(app)/(tabs)/meals.tsx"),
+    "utf8"
+  );
+  assert.ok(mealsSource.includes("imageUrl={meal.imageUrl}"));
+
+  const recipesSource = fs.readFileSync(
+    path.join(MOBILE_ROOT, "app/(app)/(tabs)/recipes.tsx"),
+    "utf8"
+  );
+  assert.ok(recipesSource.includes("imageUrl={recipe.imageUrl}"));
+
+  const plannerSource = fs.readFileSync(
+    path.join(MOBILE_ROOT, "app/(app)/meal-planner.tsx"),
+    "utf8"
+  );
+  assert.ok(plannerSource.includes("item.recipe.imageUrl"));
+  assert.ok(plannerSource.includes("{ uri: item.recipe.imageUrl }"));
+
+  const mealLogModalSource = fs.readFileSync(
+    path.join(MOBILE_ROOT, "components/ui/MealLogModal.tsx"),
+    "utf8"
+  );
+  assert.ok(mealLogModalSource.includes("item.imageUrl && !failedUrls[item.imageUrl]"));
+  assert.ok(mealLogModalSource.includes("currentMeal.imageUrl && !failedUrls[currentMeal.imageUrl]"));
+});
+
+test("opening motion timings remain preserved", () => {
+  const launchSource = fs.readFileSync(
+    path.join(MOBILE_ROOT, "components/ui/LaunchTransition.tsx"),
+    "utf8"
+  );
+  assert.ok(launchSource.includes("const timelineEnd = 1080;"));
+  assert.ok(launchSource.includes("const playbackDurationMs = 1300;"));
+
+  const splashSource = fs.readFileSync(
+    path.join(MOBILE_ROOT, "app/index.tsx"),
+    "utf8"
+  );
+  assert.ok(splashSource.includes("withTiming(1, { duration: 380, easing: easeOut })"));
+  assert.ok(splashSource.includes("640,"));
+  assert.ok(splashSource.includes("withTiming(1, { duration: 340, easing: easeOut })"));
 });
