@@ -49,7 +49,8 @@ export function buildLocalDateWindow(
   range: "7d" | "30d" | "custom",
   customStart?: string,
   customEnd?: string,
-  referenceDate?: Date | string
+  referenceDate?: Date | string,
+  lang?: "id" | "en"
 ): string[];
 
 export function checkRecipeAllergies(
@@ -74,7 +75,8 @@ export function filterEligibleRecipes<T extends RecipeLike>(
 
 export function inspectIngredientsToVerify(
   recipe: RecipeLike,
-  userAllergies?: string[]
+  userAllergies?: string[],
+  lang?: "id" | "en"
 ): IngredientVerificationNote[];
 
 export interface SafeImageUrlOptions {
@@ -91,7 +93,8 @@ export function isSafeImageUrl(
 
 export function explainRecipeSelection(
   recipe: RecipeLike,
-  context?: RecipeSelectionContext
+  context?: RecipeSelectionContext,
+  lang?: "id" | "en"
 ): string[];
 
 export const MAX_ANALYTICS_DAYS: number;
