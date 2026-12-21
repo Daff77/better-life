@@ -1,5 +1,6 @@
 import { ageOn, birthDateKey } from "@better-life/shared";
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
+import { calculateBmi } from "@/lib/bmi";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import {
@@ -15,7 +16,6 @@ import {
   ModalSheet,
   PressableScale,
   Surface,
-  StatusPill,
 } from "@/components/ui";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import {
@@ -104,24 +104,8 @@ export default function OnboardingScreen() {
   // Step 7: Food Allergies & Intolerances
   const [allergies, setAllergies] = useState<string[]>(personalization.allergies || []);
 
-  // Live BMI calculation for Step 2
-  const bmiInfo = useMemo(() => {
-    const w = Number(weight);
-    const h = Number(height);
-    if (isNaN(w) || isNaN(h) || w < 30 || h < 100) return null;
-    const bmi = w / Math.pow(h / 100, 2);
-    const rounded = Math.round(bmi * 10) / 10;
-    let label = "Ideal";
-    let tone: "good" | "warn" | "info" = "good";
-    if (bmi < 18.5) {
-      label = "Di bawah ideal";
-      tone = "info";
-    } else if (bmi >= 25) {
-      label = "Di atas ideal";
-      tone = "warn";
-    }
-    return { value: rounded, label, tone };
-  }, [weight, height]);
+  // The birth date is entered later, so show the measurement only here.
+  const bmi = calculateBmi(Number(weight), Number(height));
 
   // Live Age calculation for Step 4
   const calculatedAge = ageOn({ day: Number(birthDay), month: birthMonth, year: Number(birthYear) });
@@ -508,7 +492,7 @@ export default function OnboardingScreen() {
               </View>
             </Surface>
 
-            {bmiInfo && (
+            {bmi !== null && (
               <FadeInView duration={220} translateY={4}>
                 <View className="flex-row items-center justify-between gap-2 px-4 py-3 rounded-[16px] bg-card border border-line">
                   <View className="flex-1 min-w-0">
@@ -522,9 +506,8 @@ export default function OnboardingScreen() {
                       className="text-[18px] text-ink"
                       style={{ fontVariant: ["tabular-nums"] }}
                     >
-                      {bmiInfo.value}
+                      {bmi.toFixed(1)} kg/m²
                     </AppText>
-                    <StatusPill label={bmiInfo.label} tone={bmiInfo.tone} dot={false} />
                   </View>
                 </View>
               </FadeInView>

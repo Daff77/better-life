@@ -1,5 +1,6 @@
 import { Colors } from "@/constants/DesignTokens";
 import React, { useMemo, useState } from "react";
+import { calculateBmi, bmiCategory } from "@/lib/bmi";
 import { ageOn } from "@better-life/shared";
 import {
   View,
@@ -74,7 +75,11 @@ export default function ProfileScreen() {
   const savePersonalization = useOnboardingStore((state) => state.savePersonalization);
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
-  const userAge = ageOn(personalization.birthDate) ?? 25;
+  const [bmiVisible, setBmiVisible] = useState(false);
+  const hasMeasurements = useOnboardingStore((state) => state.onboardingCompleted);
+  const userAge = ageOn(personalization.birthDate);
+  const bmi = hasMeasurements ? calculateBmi(personalization.weight, personalization.height) : null;
+  const category = bmiCategory(bmi, userAge);
 
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -415,7 +420,7 @@ export default function ProfileScreen() {
                       Profil fisik
                     </AppText>
                     <AppText weight="bold" className="text-[15px] text-ink mt-0.5" style={tnum}>
-                      {personalization.height} cm · {userAge} thn
+                      {personalization.height} cm{userAge !== null ? ` · ${userAge} thn` : ""}
                     </AppText>
                   </View>
                 </View>
@@ -473,6 +478,14 @@ export default function ProfileScreen() {
               />
 
               <ListRow
+                onPress={() => setBmiVisible(true)}
+                accessibilityLabel="Cek BMI Anda"
+                leading={<RowIcon icon="scale" tone="soft" />}
+                title="Cek BMI Anda"
+                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+              />
+
+              <ListRow
                 onPress={() => router.push("/(app)/analytics")}
                 accessibilityLabel="Analitik nutrisi"
                 leading={<RowIcon icon="chart" tone="green" />}
@@ -508,6 +521,48 @@ export default function ProfileScreen() {
           </FadeInView>
         </View>
       </ScrollView>
+
+      <ModalSheet
+        visible={bmiVisible}
+        onClose={() => setBmiVisible(false)}
+        accessibilityLabel="Cek BMI Anda"
+        contentClassName="w-full max-w-md bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
+      >
+        <ScrollView
+          style={{ flexShrink: 1, minHeight: 0 }}
+          contentContainerStyle={{ padding: 20, paddingBottom: modalBottomPadding, gap: 14 }}
+        >
+          <CardHead
+            title="Indeks massa tubuh"
+            right={<RingButton icon="close" onPress={() => setBmiVisible(false)} accessibilityLabel="Tutup" />}
+          />
+          {bmi !== null ? (
+            <>
+              <ColorBlock tone="mist">
+                <View className="flex-row items-baseline flex-wrap gap-2">
+                  <AppText weight="bold" className="text-[36px] text-primary-text" style={tnum}>
+                    {bmi.toFixed(1)}
+                  </AppText>
+                  <AppText weight="medium" className="text-[15px] text-muted">kg/m²</AppText>
+                </View>
+                {category && <AppText weight="semibold" className="text-[16px] text-ink">{category}</AppText>}
+              </ColorBlock>
+              <AppText weight="medium" className="text-[15px] text-ink" style={tnum}>
+                {personalization.weight} kg · {personalization.height} cm{userAge !== null ? ` · ${userAge} thn` : ""}
+              </AppText>
+              <AppText className="text-[14px] leading-5 text-muted">
+                {category
+                  ? "BMI merupakan ukuran awal untuk menilai berat badan terhadap tinggi badan. Komposisi tubuh juga memengaruhi hasilnya."
+                  : userAge === null
+                    ? "Lengkapi tanggal lahir untuk menilai BMI sesuai usia."
+                    : "Untuk usia di bawah 20 tahun, penilaian BMI memerlukan kurva pertumbuhan sesuai usia dan jenis kelamin."}
+              </AppText>
+            </>
+          ) : (
+            <AppText className="text-[14px] text-muted">Lengkapi berat dan tinggi badan di profil untuk menghitung BMI.</AppText>
+          )}
+        </ScrollView>
+      </ModalSheet>
 
       {/* Profile Photo Action Sheet */}
       <ModalSheet
