@@ -304,7 +304,6 @@ export default function RecipesScreen() {
         right={
           <PillButton
             label={t("recipes.personalBtn")}
-            icon="plus"
             size="sm"
             variant="primary"
             accessibilityLabel={t("recipes.addPersonalA11y")}
@@ -462,7 +461,6 @@ export default function RecipesScreen() {
       <PillButton
         label={t("common.reload")}
         variant="primary"
-        icon="refresh"
         onPress={() => refetch()}
       />
     </Surface>
@@ -489,7 +487,6 @@ export default function RecipesScreen() {
           label={t("recipes.personalRecipe")}
           size="sm"
           variant="primary"
-          icon="plus"
           onPress={() => setIsCreateModalVisible(true)}
         />
       </View>

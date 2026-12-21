@@ -228,7 +228,6 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
         <PillButton
           label={confirmLabel}
           variant="primary"
-          icon="check"
           disabled={isConfirmDisabled}
           onPress={handleConfirm}
           className="flex-1"

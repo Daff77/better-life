@@ -42,6 +42,7 @@ import {
   RowIcon,
 } from "@/components/ui";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { Mascot } from "@/components/ui/Mascot";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import {
@@ -936,6 +937,17 @@ export default function HomeScreen() {
           </MealPressable>
         </View>
 
+        {allEntries.length === 0 && (
+          <View className="mt-4 items-center py-3 px-2 gap-1.5">
+            <Mascot pose="bowl" size={60} />
+            <AppText weight="medium" className="text-[12.5px] text-muted text-center">
+              {isViewingToday
+                ? t("home.journalEmptyToday")
+                : t("home.journalEmptyDate", { date: selectedDateLabel })}
+            </AppText>
+          </View>
+        )}
+
         {allEntries.length > 0 && (
           <View className="mt-4">
             <View className="flex-row items-center justify-between gap-2 mb-1 flex-wrap">
@@ -1353,7 +1365,6 @@ export default function HomeScreen() {
                   <PillButton
                     label={isSavingEdit ? t("common.saving") : t("common.save")}
                     variant="primary"
-                    icon="check"
                     onPress={() => void handleSaveEditEntry()}
                     disabled={isSavingEdit || !editTitle.trim()}
                     className="flex-1"

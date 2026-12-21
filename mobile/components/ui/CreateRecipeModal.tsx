@@ -431,7 +431,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
         label={isSaving ? t("common.saving") : t("common.save")}
         disabled={isSaving || isPickingPhoto}
         variant="primary"
-        icon="check"
         onPress={handleSaveRecipe}
         className="flex-1"
       />

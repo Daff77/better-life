@@ -961,7 +961,6 @@ export default function ProfileScreen() {
                 <PillButton
                   label={isSaving ? t("common.saving") : t("common.save")}
                   variant="primary"
-                  icon="check"
                   onPress={handleSaveProfile}
                   disabled={isSaving}
                   className="flex-1"
@@ -984,7 +983,6 @@ export default function ProfileScreen() {
               <PillButton
                 label={isSaving ? t("common.saving") : t("common.save")}
                 variant="primary"
-                icon="check"
                 onPress={handleSaveProfile}
                 disabled={isSaving}
                 className="flex-1"

@@ -316,7 +316,6 @@ export default function AccountDataScreen() {
               <PillButton
                 label={t("accountData.deleteBtn")}
                 variant="plain"
-                icon="trash"
                 onPress={openDeleteModal}
                 accessibilityLabel={t("accountData.deleteBtnA11y")}
               />
@@ -485,7 +484,6 @@ export default function AccountDataScreen() {
                 <PillButton
                   label={isDeletingAccount ? t("accountData.deleting") : t("accountData.deletePermanent")}
                   variant="danger"
-                  icon="trash"
                   onPress={() => void handleConfirmDeleteAccount()}
                   disabled={isDeletingAccount || !canSubmitDeletion}
                   className="flex-1"

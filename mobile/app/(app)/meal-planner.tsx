@@ -281,7 +281,6 @@ export default function MealPlannerScreen() {
                 <PillButton
                   label={t("mealPlanner.upgradeBtn")}
                   variant="primary"
-                  icon={<LineIcon name="arrow-up-right" size={14} color="#ffffff" />}
                   onPress={() => router.push("/(app)/upgrade")}
                   accessibilityLabel={t("mealPlanner.upgradeA11y")}
                 />
@@ -329,11 +328,10 @@ export default function MealPlannerScreen() {
         onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")}
         title={t("mealPlanner.title")}
         rightComponent={
-          <PillButton
-            label={t("mealPlanner.prefsBtn")}
-            size="sm"
-            variant="ghost"
-            icon={<LineIcon name="sliders" size={14} color="#121a16" />}
+          <RingButton
+            icon="sliders"
+            variant="solid"
+            size="md"
             onPress={() => setPreferenceModalOpen(true)}
             disabled={isLoading || isGenerating}
             accessibilityLabel={t("mealPlanner.prefsA11y")}
@@ -404,7 +402,6 @@ export default function MealPlannerScreen() {
             <PillButton
               label={isGenerating ? t("mealPlanner.generatingBtn") : t("mealPlanner.generateBtn")}
               variant="primary"
-              icon={<LineIcon name="sparkle" size={15} color="#ffffff" />}
               onPress={handleGenerateSubmit}
               disabled={isGenerating}
             />
@@ -436,7 +433,6 @@ export default function MealPlannerScreen() {
                 label={isSaving ? t("mealPlanner.savingBtn") : t("mealPlanner.saveChangesBtn")}
                 size="sm"
                 variant="primary"
-                icon={<LineIcon name="check" size={14} color="#ffffff" />}
                 onPress={handleSavePlan}
                 disabled={isSaving}
                 accessibilityLabel={t("mealPlanner.savePlanA11y")}
@@ -674,7 +670,6 @@ export default function MealPlannerScreen() {
                                     label={t("mealPlanner.swapMenuBtn")}
                                     size="sm"
                                     variant="ghost"
-                                    icon={<LineIcon name="swap" size={13} color="#121a16" />}
                                     onPress={() =>
                                       openSubstitutionModal(
                                         selectedDayIndex,
@@ -1000,7 +995,6 @@ export default function MealPlannerScreen() {
               <PillButton
                 label={isGenerating ? t("mealPlanner.generatingShortBtn") : t("mealPlanner.generateNewBtn")}
                 variant="primary"
-                icon={<LineIcon name="sparkle" size={14} color="#ffffff" />}
                 onPress={handleGenerateSubmit}
                 disabled={isGenerating}
               />

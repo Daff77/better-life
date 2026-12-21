@@ -26,6 +26,7 @@ import {
   SURFACE_SHADOW,
 } from "@/components/ui";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
+import { Mascot } from "@/components/ui/Mascot";
 import {
   PlanId,
   SubscriptionStatus,
@@ -281,6 +282,10 @@ export default function UpgradeScreen() {
                     </AppText>
                   </View>
                 </View>
+
+                {!isPremium && !currentPeriodEnd && (
+                  <Mascot pose="heart" size={64} />
+                )}
 
                 {currentPeriodEnd && (
                   <View className="items-end">
@@ -581,7 +586,6 @@ export default function UpgradeScreen() {
               <PillButton
                 label={isUpgrading ? t("upgrade.processingBtn") : t("upgrade.continuePaymentBtn")}
                 variant="primary"
-                icon={<LineIcon name="crown" size={15} color="#ffffff" />}
                 onPress={handleUpgrade}
                 disabled={isUpgrading || isLoading}
                 accessibilityLabel={t("upgrade.checkoutA11y", { plan: selectedPlanName })}

@@ -222,14 +222,12 @@ export default function HelpScreen() {
               <View className="flex-row flex-wrap gap-2">
                 <PillButton
                   label={t("help.manageDeleteAccount")}
-                  icon="lock"
                   variant="soft"
                   size="sm"
                   onPress={() => router.push("/(app)/account-data" as any)}
                 />
                 <PillButton
                   label={t("help.webDeletionForm")}
-                  icon="arrowUpRight"
                   variant="plain"
                   size="sm"
                   onPress={() =>

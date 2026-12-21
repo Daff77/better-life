@@ -178,7 +178,6 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
               <PillButton
                 label={backupBusy ? t("backup.processing") : t("backup.exportBtn")}
                 variant="primary"
-                icon="download"
                 onPress={() => void handleExportBackup()}
                 disabled={backupBusy}
                 className="flex-1"
@@ -228,7 +227,6 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
               <PillButton
                 label={backupBusy ? t("backup.validating") : t("backup.restoreBtn")}
                 variant="primary"
-                icon="refresh"
                 onPress={() => void handleRestoreBackup()}
                 disabled={backupBusy || !backupJsonText.trim()}
                 className="flex-1"

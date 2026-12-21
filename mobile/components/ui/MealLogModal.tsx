@@ -512,7 +512,6 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     <PillButton
       label={isSubmitting ? t("common.saving") : t("common.save")}
       variant="primary"
-      icon="check"
       disabled={!isFormValid}
       onPress={handleLog}
       className="w-full"

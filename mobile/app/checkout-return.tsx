@@ -4,6 +4,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { AppText } from "@/components/ui";
 import { AppButton } from "@/components/ui/AppButton";
+import { Mascot } from "@/components/ui/Mascot";
 import { useTranslation } from "@/lib/i18n";
 
 export default function CheckoutReturn() {
@@ -24,10 +25,13 @@ export default function CheckoutReturn() {
   return (
     <ScreenWrapper maxWidth="narrow">
       <View style={{ gap: 16, padding: 24 }}>
-        <AppText weight="bold" style={{ fontSize: 24 }}>
+        <View style={{ alignItems: "center", paddingBottom: 4 }}>
+          <Mascot pose={paid ? "celebrate" : "wave"} size={paid ? 88 : 76} />
+        </View>
+        <AppText weight="bold" style={{ fontSize: 24, textAlign: "center" }}>
           {t(paid ? "checkout.paidTitle" : "checkout.cancelledTitle")}
         </AppText>
-        <AppText>{t("checkout.subtitle")}</AppText>
+        <AppText style={{ textAlign: "center" }}>{t("checkout.subtitle")}</AppText>
         <AppButton title={t("checkout.openAppBtn")} onPress={() => {
           void Linking.openURL(nativeUrl).catch(() => setOpenFailed(true));
         }} />

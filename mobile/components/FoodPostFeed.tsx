@@ -128,7 +128,7 @@ const PostCard = memo(function PostCard({
             </AppText>
             <LineIcon name={expanded ? "minus" : "chevronDown"} size={16} color="#0a6544" />
           </PressableScale>
-          {onLog && !post.review && !post.hidden && <PillButton variant="primary" label={t("community.logMeal")} icon="plus" className="ml-auto"
+          {onLog && !post.review && !post.hidden && <PillButton variant="primary" label={t("community.logMeal")} className="ml-auto"
             accessibilityLabel={t("community.logMealA11y", { title: post.title })} disabled={deleting} onPress={() => onLog(post)} />}
         </View>
         {expanded && (
@@ -155,7 +155,6 @@ const PostCard = memo(function PostCard({
             <PillButton
               size="sm"
               variant={post.verified ? "plain" : "soft"}
-              icon={post.verified ? undefined : "checkCircle"}
               label={t(post.verified ? "community.revokeVerify" : "community.verify")}
               disabled={verifying || deleting}
               accessibilityLabel={t(post.verified ? "community.revokeVerifyA11y" : "community.verifyA11y", { title: post.title })}
@@ -302,9 +301,14 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
     <>
       <Header title={t(reviewing ? "moderation.title" : "community.title")} onBack={onBack}
         rightElement={!reviewing && onCreate && (view !== "chef" || canPublishTemplate) ? (
-          <PillButton label={t("community.action.create")}
+          <RingButton
+            icon="plus"
+            variant="solid"
+            size="md"
             accessibilityLabel={t(creatingRecipe ? "community.shareRecipe" : "community.action.createA11y")}
-            size="sm" icon="plus" variant="primary" disabled={!feed.data} onPress={create} />
+            disabled={!feed.data}
+            onPress={create}
+          />
         ) : undefined} />
       <View className="mb-4">
         <SearchField value={search} onChangeText={value => setSearch(value.slice(0, 100))}
@@ -368,7 +372,20 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
               <AppText className="text-center text-muted">{t(reviewing ? "moderation.loadError" : "community.loadError")}</AppText>
             ) : (
               <>
-                {view === "recipes" && !term && <Mascot pose="chef" size={84} />}
+                <Mascot
+                  pose={
+                    term
+                      ? "focus"
+                      : view === "recipes" || view === "chef"
+                      ? "chef"
+                      : view === "meals"
+                      ? "bowl"
+                      : view === "mine"
+                      ? "wave"
+                      : "breathe"
+                  }
+                  size={term || reviewing ? 72 : 84}
+                />
                 <AppText className="text-center text-muted text-[15px]">
                   {term ? t("community.noSearchMatch") : view === "reports" || view === "hidden"
                     ? t(`moderation.empty.${view}`) : t(`community.empty.${view}`)}

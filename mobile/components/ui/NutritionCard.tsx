@@ -215,7 +215,6 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
             <PillButton
               label={t("ui.openMealCatalog")}
               variant="primary"
-              icon="utensils"
               onPress={() => {
                 setIsDetailsModalOpen(false);
                 router.push("/(app)/(tabs)/meals");

@@ -617,7 +617,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
               <View className="items-start">
                 <PillButton
                   label={t("community.shareRecipe")}
-                  icon="send"
                   variant="soft"
                   onPress={() => router.push({
                     pathname: "/(app)/food-posts",
@@ -1313,7 +1312,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                             <View className="flex-row items-center justify-end gap-2 pl-[54px] flex-wrap">
                               <PillButton
                                 label={t("cooking.detail.rowSwapBtn")}
-                                icon="swap"
                                 size="sm"
                                 variant="ghost"
                                 onPress={() =>
@@ -1344,7 +1342,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     <View className="flex-row items-center flex-wrap gap-2 pt-2 border-t border-line">
                       <PillButton
                         label={t("cooking.detail.addIngredientBtn")}
-                        icon="plus"
                         size="sm"
                         variant="soft"
                         onPress={() => setSwapSheet({ mode: "add", targetRow: null })}
@@ -1353,7 +1350,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                       {effectiveDraft.hasModifications ? (
                         <PillButton
                           label={t("cooking.detail.resetIngredientsBtn")}
-                          icon="refresh"
                           size="sm"
                           variant="plain"
                           onPress={handleResetIngredients}
@@ -1367,7 +1363,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                               ? t("cooking.detail.savingCustom")
                               : t("cooking.detail.saveCustomBtn")
                           }
-                          icon="check"
                           size="sm"
                           variant="primary"
                           disabled={isSavingCustom}
@@ -1417,7 +1412,6 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
             }
             variant="primary"
             disabled={requiresConnection}
-            icon={<LineIcon name={isLocked ? "crown" : requiresConnection ? "alert" : "plus"} size={15} color="#ffffff" />}
             onPress={() => {
               if (isLocked) {
                 router.push("/(app)/upgrade");

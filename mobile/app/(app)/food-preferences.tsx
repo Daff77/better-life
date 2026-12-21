@@ -11,6 +11,7 @@ import {
   LineIcon,
   PillButton,
   PressableScale,
+  RingButton,
   Surface,
 } from "@/components/ui";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
@@ -264,11 +265,10 @@ export default function FoodPreferencesScreen() {
                   style={{ fontFamily: "Urbanist-SemiBold", includeFontPadding: false }}
                   accessibilityLabel={t("foodPref.avoidedInputA11y")}
                 />
-                <PillButton
-                  label={t("foodPref.addBtn")}
-                  variant="soft"
+                <RingButton
                   icon="plus"
-                  size="sm"
+                  variant="solid"
+                  size="md"
                   onPress={handleAddAvoidedIngredient}
                   accessibilityLabel={t("foodPref.addBtnA11y")}
                 />
@@ -351,7 +351,6 @@ export default function FoodPreferencesScreen() {
             <PillButton
               label={isSaving ? t("foodPref.savingBtn") : t("foodPref.saveBtn")}
               variant="primary"
-              icon="check"
               onPress={() => void handleSave()}
               disabled={isSaving}
               accessibilityLabel={t("foodPref.saveBtnA11y")}

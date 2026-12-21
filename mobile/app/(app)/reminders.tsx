@@ -22,6 +22,7 @@ import {
   StatusPill,
   RowIcon,
   PillButton,
+  RingButton,
   Segmented,
   ToggleSwitch,
   LineIcon,
@@ -467,7 +468,6 @@ export default function RemindersScreen() {
                       }
                       size="sm"
                       variant="primary"
-                      icon="bell"
                       onPress={handleRequestPermission}
                       disabled={isRequestingPerm}
                     />
@@ -718,12 +718,11 @@ export default function RemindersScreen() {
                           </AppText>
                         </PressableScale>
 
-                        <View className="flex-row items-center gap-1.5">
-                          <PillButton
+                        <View className="flex-row items-center gap-1">
+                          <RingButton
                             size="sm"
-                            variant="soft"
+                            variant="solid"
                             icon={timer.status === "running" ? "pause" : "play"}
-                            label={timer.status === "running" ? t("reminders.pause") : t("reminders.resume")}
                             onPress={() =>
                               timer.status === "running"
                                 ? pauseTimerById(timer.id)
@@ -735,11 +734,10 @@ export default function RemindersScreen() {
                                 : t("reminders.resumeA11y", { label: timerLabel })
                             }
                           />
-                          <PillButton
+                          <RingButton
                             size="sm"
-                            variant="plain"
+                            variant="ring"
                             icon="refresh"
-                            label={t("reminders.reset")}
                             onPress={() => resetTimerById(timer.id)}
                             accessibilityLabel={t("reminders.resetA11y", { label: timerLabel })}
                           />
@@ -861,7 +859,6 @@ export default function RemindersScreen() {
               <PillButton
                 label={t("reminders.save")}
                 variant="primary"
-                icon="check"
                 onPress={handleSave}
                 className="flex-1"
               />

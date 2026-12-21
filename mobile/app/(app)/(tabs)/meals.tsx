@@ -649,7 +649,6 @@ export default function MealsScreen() {
       <PillButton
         label={t("common.reload")}
         variant="primary"
-        icon="refresh"
         onPress={() => refetch()}
       />
     </Surface>

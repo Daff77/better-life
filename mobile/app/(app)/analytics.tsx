@@ -40,6 +40,7 @@ import {
   SkeletonPulse,
 } from "@/components/ui";
 import { MotionCurves, MotionDurations } from "@/constants/AnimationTokens";
+import { Mascot } from "@/components/ui/Mascot";
 import { useAnalyticsStore } from "@/stores/useAnalyticsStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
@@ -564,21 +565,26 @@ export default function AnalyticsScreen() {
             {renderMonitoringOverview()}
 
             <ColorBlock tone="amber">
-              <View className="flex-row items-center gap-2 mb-2">
-                <View className="w-9 h-9 rounded-full bg-[#1b1406]/10 items-center justify-center">
-                  <LineIcon name="crown" size={18} color="#1b1406" />
+              <View className="flex-row items-start justify-between gap-3">
+                <View className="flex-1 min-w-0">
+                  <View className="flex-row items-center gap-2 mb-2">
+                    <View className="w-9 h-9 rounded-full bg-[#1b1406]/10 items-center justify-center">
+                      <LineIcon name="crown" size={18} color="#1b1406" />
+                    </View>
+                    <AppText weight="bold" className="text-xs uppercase tracking-wider text-[#1b1406]/75">
+                      {t("analytics.premiumEyebrow")}
+                    </AppText>
+                  </View>
+                  <AppText
+                    weight="semibold"
+                    className="text-2xl text-[#1b1406] mb-1.5"
+                    style={{ letterSpacing: -0.5 }}
+                  >
+                    {t("analytics.premiumHeadline")}
+                  </AppText>
                 </View>
-                <AppText weight="bold" className="text-xs uppercase tracking-wider text-[#1b1406]/75">
-                  {t("analytics.premiumEyebrow")}
-                </AppText>
+                <Mascot pose="focus" size={56} />
               </View>
-              <AppText
-                weight="semibold"
-                className="text-2xl text-[#1b1406] mb-1.5"
-                style={{ letterSpacing: -0.5 }}
-              >
-                {t("analytics.premiumHeadline")}
-              </AppText>
               <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-4">
                 {t("analytics.premiumDesc")}
               </AppText>
@@ -586,7 +592,6 @@ export default function AnalyticsScreen() {
                 <PillButton
                   label={t("analytics.upgradeBtn")}
                   variant="primary"
-                  icon={<LineIcon name="arrow-up-right" size={14} color="#ffffff" />}
                   onPress={() => router.push("/(app)/upgrade")}
                   accessibilityLabel={t("analytics.upgradeA11y")}
                 />
@@ -692,7 +697,6 @@ export default function AnalyticsScreen() {
             label={exporting ? t("analytics.preparingCsv") : Platform.OS === "web" ? t("analytics.exportCsv") : t("analytics.shareCsv")}
             size="sm"
             variant="ghost"
-            icon={<LineIcon name="download" size={14} color="#121a16" />}
             onPress={() => handleExport("csv")}
             disabled={exporting}
             accessibilityLabel={Platform.OS === "web" ? t("analytics.exportCsvA11y") : t("analytics.shareCsvA11y")}
