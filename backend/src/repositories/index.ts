@@ -4,6 +4,7 @@ import { env } from "../config/env.js";
 import { ensureDbReady } from "../db/index.js";
 import * as schema from "../db/schema.js";
 import { FoodItemData } from "../data/seedData.js";
+import { isModerator } from "../config/moderation.js";
 import { MealPlanRecord } from "../types/mealPlan.js";
 import {
   BillingProvider,
@@ -36,6 +37,7 @@ export function serializeAuthUser(user: UserEntity) {
     ...(user.photoUrl ? { photoUrl: user.photoUrl } : {}),
     hasPassword: user.hasPassword !== false,
     googleLinked: Boolean(user.googleSubject),
+    isModerator: isModerator(user.id),
   };
 }
 

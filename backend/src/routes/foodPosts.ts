@@ -14,6 +14,7 @@ import type {
 import { ensureDbReady } from "../db/index.js";
 import { foodPosts, postComments, postRatings, postReports, users } from "../db/schema.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
+import { isModerator } from "../config/moderation.js";
 import { authMiddleware } from "../middleware/auth.js";
 
 export const foodPostsRouter = Router();
@@ -90,9 +91,6 @@ foodPostsRouter.post("/", rateLimit({
   return res.status(201).json({ id });
 }));
 
-const isModerator = (id: string) => (process.env.BETTER_LIFE_MODERATOR_IDS ?? "")
-  .split(",").some(value => value.trim() === id);
-
 const cursorSchema = z.string().regex(/^\d{13}:[0-9a-f-]{36}$/);
 
 const filters = z.object({
@@ -128,7 +126,7 @@ foodPostsRouter.get("/", asyncHandler(async (req, res) => {
     isVerifiedView
       ? (chefs.length ? and(eq(foodPosts.verified, true), inArray(foodPosts.verifiedBy, chefs)) : sql`false`)
       : undefined,
-    q ? sql`strpos(lower(concat_ws(' ', ${foodPosts.content}->>'title', ${foodPosts.content}->>'ingredients', ${users.name})), lower(${q}::text)) > 0` : undefined,
+    q ? sql`strpos(lower(concat_ws(' ', ${foodPosts.content}->>'title', ${foodPosts.content}->>'caption', ${foodPosts.content}->>'ingredients', ${users.name})), lower(${q}::text)) > 0` : undefined,
     before && cursor ? or(lt(foodPosts.createdAt, before),
       and(eq(foodPosts.createdAt, before), lt(foodPosts.id, cursor.slice(14)))) : undefined,
   )).orderBy(desc(foodPosts.createdAt), desc(foodPosts.id)).limit(pageSize + 1);
@@ -216,6 +214,7 @@ const reviewBody = z.object({
 
 foodPostsRouter.post("/:id/reports", rateLimit({
   windowMs: 15 * 60_000, limit: 30, keyGenerator: req => req.user!.userId,
+  standardHeaders: true, legacyHeaders: false,
 }), json({ limit: "2kb" }), asyncHandler(async (req, res) => {
   const { reason } = reportBody.parse(req.body);
   const reporterId = req.user!.userId;
@@ -458,7 +457,7 @@ foodPostsRouter.delete("/:id/rating", asyncHandler(async (req, res) => {
   const db = await ensureDbReady();
   const result = await db.transaction(async tx => {
     const [post] = await tx.select({ id: foodPosts.id })
-      .from(foodPosts).where(eq(foodPosts.id, postId)).for("update");
+      .from(foodPosts).where(and(eq(foodPosts.id, postId), eq(foodPosts.hidden, false))).for("update");
     if (!post) return null;
     await tx.delete(postRatings).where(and(
       eq(postRatings.postId, postId),

@@ -76,14 +76,16 @@ describe("Shared food posts", () => {
 
   it("shares only the public fields and a resized photo without EXIF; deletion is owner-only", async () => {
     const { body: { id } } = await request(app).post(url).set(member.auth)
-      .send({ ...meal, photo, caption: "Makan siang" }).expect(201);
+      .send({ ...meal, photo, caption: "Makan siang dengan sambal matah" }).expect(201);
     const { posts } = await page(chef, { q: "GOReng" });
     assert.equal(posts.length, 1);
     assert.deepEqual(posts[0], {
-      ...meal, id, caption: "Makan siang", ingredients: "", steps: "", author: "Padma",
+      ...meal, id, caption: "Makan siang dengan sambal matah", ingredients: "", steps: "", author: "Padma",
       createdAt: posts[0].createdAt, chefTemplate: false, verified: false,
       ratingAverage: null, ratingCount: 0, myRating: null, commentCount: 0, mine: false,
     });
+    const captionMatch = await page(chef, { q: "matah" });
+    assert.deepEqual(captionMatch.posts.map(p => p.id), [id]);
     assert.equal((await page(member, { view: "mine", q: "goreng" })).posts[0].mine, true);
     assert.deepEqual((await page(chef, { view: "mine", q: "goreng" })).posts, []);
     assert.deepEqual((await page(chef, { view: "recipes", q: "goreng" })).posts, []);
@@ -147,6 +149,10 @@ describe("Shared food posts", () => {
     try {
       const { body: { id } } = await request(app).post(url).set(chef.auth)
         .send({ ...recipe, title: "Nasi jeruk", photo, chefTemplate: true }).expect(201);
+      const modMe = await request(app).get("/api/auth/me").set(mod.auth).expect(200);
+      assert.equal(modMe.body.user.isModerator, true);
+      const regularMe = await request(app).get("/api/auth/me").set(member.auth).expect(200);
+      assert.equal(regularMe.body.user.isModerator, false);
       const path = url + "/" + id;
       const report = (account: Member, reason: string) =>
         request(app).post(path + "/reports").set(account.auth).send({ reason });
@@ -322,6 +328,19 @@ describe("Shared food posts", () => {
     // Remove rating A -> avg 5, count 1, myRating null
     const deleted = (await request(app).delete(ratingUrl).set(raterA.auth).expect(200)).body;
     assert.deepEqual(deleted, { ratingAverage: 5, ratingCount: 1, myRating: null });
+
+    // Hidden post blocks rating deletion with 404
+    const mod = await register("Tania");
+    const previousMods = process.env.BETTER_LIFE_MODERATOR_IDS;
+    process.env.BETTER_LIFE_MODERATOR_IDS = mod.id;
+    try {
+      await request(app).post(`${url}/${id}/reports`).set(raterB.auth).send({ reason: "spam" }).expect(204);
+      await request(app).post(`${url}/${id}/review`).set(mod.auth).send({ decision: "hide", version: 1 }).expect(204);
+      await request(app).delete(ratingUrl).set(raterB.auth).expect(404);
+    } finally {
+      if (previousMods === undefined) delete process.env.BETTER_LIFE_MODERATOR_IDS;
+      else process.env.BETTER_LIFE_MODERATOR_IDS = previousMods;
+    }
   });
 
   it("enforces server-only chef verification including revoke and blocks user spoofing", async () => {
