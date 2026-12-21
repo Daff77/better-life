@@ -224,5 +224,24 @@ describe("App-wide i18n parity, persistence & feed pull-to-refresh coverage", ()
     const detailSrc = fs.readFileSync(path.join(MOBILE_ROOT, "app/(app)/recipe-detail.tsx"), "utf8");
     assert.ok(detailSrc.includes('router.push("/(app)/upgrade")'));
     assert.ok(detailSrc.includes("cooking.detail.connectionLockedBtn"));
+    assert.ok(detailSrc.includes('effectiveDraft.servings > 1 && nutritionSummary.mode === "saved_recipe"'));
+  });
+
+  it("ensures Home adaptive reminder insight updates on language switch, onboarding 401 uses i18n, and CreateRecipeModal does not re-seed on delete", () => {
+    const homeSrc = fs.readFileSync(path.join(MOBILE_ROOT, "app/(app)/(tabs)/index.tsx"), "utf8");
+    assert.match(homeSrc, /computeAdaptiveReminderInsight\(\{[\s\S]*?language[\s\S]*?\}\)/);
+    assert.ok(homeSrc.includes("[journals, mealSlots, masterEnabled, language]"));
+
+    const onboardingSrc = fs.readFileSync(path.join(MOBILE_ROOT, "stores/useOnboardingStore.ts"), "utf8");
+    assert.ok(onboardingSrc.includes('t("auth.err.sessionExpired")'));
+    assert.ok(!onboardingSrc.includes("Sesi berakhir. Silakan masuk kembali."));
+
+    const createRecipeSrc = fs.readFileSync(path.join(MOBILE_ROOT, "components/ui/CreateRecipeModal.tsx"), "utf8");
+    assert.ok(createRecipeSrc.includes("wasVisibleRef"));
+    assert.ok(!createRecipeSrc.includes("[visible, selectedIngredients.length]"));
+
+    const upgradeSrc = fs.readFileSync(path.join(MOBILE_ROOT, "app/(app)/upgrade.tsx"), "utf8");
+    assert.ok(upgradeSrc.includes('t("upgrade.checkoutA11y"'));
+    assert.ok(!upgradeSrc.includes("`Checkout ${selectedPlanName}`"));
   });
 });

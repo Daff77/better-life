@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   View,
   ScrollView,
@@ -160,21 +160,28 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = React.memo(({
     }
   }, [defaultStep1, defaultStep2, stepsTouched]);
 
+  const wasVisibleRef = useRef(false);
+  const selectedIngredientsLengthRef = useRef(selectedIngredients.length);
   useEffect(() => {
-    if (visible) {
-      setErrorMsg(null);
-      if (selectedIngredients.length === 0) {
-        const chicken = INGREDIENTS_DATABASE.find((i) => i.id === "ing-dada-ayam");
-        const rice = INGREDIENTS_DATABASE.find((i) => i.id === "ing-nasi-merah");
-        const broccoli = INGREDIENTS_DATABASE.find((i) => i.id === "ing-brokoli");
-        const starter: Array<{ ingredient: IngredientItem; grams: number }> = [];
-        if (chicken) starter.push({ ingredient: chicken, grams: 120 });
-        if (rice) starter.push({ ingredient: rice, grams: 120 });
-        if (broccoli) starter.push({ ingredient: broccoli, grams: 80 });
-        setSelectedIngredients(starter);
-      }
+    selectedIngredientsLengthRef.current = selectedIngredients.length;
+  }, [selectedIngredients.length]);
+
+  useEffect(() => {
+    const justOpened = visible && !wasVisibleRef.current;
+    wasVisibleRef.current = visible;
+    if (!justOpened) return;
+    setErrorMsg(null);
+    if (selectedIngredientsLengthRef.current === 0) {
+      const chicken = INGREDIENTS_DATABASE.find((i) => i.id === "ing-dada-ayam");
+      const rice = INGREDIENTS_DATABASE.find((i) => i.id === "ing-nasi-merah");
+      const broccoli = INGREDIENTS_DATABASE.find((i) => i.id === "ing-brokoli");
+      const starter: Array<{ ingredient: IngredientItem; grams: number }> = [];
+      if (chicken) starter.push({ ingredient: chicken, grams: 120 });
+      if (rice) starter.push({ ingredient: rice, grams: 120 });
+      if (broccoli) starter.push({ ingredient: broccoli, grams: 80 });
+      setSelectedIngredients(starter);
     }
-  }, [visible, selectedIngredients.length]);
+  }, [visible]);
 
   const categories = useMemo(
     () =>

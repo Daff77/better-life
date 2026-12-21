@@ -66,7 +66,8 @@ async function pushPersonalizationToServer(
     });
     if (res.status === 401 && expectedRevision === accountRevision()) {
       await setPersonalizationPendingSync(true);
-      await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+      const { t } = require("@/lib/i18n") as typeof import("@/lib/i18n");
+      await notifyUnauthorizedSession(t("auth.err.sessionExpired"));
       return false;
     }
     if (res.ok) {
@@ -162,7 +163,8 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
             headers: { Authorization: `Bearer ${session.token}` },
           });
           if (res.status === 401 && revision === accountRevision()) {
-            await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+            const { t } = require("@/lib/i18n") as typeof import("@/lib/i18n");
+            await notifyUnauthorizedSession(t("auth.err.sessionExpired"));
             return;
           }
           if (res.ok && revision === accountRevision()) {

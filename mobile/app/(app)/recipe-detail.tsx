@@ -1118,7 +1118,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                             : t("cooking.detail.statusOriginal")
                         }
                       />
-                      {effectiveDraft.servings > 1 ? (
+                      {effectiveDraft.servings > 1 && nutritionSummary.mode === "saved_recipe" ? (
                         <AppText weight="medium" className="text-[11.5px] text-muted">
                           {t("cooking.detail.perServingNotice")}
                         </AppText>

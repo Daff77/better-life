@@ -581,7 +581,7 @@ export default function UpgradeScreen() {
                 icon={<LineIcon name="crown" size={15} color="#ffffff" />}
                 onPress={handleUpgrade}
                 disabled={isUpgrading || isLoading}
-                accessibilityLabel={`Checkout ${selectedPlanName}`}
+                accessibilityLabel={t("upgrade.checkoutA11y", { plan: selectedPlanName })}
               />
             </Surface>
           </FadeInView>

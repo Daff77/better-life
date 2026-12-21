@@ -230,10 +230,11 @@ export default function HomeScreen() {
       journals,
       mealSlots,
       masterEnabled,
+      language,
     });
     if (!insight || insight.kind === "on_track") return null;
     return insight;
-  }, [journals, mealSlots, masterEnabled]);
+  }, [journals, mealSlots, masterEnabled, language]);
 
   const progressPercent = Math.min(999, Math.round(aggregates.progressRatio * 100));
   const clampedCaloriePct = Math.min(100, Math.max(0, progressPercent));
