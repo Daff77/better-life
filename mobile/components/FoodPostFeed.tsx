@@ -1,5 +1,6 @@
-import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, useWindowDimensions, View } from "react-native";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, RefreshControl, useWindowDimensions, View } from "react-native";
+import { useTranslation } from "@/lib/i18n";
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import type { FoodPost, FoodPostPage } from "@better-life/shared";
 import { FoodPostCommentsSheet } from "./FoodPostCommentsSheet";
@@ -13,18 +14,11 @@ import { accountRevision } from "@/lib/accountScope";
 import { foodPostsApi, type PostView } from "@/lib/api/foodPostsApi";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
 
-const filters = [
-  { id: "all", label: "Postingan" },
-  { id: "recipes", label: "Resep" },
-  { id: "chef", label: "Terverifikasi" },
-  { id: "mine", label: "Saya" },
-] as const;
-
 interface Props {
   initialView: PostView;
   onBack: () => void;
-  onCreate: (kind: "meal" | "recipe", canPublishTemplate: boolean) => void;
-  onLog: (post: FoodPost) => void;
+  onCreate?: (kind: "meal" | "recipe", canPublishTemplate: boolean) => void;
+  onLog?: (post: FoodPost) => void;
 }
 
 const numberStyle = { fontVariant: ["tabular-nums" as const] };
@@ -50,11 +44,13 @@ const PostCard = memo(function PostCard({
   verifying: boolean;
   canVerify: boolean;
 }) {
+  const { t, localeTag } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const recipe = post.kind === "recipe";
-  const toggle = recipe ? "Lihat resep" : "Selengkapnya";
+  const toggle = t(recipe ? "community.viewRecipe" : "community.readMore");
   const compact = useWindowDimensions().height < 640 && post.review && !expanded;
   const { proteinGrams, carbsGrams, fatGrams, fiberGrams } = post.nutrition;
+  const average = post.ratingAverage?.toLocaleString(localeTag, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const hasRating = post.ratingAverage !== null && post.ratingCount > 0;
   return (
     <Surface noPadding className="mb-4 overflow-hidden">
@@ -66,19 +62,19 @@ const PostCard = memo(function PostCard({
           <View className="flex-1 min-w-0 gap-1">
             {post.verified && <VerifiedBadge />}
             <AppText className="text-[13px] text-muted" numberOfLines={2}>
-              {recipe ? "Resep" : "Menu"} dari {post.author}
+              {t("community.byAuthor", { kind: t(recipe ? "community.kind.recipe" : "community.kind.meal"), author: post.author })}
             </AppText>
           </View>
           {!post.mine && !post.review && <PostModeration post={post} />}
           {post.mine && (
             <RingButton icon="trash" color="#b92d26" disabled={deleting}
-              accessibilityLabel={`Hapus ${post.title}`} onPress={() => onDelete(post)} />
+              accessibilityLabel={t("community.deletePostA11y", { title: post.title })} onPress={() => onDelete(post)} />
           )}
         </View>
         <View className="gap-1">
           <AppText weight="bold" className="text-[20px] text-ink">{post.title}</AppText>
           <AppText weight="semibold" className="text-[15px] text-primary-dark" style={numberStyle}>
-            {post.calories} kkal · {post.serving}
+            {t("community.kcalServing", { calories: post.calories, serving: post.serving })}
           </AppText>
         </View>
         <View className="flex-row items-center gap-3 flex-wrap">
@@ -87,8 +83,8 @@ const PostCard = memo(function PostCard({
               accessibilityRole="button"
               accessibilityLabel={
                 hasRating
-                  ? `Rating ${post.ratingAverage!.toFixed(1)} dari ${post.ratingCount} ulasan untuk ${post.title}`
-                  : `Beri rating untuk ${post.title}`
+                  ? t("community.ratingA11y", { avg: average!, count: post.ratingCount, title: post.title })
+                  : t("community.ratePromptA11y", { title: post.title })
               }
               onPress={() => onOpenComments(post)}
               className="min-h-[44px] flex-row items-center gap-1.5 pr-1"
@@ -104,64 +100,64 @@ const PostCard = memo(function PostCard({
                 style={numberStyle}
               >
                 {hasRating
-                  ? `${post.ratingAverage!.toFixed(1)} (${post.ratingCount})`
-                  : "Beri rating"}
+                  ? t("community.ratingSummaryShort", { avg: average!, count: post.ratingCount })
+                  : t("community.ratePrompt")}
               </AppText>
             </PressableScale>
           )}
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel={`${post.commentCount} komentar pada ${post.title}`}
+            accessibilityLabel={t("community.commentsA11y", { count: post.commentCount, title: post.title })}
             onPress={() => onOpenComments(post)}
             className="min-h-[44px] flex-row items-center gap-1.5 pr-1"
           >
             <LineIcon name="comment" size={16} color="#607468" />
             <AppText weight="semibold" className="text-[13px] text-ink-2" style={numberStyle}>
-              {post.commentCount > 0 ? `${post.commentCount} komentar` : "Komentar"}
+              {post.commentCount > 0 ? t("community.commentsCount", { count: post.commentCount }) : t("community.comment")}
             </AppText>
           </PressableScale>
         </View>
         <View className="flex-row flex-wrap items-center justify-between gap-1">
           <PressableScale className="min-h-[44px] flex-row items-center gap-1 pr-2"
             accessibilityRole="button" accessibilityState={{ expanded }}
-            accessibilityLabel={`${expanded ? "Tutup" : toggle} ${post.title}`}
+            accessibilityLabel={t("community.toggleDetailsA11y", { action: expanded ? t("community.closeDetails") : toggle, title: post.title })}
             onPress={() => setExpanded(previous => !previous)}>
             <AppText weight="semibold" className="text-sm text-primary-dark">
-              {expanded ? "Tutup" : toggle}
+              {expanded ? t("community.closeDetails") : toggle}
             </AppText>
             <LineIcon name={expanded ? "minus" : "chevronDown"} size={16} color="#0a6544" />
           </PressableScale>
-          {!post.review && !post.hidden && <PillButton variant="primary" label="Catat" icon="plus" className="ml-auto"
-            accessibilityLabel={`Catat ${post.title}`} disabled={deleting} onPress={() => onLog(post)} />}
+          {onLog && !post.review && !post.hidden && <PillButton variant="primary" label={t("community.logMeal")} icon="plus" className="ml-auto"
+            accessibilityLabel={t("community.logMealA11y", { title: post.title })} disabled={deleting} onPress={() => onLog(post)} />}
         </View>
         {expanded && (
           <View className="border-t border-line pt-3 gap-2">
             {!!post.caption && <AppText className="text-[14px] leading-5 text-ink-2">{post.caption}</AppText>}
             <AppText className="text-[13px] leading-5 text-muted" style={numberStyle}>
-              Protein {proteinGrams} g · Karbo {carbsGrams} g · Lemak {fatGrams} g · Serat {fiberGrams} g
+              {t("community.macrosLine", { protein: proteinGrams, carbs: carbsGrams, fat: fatGrams, fiber: fiberGrams })}
             </AppText>
           </View>
         )}
         {recipe && expanded && (
           <View className="border-t border-line pt-3 pb-1 gap-1.5">
-            <AppText weight="bold" className="text-ink">Bahan</AppText>
+            <AppText weight="bold" className="text-ink">{t("community.ingredients")}</AppText>
             <AppText className="text-ink-2 leading-6">{post.ingredients}</AppText>
-            <AppText weight="bold" className="text-ink mt-2">Cara membuat</AppText>
+            <AppText weight="bold" className="text-ink mt-2">{t("community.steps")}</AppText>
             <AppText className="text-ink-2 leading-6">{post.steps}</AppText>
           </View>
         )}
         {canVerify && !post.review && !post.hidden && (
           <View className="border-t border-line pt-2.5 flex-row items-center justify-between gap-2">
             <AppText className="text-[12px] text-muted flex-1">
-              {post.verified ? "Status: Terverifikasi" : "Belum terverifikasi"}
+              {t(post.verified ? "community.statusVerified" : "community.statusUnverified")}
             </AppText>
             <PillButton
               size="sm"
               variant={post.verified ? "plain" : "soft"}
               icon={post.verified ? undefined : "checkCircle"}
-              label={post.verified ? "Cabut verifikasi" : "Verifikasi"}
+              label={t(post.verified ? "community.revokeVerify" : "community.verify")}
               disabled={verifying || deleting}
-              accessibilityLabel={post.verified ? `Cabut verifikasi ${post.title}` : `Verifikasi ${post.title}`}
+              accessibilityLabel={t(post.verified ? "community.revokeVerifyA11y" : "community.verifyA11y", { title: post.title })}
               onPress={() => onToggleVerify(post)}
             />
           </View>
@@ -172,21 +168,21 @@ const PostCard = memo(function PostCard({
   );
 });
 
-const emptyCopy: Record<PostView, string> = {
-  all: "Belum ada postingan. Bagikan makanan atau resep pertama Anda.",
-  recipes: "Belum ada resep yang dibagikan.",
-  chef: "Belum ada postingan terverifikasi.",
-  reports: "Tidak ada laporan yang menunggu peninjauan.",
-  hidden: "Tidak ada postingan yang disembunyikan.",
-  mine: "Anda belum membagikan makanan atau resep.",
-};
-
 export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
-  const { width } = useWindowDimensions();
+  const { t } = useTranslation();
+  const filters = [
+    { id: "all", label: t("community.filter.all") },
+    { id: "recipes", label: t("community.filter.recipes") },
+    { id: "chef", label: t("community.filter.verified") },
+    { id: "mine", label: t("community.filter.mine") },
+  ] as const;
+  const bottomPull = useRef<number | null>(null);
+  const viewport = useRef({ height: 0, contentHeight: 0, offset: 0 });
   const [view, setView] = useState(initialView);
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [activePostId, setActivePostId] = useState<string | null>(null);
+  const reviewing = view === "reports" || view === "hidden";
   const revision = accountRevision();
   const client = useQueryClient();
 
@@ -204,23 +200,20 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
     initialPageParam: null as string | null,
     getNextPageParam: page => page.next,
     retry: 1,
-    staleTime: 20_000,
+    staleTime: reviewing ? 0 : 20_000,
+    gcTime: reviewing ? 0 : undefined,
   });
   const posts = useMemo(() => feed.data?.pages.flatMap(page => page.posts) ?? [], [feed.data]);
   const activePost = useMemo(
     () => (activePostId ? posts.find(item => item.id === activePostId) ?? null : null),
     [activePostId, posts]
   );
-  const reviewing = view === "reports" || view === "hidden";
-  const canModerate = feed.data?.pages[0]?.canModerate;
   const canVerify = feed.data?.pages[0]?.canVerify ?? false;
-  const switchView = (next: PostView) => {
-    setSearch("");
-    setTerm("");
-    setView(next);
+  const refresh = () => {
+    if (!feed.isFetching) void feed.refetch({ cancelRefetch: false });
   };
   const canPublishTemplate = feed.data?.pages[0]?.canPublishTemplate ?? false;
-  const create = () => onCreate(view === "recipes" || view === "chef" ? "recipe" : "meal", canPublishTemplate);
+  const create = () => onCreate?.(view === "recipes" || view === "chef" ? "recipe" : "meal", canPublishTemplate);
 
   const { mutate: remove, isPending: removing, variables: removingId } = useMutation({
     mutationFn: (id: string) => foodPostsApi.remove(id),
@@ -235,7 +228,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
       client.removeQueries({ queryKey: ["food-post-comments", revision, id] });
       await client.invalidateQueries({ queryKey });
     },
-    onError: () => showAlert("Postingan belum dihapus", "Periksa koneksi lalu coba lagi."),
+    onError: () => showAlert(t("community.deleteErrorTitle"), t("community.deleteErrorBody")),
   });
 
   const { mutate: setVerification, isPending: verifying, variables: verifyingVars } = useMutation({
@@ -256,13 +249,13 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
       }));
       await client.invalidateQueries({ queryKey });
     },
-    onError: error => showAlert("Verifikasi belum berubah", error.message),
+    onError: error => showAlert(t("community.verifyErrorTitle"), error.message),
   });
 
   const confirmDelete = useCallback((post: FoodPost) => {
-    confirmDestructive("Hapus postingan?", `“${post.title}” akan dihapus dari komunitas. Catatan jurnal tetap tersimpan.`,
-      "Hapus", () => remove(post.id));
-  }, [remove]);
+    confirmDestructive(t("community.deleteConfirmTitle"), t("community.deleteConfirmBody", { title: post.title }),
+      t("common.delete"), () => remove(post.id));
+  }, [remove, t]);
 
   const handleOpenComments = useCallback((post: FoodPost) => {
     setActivePostId(post.id);
@@ -271,15 +264,15 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
   const handleToggleVerify = useCallback((post: FoodPost) => {
     if (post.verified) {
       confirmDestructive(
-        "Cabut verifikasi?",
-        `Tanda Terverifikasi pada “${post.title}” akan dicabut.`,
-        "Cabut",
+        t("community.revokeConfirmTitle"),
+        t("community.revokeConfirmBody", { title: post.title }),
+        t("community.revokeConfirmAction"),
         () => setVerification({ id: post.id, verified: false })
       );
       return;
     }
     setVerification({ id: post.id, verified: true });
-  }, [setVerification]);
+  }, [setVerification, t]);
 
   const renderItem = useCallback(({ item }: { item: FoodPost }) => (
     <PostCard
@@ -296,26 +289,20 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
 
   return (
     <>
-      <Header title={reviewing ? "Moderasi" : "Komunitas"} onBack={reviewing ? () => switchView("all") : onBack} rightElement={
-        !reviewing && (
-          <View className="flex-row items-center gap-1">
-            {canModerate && <RingButton icon="shield" accessibilityLabel="Tinjau laporan" onPress={() => switchView("reports")} />}
-            {(view !== "chef" || canPublishTemplate) && (
-              <PillButton label="Buat" accessibilityLabel="Buat postingan" size="sm" icon={canModerate && width < 350 ? undefined : "plus"}
-                variant="primary" disabled={!feed.data} onPress={create} />
-            )}
-          </View>
-        )
-      } />
+      <Header title={t(reviewing ? "moderation.title" : "community.title")} onBack={onBack}
+        rightElement={!reviewing && onCreate && (view !== "chef" || canPublishTemplate) ? (
+          <PillButton label={t("community.action.create")} accessibilityLabel={t("community.action.createA11y")}
+            size="sm" icon="plus" variant="primary" disabled={!feed.data} onPress={create} />
+        ) : undefined} />
       <View className="mb-4">
         <SearchField value={search} onChangeText={value => setSearch(value.slice(0, 100))}
-          placeholder="Cari makanan atau penulis" accessibilityLabel="Cari makanan atau penulis" />
+          placeholder={t("community.searchPlaceholder")} accessibilityLabel={t("community.searchPlaceholder")} />
         <View className="flex-row items-stretch mt-1 border-b border-line">
           {(reviewing ? [
-            { id: "reports", label: "Laporan" }, { id: "hidden", label: "Disembunyikan" },
+            { id: "reports", label: t("moderation.tab.reports") }, { id: "hidden", label: t("moderation.tab.hidden") },
           ] as const : filters).map(({ id, label }) => (
             <PressableScale key={id} accessibilityRole="button" accessibilityState={{ selected: view === id }}
-              accessibilityLabel={`Filter ${label}`}
+              accessibilityLabel={t("community.filterA11y", { label })}
               onPress={() => setView(id)}
               className={`min-h-[46px] grow items-center justify-center px-1 border-b-2 ${view === id ? "border-primary" : "border-transparent"}`}>
               <AppText weight={view === id ? "bold" : "medium"} numberOfLines={1}
@@ -327,7 +314,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
       <FlatList
         key={view + ":" + term}
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: 40, flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
         data={posts}
         keyExtractor={keyExtractor}
@@ -335,25 +322,38 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         initialNumToRender={3}
         maxToRenderPerBatch={4}
         windowSize={5}
-        refreshing={feed.isRefetching}
-        onRefresh={() => void feed.refetch()}
+        refreshControl={<RefreshControl refreshing={feed.isRefetching} onRefresh={refresh}
+          tintColor="#0e7a52" colors={["#0e7a52"]} />}
+        onLayout={event => { viewport.current.height = event.nativeEvent.layout.height; }}
+        onContentSizeChange={(_, height) => { viewport.current.contentHeight = height; }}
+        onScroll={event => { viewport.current.offset = event.nativeEvent.contentOffset.y; }}
+        onTouchStart={event => {
+          const { height, contentHeight, offset } = viewport.current;
+          bottomPull.current = height + offset >= contentHeight - 2 ? event.nativeEvent.pageY : null;
+        }}
+        onTouchEnd={event => {
+          if (bottomPull.current !== null && bottomPull.current - event.nativeEvent.pageY > 72) refresh();
+          bottomPull.current = null;
+        }}
+        onTouchCancel={() => { bottomPull.current = null; }}
         ListEmptyComponent={
           <View className="items-center px-3 py-8 gap-4" accessibilityLiveRegion="polite">
             {feed.isPending ? (
-              <ActivityIndicator color="#0e7a52" accessibilityLabel="Memuat postingan" />
+              <ActivityIndicator color="#0e7a52" accessibilityLabel={t(reviewing ? "moderation.loading" : "community.loadingPosts")} />
             ) : feed.isError ? (
-              <AppText className="text-center text-muted">Postingan belum bisa dimuat.</AppText>
+              <AppText className="text-center text-muted">{t(reviewing ? "moderation.loadError" : "community.loadError")}</AppText>
             ) : (
               <>
                 <AppText className="text-center text-muted text-[15px]">
-                  {term ? "Tidak ada hasil yang cocok." : emptyCopy[view]}
+                  {term ? t("community.noSearchMatch") : view === "reports" || view === "hidden"
+                    ? t(`moderation.empty.${view}`) : t(`community.empty.${view}`)}
                 </AppText>
                 {term ? (
-                  <PillButton label="Hapus filter pencarian" onPress={() => setSearch("")} />
+                  <PillButton label={t("community.clearSearchFilter")} onPress={() => setSearch("")} />
                 ) : reviewing ? null : view === "chef" && !canPublishTemplate ? (
-                  <PillButton label="Lihat resep komunitas" onPress={() => setView("recipes")} />
+                  <PillButton label={t("community.viewCommunityRecipes")} onPress={() => setView("recipes")} />
                 ) : (
-                  <PillButton label={view === "all" || view === "mine" ? "Bagikan makanan" : "Bagikan resep"}
+                  <PillButton label={t(view === "all" || view === "mine" ? "community.shareMeal" : "community.shareRecipe")}
                     onPress={create} />
                 )}
               </>
@@ -361,12 +361,12 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
           </View>
         }
         ListFooterComponent={
-          feed.isFetchingNextPage ? <ActivityIndicator color="#0e7a52" /> :
-          feed.isError ? <PillButton label="Coba lagi" onPress={() => {
+          feed.isFetchingNextPage || feed.isRefetching ? <ActivityIndicator color="#0e7a52" accessibilityLabel={t("common.loading")} /> :
+          feed.isError ? <PillButton label={t("common.retry")} onPress={() => {
             if (feed.isFetchNextPageError) void feed.fetchNextPage();
             else void feed.refetch();
           }} /> :
-          feed.hasNextPage ? <PillButton label="Muat lebih banyak" onPress={() => void feed.fetchNextPage()} /> : undefined
+          feed.hasNextPage ? <PillButton label={t("community.loadMore")} onPress={() => void feed.fetchNextPage()} /> : undefined
         }
       />
       {activePost && (

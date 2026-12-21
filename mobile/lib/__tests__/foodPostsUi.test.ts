@@ -42,7 +42,8 @@ describe("Food posts UI verification & interactions", () => {
     assert.match(links, /open\("chef"\)/);
     assert.match(links, /Terverifikasi/);
     assert.match(route, /view === "chef"/);
-    assert.match(feed, /\{ id: "chef", label: "Terverifikasi" \}/);
+    assert.ok(feed.includes('id: "chef", label: t("community.filter.verified")'));
+    assert.doesNotMatch(feed, /Tinjau laporan|switchView\("reports"\)/);
     assert.match(feed, /post\.verified && <VerifiedBadge/);
     assert.match(feed, /canVerify && !post\.review && !post\.hidden/);
     assert.match(composer, /Tandai terverifikasi/);

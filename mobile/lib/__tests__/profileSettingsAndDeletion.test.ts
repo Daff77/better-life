@@ -373,16 +373,34 @@ describe("Profile Settings Audit, Birth Date, Food Preferences & Account Deletio
     assert.ok(!profileSrc.includes('/(app)/articles'));
 
     const settingsSrc = readMobile("app/(app)/settings.tsx");
+    const mainScreensSrc = readMobile("lib/i18n/slices/mainScreens.ts");
+    assert.ok(settingsSrc.includes("useTranslation()"), "Settings screen must use useTranslation()");
+    assert.ok(settingsSrc.includes("<Segmented"), "Settings screen must include a language Segmented control");
+    for (const key of [
+      "settings.language",
+      "settings.foodPreferences",
+      "settings.reminders",
+      "settings.stepsAndDevices",
+      "settings.accountAndData",
+      "settings.moderation",
+      "settings.help",
+      "settings.logout",
+    ]) {
+      assert.ok(settingsSrc.includes(`t("${key}")`), `Missing settings i18n key: ${key}`);
+      assert.ok(mainScreensSrc.includes(`"${key}"`), `Missing mainScreens translation key: ${key}`);
+    }
     for (const label of [
       "Pola makan dan alergi",
       "Pengingat",
       "Langkah dan perangkat",
       "Akun dan data",
+      "Moderasi laporan",
       "Bantuan",
       "Keluar akun",
     ]) {
-      assert.ok(settingsSrc.includes(`title="${label}"`), `Missing settings row: ${label}`);
+      assert.ok(mainScreensSrc.includes(`"${label}"`), `Missing Indonesian settings label: ${label}`);
     }
+    assert.ok(settingsSrc.includes("isModerator") && settingsSrc.includes('/(app)/moderation'), "Moderation row must be gated by isModerator");
     assert.ok(!/\b(subtitle|caption)=/.test(settingsSrc), "Settings list rows must remain one-line without subtitles");
 
     const foodPrefSrc = readMobile("app/(app)/food-preferences.tsx");
@@ -407,7 +425,10 @@ describe("Profile Settings Audit, Birth Date, Food Preferences & Account Deletio
 
     const helpSrc = readMobile("app/(app)/help.tsx");
     assert.ok(helpSrc.includes("support@betterlife.id"));
-    assert.ok(helpSrc.includes("Versi aplikasi"));
+    assert.ok(helpSrc.includes("Daffa Danendra Fairuzza"));
+    assert.ok(!helpSrc.includes("Kelompok 4") && !helpSrc.includes("UNESA"));
+    assert.ok(!mainScreensSrc.includes("Kelompok 4") && !mainScreensSrc.includes("UNESA"));
+    assert.ok(helpSrc.includes("help.appVersion") && mainScreensSrc.includes("Versi aplikasi"));
     assert.ok(helpSrc.includes("/hapus-akun"));
     assert.ok(helpSrc.includes("Linking.openURL(publicDeletionUrl)"));
     assert.ok(!helpSrc.includes('router.push("/hapus-akun"'));

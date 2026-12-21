@@ -7,6 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { usePreferencesStore } from "@/stores/usePreferencesStore";
 import { LaunchTransition } from "@/components/ui/LaunchTransition";
 import { SheetBackground } from "@/components/ui/SheetBackdrop";
 import "../styles/global.css";
@@ -56,25 +57,28 @@ export default function RootLayout() {
     "Urbanist-ExtraBold": require("../assets/fonts/Urbanist-ExtraBold.ttf"),
   });
   const isAuthLoading = useAuthStore((state) => state.isLoading);
+  const isPreferencesHydrated = usePreferencesStore((state) => state.isHydrated);
   const [splashSafetyTimedOut, setSplashSafetyTimedOut] = useState(false);
   const hasHiddenSplashRef = useRef(false);
 
   useEffect(() => {
     void useAuthStore.getState().initializeAuth();
+    void usePreferencesStore.getState().hydratePreferences();
     // Account-specific hydration is completed by initializeAuth before screens receive the session.
   }, []);
 
   const fontsReady = fontsLoaded || Boolean(fontError);
 
   useEffect(() => {
-    if (fontsReady && !isAuthLoading) return;
+    if (fontsReady && !isAuthLoading && isPreferencesHydrated) return;
     const timer = setTimeout(() => {
       setSplashSafetyTimedOut(true);
     }, SPLASH_SAFETY_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [fontsReady, isAuthLoading]);
+  }, [fontsReady, isAuthLoading, isPreferencesHydrated]);
 
-  const isAppReady = (fontsReady && !isAuthLoading) || splashSafetyTimedOut;
+  const isAppReady =
+    (fontsReady && !isAuthLoading && isPreferencesHydrated) || splashSafetyTimedOut;
 
   const hideSplash = React.useCallback(() => {
     if (hasHiddenSplashRef.current) return;
