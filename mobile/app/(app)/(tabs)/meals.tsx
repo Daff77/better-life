@@ -1,7 +1,7 @@
 import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { View, ScrollView, FlatList, Image, Platform, RefreshControl, useWindowDimensions } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { MotionDurations } from "@/constants/AnimationTokens";
 import { MealCheck, MealPressable } from "@/components/ui/MealFeedback";
@@ -129,8 +129,21 @@ export default function MealsScreen() {
   const numColumns = useRowCards ? 1 : width >= 1280 ? 4 : width >= 1024 ? 3 : 2;
   const isPremium = useSubscriptionStore((state) => state.isPremium);
   const { data: recipes = [], isLoading, isRefetching, isError, refetch } = useRecipes();
+  const { slot: slotParam } = useLocalSearchParams<{ slot?: string }>();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<string>("Semua");
+
+  useEffect(() => {
+    if (
+      slotParam === "Breakfast" ||
+      slotParam === "Lunch" ||
+      slotParam === "Snack" ||
+      slotParam === "Dinner" ||
+      slotParam === "Drink"
+    ) {
+      setSelectedSlot(slotParam);
+    }
+  }, [slotParam]);
   const [favoritesOnly, setFavoritesOnly] = useState<boolean>(false);
   const [budgetId, setBudgetId] = useState<keyof typeof BUDGET_MAX>("all");
   const reduced = useReducedMotion();

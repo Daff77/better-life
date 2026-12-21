@@ -5,6 +5,7 @@ import { useStepTracking } from "@/hooks/useStepTracking";
 import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJournalStore } from "@/stores/useJournalStore";
+import { NotificationResponseEffects } from "@/components/NotificationResponseEffects";
 
 function AuthenticatedStepTracking() {
   useStepTracking();
@@ -41,6 +42,7 @@ export default function AppLayout() {
   return (
     <View className="flex-1 overflow-hidden" style={{ flex: 1, overflow: "hidden" }}>
       <AuthenticatedStepTracking />
+      <NotificationResponseEffects />
       <Stack
         screenOptions={{
           headerShown: false,

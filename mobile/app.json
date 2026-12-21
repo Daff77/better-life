@@ -53,7 +53,15 @@
       "expo-secure-store",
       "expo-web-browser",
       "@react-native-google-signin/google-signin",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "largeIcon": "./assets/notification-large-icon.png",
+          "color": "#0e7a52",
+          "defaultChannel": "betterlife-reminders"
+        }
+      ],
       [
         "expo-sensors",
         {

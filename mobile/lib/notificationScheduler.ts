@@ -72,13 +72,70 @@ export interface ScheduledNotificationSpec {
   weekday?: number;
 }
 
+export interface NotificationTargetRoute {
+  pathname: string;
+  params?: Record<string, string>;
+}
+
+export const NOTIFICATION_ACCENT_COLOR = "#0e7a52";
+export const WEB_NOTIFICATION_ICON_PATH = "/notification-icon.png";
+
+const MEAL_REMINDER_SLOT_MAP: Record<string, string> = {
+  "meal-breakfast": "Breakfast",
+  "meal-lunch": "Lunch",
+  "meal-snack": "Snack",
+  "meal-dinner": "Dinner",
+};
+
+/**
+ * Resolves the destination screen when a user taps a scheduled notification.
+ */
+export function resolveNotificationTarget(data: unknown): NotificationTargetRoute {
+  if (!data || typeof data !== "object") {
+    return { pathname: "/(app)/reminders" };
+  }
+  const payload = data as Record<string, unknown>;
+  const kind = typeof payload.kind === "string" ? payload.kind : "";
+
+  if (kind === "cooking_timer") {
+    const recipeId = typeof payload.recipeId === "string" ? payload.recipeId.trim() : "";
+    if (recipeId) {
+      return { pathname: "/(app)/recipe-detail", params: { id: recipeId } };
+    }
+    return { pathname: "/(app)/reminders" };
+  }
+
+  const reminderKey = typeof payload.reminderKey === "string" ? payload.reminderKey : "";
+  const mealSlot = MEAL_REMINDER_SLOT_MAP[reminderKey];
+  if (mealSlot) {
+    return { pathname: "/(app)/(tabs)/meals", params: { slot: mealSlot } };
+  }
+  if (
+    reminderKey === "morning-water" ||
+    reminderKey.startsWith("water-interval-") ||
+    reminderKey === "evening-journal"
+  ) {
+    return { pathname: "/(app)/(tabs)" };
+  }
+  if (reminderKey === "weekly-weight-monday") {
+    return { pathname: "/(app)/analytics" };
+  }
+
+  return { pathname: "/(app)/reminders" };
+}
+
 export interface NotificationAdapter {
   getPlatformSupport: () => PlatformNotificationSupport;
   getPermissionStatus: () => Promise<NotificationPermissionState>;
   requestPermission: () => Promise<NotificationPermissionState>;
   cancelAll: () => Promise<void>;
   scheduleSpecs: (specs: ScheduledNotificationSpec[]) => Promise<number>;
-  scheduleCookingTimer?: (timerId: string, label: string, delayMs: number) => Promise<void>;
+  scheduleCookingTimer?: (
+    timerId: string,
+    label: string,
+    delayMs: number,
+    recipeId?: string
+  ) => Promise<void>;
   cancelCookingTimer?: (timerId: string) => Promise<void>;
   cancelAllCookingTimers?: () => Promise<void>;
 }
@@ -226,10 +283,18 @@ function scheduleWebReminder(spec: ScheduledNotificationSpec) {
   const timer = setTimeout(() => {
     if (!activeWebTimers.delete(timer) || globalThis.Notification?.permission !== "granted") return;
     try {
-      new globalThis.Notification(spec.title, {
+      const notif = new globalThis.Notification(spec.title, {
         body: spec.body,
         tag: `betterlife-${spec.key}`,
+        icon: WEB_NOTIFICATION_ICON_PATH,
       });
+      notif.onclick = () => {
+        try {
+          globalThis.window?.focus?.();
+        } catch {
+          // Ignore focus restrictions
+        }
+      };
     } catch {
       // Browsers can suppress individual notifications even when permission is granted.
     }
@@ -245,6 +310,23 @@ const ANDROID_CHANNEL_ID = "betterlife-reminders";
 const ANDROID_COOKING_CHANNEL_ID = "betterlife-cooking-timers";
 export const COOKING_TIMER_NOTIFICATION_PREFIX = "betterlife-cook-";
 const trackedReminderNotificationIds = new Set<string>();
+
+async function ensureAndroidNotificationChannel(
+  Notifications: any,
+  channelId: string,
+  name: string,
+  vibrationPattern: number[]
+): Promise<void> {
+  if (getPlatformOS() !== "android" || !Notifications?.setNotificationChannelAsync) return;
+  await Notifications.setNotificationChannelAsync(channelId, {
+    name,
+    importance: Notifications.AndroidImportance?.HIGH ?? 4,
+    vibrationPattern,
+    sound: "default",
+    lightColor: NOTIFICATION_ACCENT_COLOR,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility?.PUBLIC ?? 1,
+  }).catch(() => undefined);
+}
 
 function isCookingTimerNotificationEntry(item: any): boolean {
   const id = typeof item?.identifier === "string" ? item.identifier : "";
@@ -386,17 +468,17 @@ const defaultAdapter: NotificationAdapter = {
     const Notifications = loadExpoNotifications();
     if (!Notifications) return "unsupported";
     try {
-      if (currentOS === "android" && Notifications.setNotificationChannelAsync) {
+      if (currentOS === "android") {
         const channelName =
           getSchedulerLanguage() === "en"
             ? "Better Life Daily Reminders"
             : "Pengingat Harian Better Life";
-        await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-          name: channelName,
-          importance: Notifications.AndroidImportance?.HIGH ?? 4,
-          vibrationPattern: [0, 200, 120, 200],
-          sound: "default",
-        });
+        await ensureAndroidNotificationChannel(
+          Notifications,
+          ANDROID_CHANNEL_ID,
+          channelName,
+          [0, 200, 120, 200]
+        );
       }
       const res = await Notifications.requestPermissionsAsync();
       if (res.granted || (res.ios?.status != null && res.ios.status === Notifications.IosAuthorizationStatus?.PROVISIONAL)) {
@@ -463,16 +545,17 @@ const defaultAdapter: NotificationAdapter = {
     const Notifications = loadExpoNotifications();
     if (!Notifications) return 0;
 
-    if (currentOS === "android" && Notifications.setNotificationChannelAsync) {
+    if (currentOS === "android") {
       const channelName =
         getSchedulerLanguage() === "en"
           ? "Better Life Daily Reminders"
           : "Pengingat Harian Better Life";
-      await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-        name: channelName,
-        importance: Notifications.AndroidImportance?.HIGH ?? 4,
-        sound: "default",
-      }).catch(() => undefined);
+      await ensureAndroidNotificationChannel(
+        Notifications,
+        ANDROID_CHANNEL_ID,
+        channelName,
+        [0, 200, 120, 200]
+      );
     }
 
     const TriggerTypes = Notifications.SchedulableTriggerInputTypes ?? {
@@ -505,6 +588,7 @@ const defaultAdapter: NotificationAdapter = {
             title: spec.title,
             body: spec.body,
             sound: "default",
+            color: NOTIFICATION_ACCENT_COLOR,
             data: { reminderKey: spec.key, kind: "reminder" },
           },
           trigger,
@@ -550,7 +634,8 @@ export const notificationScheduler = {
   async scheduleCookingTimerAlert(
     timerId: string,
     label: string,
-    delayMs: number
+    delayMs: number,
+    recipeId?: string
   ): Promise<void> {
     const rev = accountRevision();
     const opSeq = (cookingTimerOpSeq.get(timerId) ?? 0) + 1;
@@ -586,7 +671,9 @@ export const notificationScheduler = {
     if (isStale() || !Number.isFinite(delayMs) || delayMs < 500) return;
 
     if (typeof activeAdapter.scheduleCookingTimer === "function") {
-      await activeAdapter.scheduleCookingTimer(timerId, label, delayMs).catch(() => undefined);
+      await activeAdapter
+        .scheduleCookingTimer(timerId, label, delayMs, recipeId)
+        .catch(() => undefined);
       if (isStale() && typeof activeAdapter.cancelCookingTimer === "function") {
         await activeAdapter.cancelCookingTimer(timerId).catch(() => undefined);
       }
@@ -628,10 +715,18 @@ export const notificationScheduler = {
           }
           if (isStale() || globalThis.Notification?.permission !== "granted") return;
           try {
-            new globalThis.Notification(notifTitle, {
+            const notif = new globalThis.Notification(notifTitle, {
               body: notifBody,
               tag: `${COOKING_TIMER_NOTIFICATION_PREFIX}${timerId}`,
+              icon: WEB_NOTIFICATION_ICON_PATH,
             });
+            notif.onclick = () => {
+              try {
+                globalThis.window?.focus?.();
+              } catch {
+                // Ignore focus restrictions
+              }
+            };
           } catch {
             // Browser suppressed notification
           }
@@ -648,13 +743,13 @@ export const notificationScheduler = {
     if (!Notifications?.scheduleNotificationAsync) return;
 
     try {
-      if (currentOS === "android" && Notifications.setNotificationChannelAsync) {
-        await Notifications.setNotificationChannelAsync(ANDROID_COOKING_CHANNEL_ID, {
-          name: channelName,
-          importance: Notifications.AndroidImportance?.HIGH ?? 4,
-          vibrationPattern: [0, 250, 120, 250],
-          sound: "default",
-        }).catch(() => undefined);
+      if (currentOS === "android") {
+        await ensureAndroidNotificationChannel(
+          Notifications,
+          ANDROID_COOKING_CHANNEL_ID,
+          channelName,
+          [0, 250, 120, 250]
+        );
         if (isStale()) return;
       }
 
@@ -665,7 +760,12 @@ export const notificationScheduler = {
           title: notifTitle,
           body: notifBody,
           sound: true,
-          data: { kind: "cooking_timer", timerId },
+          color: NOTIFICATION_ACCENT_COLOR,
+          data: {
+            kind: "cooking_timer",
+            timerId,
+            ...(recipeId ? { recipeId } : {}),
+          },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes?.TIME_INTERVAL ?? "timeInterval",

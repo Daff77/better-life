@@ -593,7 +593,11 @@ export default function RemindersScreen() {
           {/* Meals */}
           <FadeInView index={3}>
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
-              <CardHead title={t("reminders.mealsTitle")} className="mb-1" />
+              <CardHead
+                title={t("reminders.mealsTitle")}
+                right={<Mascot pose="bowl" size={56} />}
+                className="mb-1"
+              />
               {mealSlots.map((slot, index) => {
                 const slotLabel = getMealSlotLabel(slot.id, slot.label, t);
                 return (
@@ -617,7 +621,11 @@ export default function RemindersScreen() {
           {/* Evaluation */}
           <FadeInView index={4}>
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
-              <CardHead title={t("reminders.evaluationTitle")} className="mb-1" />
+              <CardHead
+                title={t("reminders.evaluationTitle")}
+                right={<Mascot pose="sleep" size={52} />}
+                className="mb-1"
+              />
               <AlarmRow
                 first
                 time={eveningJournalTime}
@@ -658,7 +666,7 @@ export default function RemindersScreen() {
             <Surface>
               <View className="flex-row items-center justify-between gap-3 mb-2">
                 <View className="flex-row items-center gap-3 flex-1 min-w-0">
-                  <RowIcon icon="clock" tone={cookingTimerAlertEnabled ? "amber" : "plain"} />
+                  <Mascot pose="chef" size={48} />
                   <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-[15px] text-ink">
                       {t("reminders.cookingTimerTitle")}

@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { AppText } from "./ui/AppText";
 import { FadeInView } from "./ui/FadeInView";
 import { LineIcon } from "./ui/LineIcon";
+import { Mascot } from "./ui/Mascot";
 import { PressableScale } from "./ui/PressableScale";
 import { FLOAT_SHADOW } from "./ui/Surface";
 import { MOCK_RECIPES } from "@/data/mockRecipes";
@@ -210,8 +211,8 @@ export function CookingTimerEffects(): React.ReactElement | null {
           className="bg-card border border-primary/25 rounded-[22px] px-3.5 py-2.5 flex-row items-center gap-2.5"
           style={BANNER_CARD_STYLE}
         >
-          <View className="w-9 h-9 rounded-full bg-primary-light items-center justify-center flex-shrink-0">
-            <LineIcon name="bell" size={17} color="#0b6b47" />
+          <View className="w-10 h-10 rounded-full bg-primary-light items-center justify-center flex-shrink-0 overflow-hidden">
+            <Mascot pose="chef" size={38} />
           </View>
 
           <View className="flex-1 min-w-0">

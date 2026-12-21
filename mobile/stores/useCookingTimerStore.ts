@@ -140,7 +140,8 @@ function syncTimerAlertSchedule(timer: CookingTimerState): void {
       void notificationScheduler.scheduleCookingTimerAlert(
         timer.id,
         timer.label,
-        timer.remainingMs
+        timer.remainingMs,
+        timer.recipeId
       );
       return;
     }
@@ -161,7 +162,8 @@ export function syncRunningCookingTimerAlerts(enabled: boolean): void {
       void notificationScheduler.scheduleCookingTimerAlert(
         timer.id,
         timer.label,
-        timer.deadlineMs - now
+        timer.deadlineMs - now,
+        timer.recipeId
       );
     }
   }
