@@ -25,6 +25,7 @@ import { Entitlement, isEntitled } from "@/lib/subscriptionDomain";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
 import { MealLogImages } from "@/constants/Assets";
+import { resolveRecipeDisplayImageUrl } from "@/lib/catalogImage";
 import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
@@ -79,7 +80,11 @@ const RecipeListItem: React.FC<{
           proteinGrams={recipe.nutrition?.proteinGrams}
           carbsGrams={recipe.nutrition?.carbsGrams}
           fatGrams={recipe.nutrition?.fatGrams}
-          imageUrl={recipe.imageUrl}
+          imageUrl={resolveRecipeDisplayImageUrl({
+            id: recipe.id,
+            imageUrl: recipe.imageUrl,
+            isCustom,
+          })}
           isPremium={isPremiumRecipe}
           isLocked={isLocked}
           isCustom={isCustom}

@@ -61,6 +61,7 @@ import { ActivityMetricsGrid } from "@/components/dashboard/ActivityMetricsGrid"
 import { MealPressable } from "@/components/ui/MealFeedback";
 import { Colors } from "@/constants/DesignTokens";
 import { MealLogImages, getMealLogImage } from "@/constants/Assets";
+import { resolveRecipeDisplayImageUrl } from "@/lib/catalogImage";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import type { FoodItem } from "@/lib/schemas";
 import { useRecipes } from "@/hooks/useRecipesQuery";
@@ -171,7 +172,7 @@ export default function HomeScreen() {
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
   const favoriteIdSet = useMemo(() => new Set(favorites.map((f) => f.itemId)), [favorites]);
 
-  const { data: recipes, refetch: refetchRecipes } = useRecipes();
+  const { data: recipes, customIds, refetch: refetchRecipes } = useRecipes();
   const suggestions = useMemo(
     () => filterEligibleRecipes(recipes, {
       allergies: personalization.allergies,
@@ -976,7 +977,12 @@ export default function HomeScreen() {
               const matchedRecipe = recipes.find(
                 (r) => r.id === item.mealId || r.title.toLowerCase() === item.title.toLowerCase()
               );
-              const photoUrl = (item as any).imageUrl || matchedRecipe?.imageUrl;
+              const rawPhotoUrl = (item as any).imageUrl || matchedRecipe?.imageUrl;
+              const photoUrl = resolveRecipeDisplayImageUrl({
+                id: matchedRecipe?.id ?? item.mealId,
+                imageUrl: rawPhotoUrl,
+                isCustom: matchedRecipe ? customIds.has(matchedRecipe.id) : undefined,
+              });
               const isDrinkEntry =
                 item.mealId === "custom-drink" ||
                 /minum|jus|smoothie|kopi|teh|susu|infused|matcha|kelapa|latte|sparkler/i.test(item.title);
@@ -1175,7 +1181,11 @@ export default function HomeScreen() {
               description={meal.description}
               prepTimeMinutes={meal.prepTimeMinutes}
               estimatedCostIdr={meal.estimatedCostIdr}
-              imageUrl={meal.imageUrl}
+              imageUrl={resolveRecipeDisplayImageUrl({
+                id: meal.id,
+                imageUrl: meal.imageUrl,
+                isCustom: customIds.has(meal.id),
+              })}
               isFavorite={favoriteIdSet.has(meal.id)}
               onToggleFavorite={() => void toggleFavorite(meal)}
               showLogButton

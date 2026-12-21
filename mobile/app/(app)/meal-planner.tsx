@@ -33,6 +33,7 @@ import {
 import { useMealPlannerStore } from "@/stores/useMealPlannerStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { getMealIllustration } from "@/constants/Assets";
+import { resolveRecipeDisplayImageUrl } from "@/lib/catalogImage";
 import { Mascot } from "@/components/ui/Mascot";
 import { Illustration } from "@/components/ui/Illustration";
 import {
@@ -234,11 +235,14 @@ export default function MealPlannerScreen() {
   const currentDay = activePlan?.days?.[selectedDayIndex] || null;
   const dayMealImageSources = useMemo(
     () =>
-      (currentDay?.meals ?? []).map((item) =>
-        item.recipe.imageUrl
-          ? { uri: item.recipe.imageUrl }
-          : getMealIllustration(item.slot)
-      ),
+      (currentDay?.meals ?? []).map((item) => {
+        const displayUrl = resolveRecipeDisplayImageUrl({
+          id: item.recipe.id,
+          imageUrl: item.recipe.imageUrl,
+          isCustom: false,
+        });
+        return displayUrl ? { uri: displayUrl } : getMealIllustration(item.slot);
+      }),
     [currentDay]
   );
 

@@ -67,11 +67,11 @@ export default function SplashScreen() {
       );
       logoOpacity.value = withDelay(
         80,
-        withTiming(1, { duration: 320, easing: easeOut })
+        withTiming(1, { duration: 380, easing: easeOut })
       );
       hintOpacity.value = withDelay(
-        560,
-        withTiming(1, { duration: 280, easing: easeOut })
+        640,
+        withTiming(1, { duration: 340, easing: easeOut })
       );
     }
 

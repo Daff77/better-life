@@ -30,6 +30,7 @@ import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
 import { RingButton, PillButton, MixBar, StatusPill, SURFACE_SHADOW } from "./Surface";
 import { getMealLogImage } from "@/constants/Assets";
+import { resolveRecipeDisplayImageUrl } from "@/lib/catalogImage";
 import { Colors } from "@/constants/DesignTokens";
 import { mealLabel } from "@/constants/MealLabels";
 import type { FoodItem } from "@/data/mockRecipes";
@@ -306,7 +307,8 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
   const currentMeal = activeMeal || meal;
 
-  const { data: recipes } = useRecipes();
+  const { data: recipes, customIds } = useRecipes();
+  const recipeIdSet = useMemo(() => new Set(recipes.map((r) => r.id)), [recipes]);
   const menuOptions = useMemo(() => {
     if (!meal || postId) return [];
     if (favoritesOnly) return favorites.map(fav =>
@@ -327,18 +329,35 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
 
   const menuImageSources = useMemo(
     () =>
-      menuOptions.map((item) =>
-        item.imageUrl && !failedUrls[item.imageUrl]
-          ? { uri: item.imageUrl }
-          : getMealLogImage(item.svgIcon === "Drinks" ? "Drinks" : item.category)
-      ),
-    [menuOptions, failedUrls]
+      menuOptions.map((item) => {
+        const displayUrl = resolveRecipeDisplayImageUrl({
+          id: item.id,
+          imageUrl: item.imageUrl,
+          isCustom: recipeIdSet.has(item.id) ? customIds.has(item.id) : undefined,
+        });
+        return displayUrl && !failedUrls[displayUrl]
+          ? { uri: displayUrl }
+          : getMealLogImage(item.svgIcon === "Drinks" ? "Drinks" : item.category);
+      }),
+    [menuOptions, recipeIdSet, customIds, failedUrls]
+  );
+
+  const heroImageUrl = useMemo(
+    () =>
+      currentMeal
+        ? resolveRecipeDisplayImageUrl({
+            id: currentMeal.id,
+            imageUrl: currentMeal.imageUrl,
+            isCustom: recipeIdSet.has(currentMeal.id) ? customIds.has(currentMeal.id) : undefined,
+          })
+        : undefined,
+    [currentMeal?.id, currentMeal?.imageUrl, recipeIdSet, customIds]
   );
 
   const heroImageSource = useMemo(() => {
     if (!currentMeal) return getMealLogImage("Breakfast");
-    if (!isCustomMode && currentMeal.imageUrl && !failedUrls[currentMeal.imageUrl]) {
-      return { uri: currentMeal.imageUrl };
+    if (!isCustomMode && heroImageUrl && !failedUrls[heroImageUrl]) {
+      return { uri: heroImageUrl };
     }
     return getMealLogImage(
       isDrinkSlot || currentMeal.svgIcon === "Drinks"
@@ -347,8 +366,8 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     );
   }, [
     isCustomMode,
+    heroImageUrl,
     failedUrls,
-    currentMeal?.imageUrl,
     currentMeal?.svgIcon,
     currentMeal?.category,
     isDrinkSlot,

@@ -14,7 +14,8 @@ import Animated, {
 import { Colors } from "@/constants/DesignTokens";
 
 const emerald = Colors.primary.DEFAULT;
-const duration = 1080;
+const timelineEnd = 1080;
+const playbackDurationMs = 1300;
 
 // Both halves of the supplied sprout share a pivot at the top of the stem.
 function Leaf({ right = false }: { right?: boolean }) {
@@ -57,10 +58,10 @@ export function LaunchTransition({ onReady }: { onReady: () => void }) {
     const fallback = setTimeout(() => {
       onReady();
       setFinished(true);
-    }, laidOut ? duration + 400 : 400);
+    }, laidOut ? playbackDurationMs + 400 : 400);
     if (laidOut) {
       onReady();
-      time.value = withTiming(duration, { duration, easing: Easing.linear }, (done) => {
+      time.value = withTiming(timelineEnd, { duration: playbackDurationMs, easing: Easing.linear }, (done) => {
         if (done) runOnJS(setFinished)(true);
       });
     }
@@ -71,12 +72,12 @@ export function LaunchTransition({ onReady }: { onReady: () => void }) {
   }, [finished, laidOut, onReady, reduced, time]);
 
   const overlay = useAnimatedStyle(() => ({
-    opacity: interpolate(time.value, [840, duration], [1, 0], "clamp"),
+    opacity: interpolate(time.value, [840, timelineEnd], [1, 0], "clamp"),
   }));
   const mark = useAnimatedStyle(() => ({
     transform: [
-      { translateY: interpolate(time.value, [0, 120, 460, 640, duration], [0, 3, -27, -24, -24]) },
-      { scale: interpolate(time.value, [0, 120, 440, 640, duration], [1, 0.94, 1.36, 1.28, 1.28]) },
+      { translateY: interpolate(time.value, [0, 120, 460, 640, timelineEnd], [0, 3, -27, -24, -24]) },
+      { scale: interpolate(time.value, [0, 120, 440, 640, timelineEnd], [1, 0.94, 1.36, 1.28, 1.28]) },
     ],
   }));
   const left = useAnimatedStyle(() => ({

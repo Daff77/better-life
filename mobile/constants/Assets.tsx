@@ -36,6 +36,7 @@ import Group290Svg from "../assets/images/Group 290.svg";
 
 // Vector SVG icons for accessible, emoji-free UI elements
 import Svg, { Path, Circle, Polyline, Line, Polygon } from "react-native-svg";
+import { resolveMealImageKey } from "@/lib/catalogImage";
 
 export interface CustomSvgProps extends SvgProps {
   size?: number;
@@ -535,11 +536,11 @@ export const MascotImages = {
 } as const;
 
 export const MealLogImages = {
-  Breakfast: require("../assets/images/meal-photos/breakfast.jpg"),
-  Lunch: require("../assets/images/meal-photos/lunch.jpg"),
-  Dinner: require("../assets/images/meal-photos/dinner.jpg"),
-  Snacks: require("../assets/images/meal-photos/snacks.jpg"),
-  Drinks: require("../assets/images/meal-photos/drinks.jpg"),
+  Breakfast: require("../assets/images/dashboard-meals/breakfast.png"),
+  Lunch: require("../assets/images/dashboard-meals/lunch.png"),
+  Dinner: require("../assets/images/dashboard-meals/dinner.png"),
+  Snacks: require("../assets/images/dashboard-meals/snacks.png"),
+  Drinks: require("../assets/images/dashboard-meals/drinks.jpg"),
 } as const;
 
 export const MealIllustrations = {
@@ -550,33 +551,12 @@ export const MealIllustrations = {
 
 export type MealIllustrationKey = keyof typeof MealIllustrations;
 
-function mealImageKey(slotOrCategory?: string) {
-  if (!slotOrCategory) return "Breakfast";
-  const normalized = slotOrCategory.trim().toLowerCase();
-  if (normalized.includes("breakfast") || normalized.includes("sarapan")) {
-    return "Breakfast";
-  }
-  if (normalized.includes("lunch") || normalized.includes("siang")) {
-    return "Lunch";
-  }
-  if (normalized.includes("dinner") || normalized.includes("malam")) {
-    return "Dinner";
-  }
-  if (normalized.includes("drink") || normalized.includes("minum") || normalized.includes("hidrasi")) {
-    return "Drinks";
-  }
-  if (normalized.includes("snack") || normalized.includes("camilan")) {
-    return "Snacks";
-  }
-  return "Lunch";
-}
-
 export function getMealIllustration(category?: string) {
-  return MealIllustrations[mealImageKey(category)];
+  return MealIllustrations[resolveMealImageKey(category)];
 }
 
 export function getMealLogImage(category?: string) {
-  return MealLogImages[mealImageKey(category)];
+  return MealLogImages[resolveMealImageKey(category)];
 }
 
 export const AppIcons = {
