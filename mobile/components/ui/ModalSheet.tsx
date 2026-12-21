@@ -23,6 +23,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { AnimatedView } from "@/lib/nativewindInterop";
+import { SheetBackdrop } from "./SheetBackdrop";
 import {
   AnimationEasings,
   MotionCurves,
@@ -353,9 +354,10 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
       <AnimatedView
         onLayout={event => setLayoutHeight(event.nativeEvent.layout.height)}
         animatedStyle={backdropAnimatedStyle}
-        className={`flex-1 bg-[#264d3d]/40 ${alignmentClasses} ${backdropClassName}`.trim()}
+        className={`flex-1 ${alignmentClasses} ${backdropClassName}`.trim()}
         style={keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
       >
+        <SheetBackdrop />
         <Pressable
           style={StyleSheet.absoluteFill}
           accessible={false}

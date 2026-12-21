@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { LaunchTransition } from "@/components/ui/LaunchTransition";
+import { SheetBackground } from "@/components/ui/SheetBackdrop";
 import "../styles/global.css";
 import "@/lib/nativewindInterop";
 
@@ -92,13 +93,15 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={ROOT_CONTAINER_STYLE}>
       <QueryClientProvider client={queryClient}>
-        <Stack screenOptions={STACK_SCREEN_OPTIONS}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
-          <Stack.Screen name="(app)" options={{ headerShown: false }} />
-          <Stack.Screen name="+not-found" options={{ headerShown: false }} />
-        </Stack>
+        <SheetBackground>
+          <Stack screenOptions={STACK_SCREEN_OPTIONS}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+            <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
+            <Stack.Screen name="(app)" options={{ headerShown: false }} />
+            <Stack.Screen name="+not-found" options={{ headerShown: false }} />
+          </Stack>
+        </SheetBackground>
         {Platform.OS === "android" && <LaunchTransition onReady={hideSplash} />}
       </QueryClientProvider>
     </GestureHandlerRootView>
