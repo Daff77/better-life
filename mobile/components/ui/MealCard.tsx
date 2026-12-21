@@ -14,6 +14,7 @@ import { LineIcon } from "./LineIcon";
 import { PlusIconSvg, getMealLogImage } from "@/constants/Assets";
 import { SURFACE_SHADOW } from "./Surface";
 import { mealLabel } from "@/constants/MealLabels";
+import { formatCurrencyIdr, useTranslation } from "@/lib/i18n";
 
 export interface MealCardProps {
   title?: string;
@@ -59,6 +60,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   layout = "stack",
   className,
 }) => {
+  const { language, t } = useTranslation();
   const displayTitle = title || mealType;
   const { width } = useWindowDimensions();
   const stackRowMeta = layout === "row" && width < 420;
@@ -75,7 +77,10 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
     [imageSource, imageUrl, imgFailed, mealType]
   );
 
-  const meta = [mealLabel(mealType), prepTimeMinutes ? `${prepTimeMinutes} mnt` : null]
+  const meta = [
+    mealLabel(mealType, language),
+    prepTimeMinutes ? `${prepTimeMinutes} ${t("ui.minUnit")}` : null,
+  ]
     .filter(Boolean)
     .join(" · ");
 
@@ -104,7 +109,9 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       accessibilityRole="button"
       accessibilityState={{ selected: isFavorite }}
       accessibilityLabel={
-        isFavorite ? `Hapus ${displayTitle} dari favorit` : `Simpan ${displayTitle} ke favorit`
+        isFavorite
+          ? t("ui.removeFavoriteA11y", { title: displayTitle })
+          : t("ui.addFavoriteA11y", { title: displayTitle })
       }
     >
       <AnimatedHeart
@@ -122,7 +129,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       disabled={isLogging}
       className="w-11 h-11 rounded-full bg-primary items-center justify-center flex-shrink-0"
       accessibilityRole="button"
-      accessibilityLabel={`Catat ${displayTitle}`}
+      accessibilityLabel={t("ui.logMealA11y", { title: displayTitle })}
     >
       {isLogging ? (
         <ActivityIndicator size="small" color="#ffffff" />
@@ -144,7 +151,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
             pressedScale={0.985}
             className="w-full flex-row items-center min-w-0"
             accessibilityRole="button"
-            accessibilityLabel={`${displayTitle}, ${calories} kalori`}
+            accessibilityLabel={t("ui.mealCaloriesA11y", { title: displayTitle, calories })}
           >
             <View className="w-16 h-16 rounded-[13px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
               {artwork}
@@ -166,7 +173,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
               </AppText>
               {estimatedCostIdr !== undefined && (
                 <AppText weight="medium" className="text-[12px] text-muted" style={tnum}>
-                  Rp {estimatedCostIdr.toLocaleString("id-ID")}
+                  {formatCurrencyIdr(estimatedCostIdr, language)}
                 </AppText>
               )}
             </View>
@@ -189,7 +196,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
           pressedScale={0.985}
           className="flex-1 flex-row items-center min-w-0 mr-2.5"
           accessibilityRole="button"
-          accessibilityLabel={`${displayTitle}, ${calories} kalori`}
+          accessibilityLabel={t("ui.mealCaloriesA11y", { title: displayTitle, calories })}
         >
           <View className="w-16 h-16 rounded-[13px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
             {artwork}
@@ -207,7 +214,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
               </AppText>
               {estimatedCostIdr !== undefined && (
                 <AppText weight="medium" className="text-[12px] text-muted" style={tnum}>
-                  · Rp {estimatedCostIdr.toLocaleString("id-ID")}
+                  · {formatCurrencyIdr(estimatedCostIdr, language)}
                 </AppText>
               )}
             </View>
@@ -231,7 +238,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
         pressedScale={0.985}
         className="flex-1"
         accessibilityRole="button"
-        accessibilityLabel={`${displayTitle}, ${calories} kalori`}
+        accessibilityLabel={t("ui.mealCaloriesA11y", { title: displayTitle, calories })}
       >
         <View className="h-[104px] w-full bg-card-2 relative">
           {artwork}
@@ -268,7 +275,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       </PressableScale>
       <View className="px-3 pb-2.5 pt-2 flex-row items-center justify-between gap-2">
         <AppText weight="semibold" numberOfLines={2} className="text-[12px] text-muted flex-1 min-w-0" style={tnum}>
-          {estimatedCostIdr !== undefined ? `Rp ${estimatedCostIdr.toLocaleString("id-ID")}` : `${calories} kcal`}
+          {estimatedCostIdr !== undefined ? formatCurrencyIdr(estimatedCostIdr, language) : `${calories} kcal`}
         </AppText>
         <View className="flex-row items-center gap-2 flex-shrink-0">
           {favoriteButton}

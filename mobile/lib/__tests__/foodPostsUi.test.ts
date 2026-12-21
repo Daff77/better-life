@@ -39,15 +39,19 @@ describe("Food posts UI verification & interactions", () => {
     const composer = fs.readFileSync(path.join(MOBILE_ROOT, "components/FoodPostComposer.tsx"), "utf8");
     const badge = fs.readFileSync(path.join(MOBILE_ROOT, "components/VerifiedBadge.tsx"), "utf8");
 
+    const communitySlice = fs.readFileSync(path.join(MOBILE_ROOT, "lib/i18n/slices/community.ts"), "utf8");
+
     assert.match(links, /open\("chef"\)/);
-    assert.match(links, /Terverifikasi/);
+    assert.ok(links.includes('t(recipes ? "community.links.recipes" : "community.links.posts")') || links.includes('t("community.verified")'));
+    assert.match(communitySlice, /"community\.verified":\s*"Terverifikasi"/);
     assert.match(route, /view === "chef"/);
     assert.ok(feed.includes('id: "chef", label: t("community.filter.verified")'));
     assert.doesNotMatch(feed, /Tinjau laporan|switchView\("reports"\)/);
     assert.match(feed, /post\.verified && <VerifiedBadge/);
     assert.match(feed, /canVerify && !post\.review && !post\.hidden/);
-    assert.match(composer, /Tandai terverifikasi/);
-    assert.match(badge, /Terverifikasi/);
+    assert.ok(composer.includes('t("community.composer.markVerified")'));
+    assert.match(communitySlice, /"community\.composer\.markVerified":\s*"Tandai terverifikasi"/);
+    assert.ok(badge.includes('t("community.verified")'));
     assert.doesNotMatch(composer, /\bverified\s*:/);
   });
 

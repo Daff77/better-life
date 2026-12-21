@@ -28,13 +28,15 @@ import { clearJournalSyncQueueForCurrentAccount } from "@/lib/journalSync";
 import { mealsApi } from "@/lib/api/mealsApi";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
 import {
-  ACCOUNT_DELETION_POLICY_FALLBACK,
   AccountDeletionPolicyInfo,
   fetchAccountDeletionInfo,
+  getAccountDeletionPolicyFallback,
 } from "@/lib/accountDeletion";
+import { useTranslation } from "@/lib/i18n";
 
 export default function AccountDataScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const deleteAccount = useAuthStore((state) => state.deleteAccount);
   const personalization = useOnboardingStore((state) => state.personalization);
@@ -46,7 +48,9 @@ export default function AccountDataScreen() {
     text: string;
   } | null>(null);
 
-  const [policy, setPolicy] = useState<AccountDeletionPolicyInfo>(ACCOUNT_DELETION_POLICY_FALLBACK);
+  const [policy, setPolicy] = useState<AccountDeletionPolicyInfo>(() =>
+    getAccountDeletionPolicyFallback(language)
+  );
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [confirmPhrase, setConfirmPhrase] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
@@ -58,8 +62,17 @@ export default function AccountDataScreen() {
   const hasPassword = user?.hasPassword !== false;
 
   useEffect(() => {
-    void fetchAccountDeletionInfo().then(setPolicy);
-  }, []);
+    let active = true;
+    setPolicy(getAccountDeletionPolicyFallback(language));
+    void fetchAccountDeletionInfo(language).then((nextPolicy) => {
+      if (active) {
+        setPolicy(nextPolicy);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [language]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -99,14 +112,12 @@ export default function AccountDataScreen() {
       });
       setJournalResetNotice({
         tone: "ok",
-        text: "Jurnal berhasil dikosongkan. Profil kesehatan dan target akun tetap disimpan.",
+        text: t("accountData.clearSuccess"),
       });
     } catch (err: any) {
       setJournalResetNotice({
         tone: "err",
-        text:
-          err?.message ||
-          "Gagal mengosongkan jurnal di server. Catatan Anda tetap dipertahankan.",
+        text: err?.message || t("accountData.clearError"),
       });
     } finally {
       setIsResettingJournal(false);
@@ -115,9 +126,9 @@ export default function AccountDataScreen() {
 
   const handleClearJournal = () => {
     confirmDestructive(
-      "Kosongkan jurnal",
-      "Semua catatan makanan pada akun ini akan dihapus dari perangkat dan server. Akun, profil, dan preferensi tetap disimpan.",
-      "Kosongkan jurnal",
+      t("accountData.clearConfirmTitle"),
+      t("accountData.clearConfirmBody"),
+      t("accountData.clearConfirmBtn"),
       () => {
         void performClearJournal();
       }
@@ -145,22 +156,22 @@ export default function AccountDataScreen() {
     setDeleteError(null);
 
     if (!ackChecked) {
-      setDeleteError("Centang pernyataan persetujuan sebelum melanjutkan.");
+      setDeleteError(t("accountData.errAck"));
       return;
     }
     if (confirmPhrase.trim().toUpperCase() !== policy.confirmationPhrase) {
-      setDeleteError(`Ketik persis ${policy.confirmationPhrase} untuk mengonfirmasi.`);
+      setDeleteError(t("accountData.errPhrase", { phrase: policy.confirmationPhrase }));
       return;
     }
     if (hasPassword && !passwordInput.trim()) {
-      setDeleteError("Masukkan kata sandi akun Anda untuk verifikasi keamanan.");
+      setDeleteError(t("accountData.errPassword"));
       return;
     }
     if (
       !hasPassword &&
       confirmEmailInput.trim().toLowerCase() !== (user?.email || "").trim().toLowerCase()
     ) {
-      setDeleteError("Ketik ulang email akun yang sedang aktif.");
+      setDeleteError(t("accountData.errEmail"));
       return;
     }
 
@@ -174,28 +185,27 @@ export default function AccountDataScreen() {
     setIsDeletingAccount(false);
 
     if (!res.success) {
-      setDeleteError(res.error || "Penghapusan akun gagal diproses.");
+      setDeleteError(res.error || t("accountData.errDelete"));
       return;
     }
 
     setDeleteModalVisible(false);
     showAlert(
-      "Akun dihapus permanen",
-      res.message ||
-        "Akun dan data pribadi Anda telah dihapus dari Better Life. Data di perangkat ini juga sudah dibersihkan."
+      t("accountData.deletedTitle"),
+      res.message || t("accountData.deletedBody")
     );
     router.replace("/(auth)/get-started");
   };
 
   const authLabel = user?.googleLinked
     ? hasPassword
-      ? "Email, kata sandi & Google"
-      : "Masuk dengan Google"
-    : "Email & kata sandi";
+      ? t("accountData.authEmailPassGoogle")
+      : t("accountData.authGoogle")
+    : t("accountData.authEmailPass");
 
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas">
-      <Header onBack={handleBack} title="Akun dan data" />
+      <Header onBack={handleBack} title={t("accountData.title")} />
 
       <ScrollView
         className="flex-1 pt-1"
@@ -211,20 +221,20 @@ export default function AccountDataScreen() {
                   <RowIcon icon="lock" tone="accent" />
                   <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-[16px] text-ink">
-                      Privasi & keamanan akun
+                      {t("accountData.privacyTitle")}
                     </AppText>
                     <AppText weight="medium" className="text-xs text-muted mt-0.5" numberOfLines={1}>
-                      {user?.email || "Akun aktif"}
+                      {user?.email || t("accountData.activeAccount")}
                     </AppText>
                   </View>
                 </View>
-                <StatusPill label="Sesi aktif" tone="good" />
+                <StatusPill label={t("accountData.activeSession")} tone="good" />
               </View>
 
               <View className="bg-card-2 border border-line rounded-2xl p-3.5 gap-2">
                 <View className="flex-row items-center justify-between gap-2">
                   <AppText weight="medium" className="text-xs text-muted">
-                    Metode autentikasi
+                    {t("accountData.authMethod")}
                   </AppText>
                   <AppText weight="bold" className="text-xs text-ink">
                     {authLabel}
@@ -252,7 +262,7 @@ export default function AccountDataScreen() {
               </AppText>
               {journalResetNotice.tone === "err" && (
                 <PillButton
-                  label={isResettingJournal ? "Mencoba..." : "Coba lagi"}
+                  label={isResettingJournal ? t("accountData.retrying") : t("accountData.retry")}
                   variant="soft"
                   size="sm"
                   onPress={() => void performClearJournal()}
@@ -268,26 +278,26 @@ export default function AccountDataScreen() {
               <ListRow
                 first
                 onPress={() => setBackupModalVisible(true)}
-                accessibilityLabel="Ekspor dan pulihkan data"
+                accessibilityLabel={t("accountData.backupA11y")}
                 leading={<RowIcon icon="download" tone="accent" />}
-                title="Ekspor & pulihkan data"
+                title={t("accountData.backupTitle")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
               <ListRow
                 onPress={() => router.push("/(onboarding)")}
-                accessibilityLabel="Kalibrasi ulang personalisasi"
+                accessibilityLabel={t("accountData.recalibrate")}
                 leading={<RowIcon icon="refresh" tone="plain" />}
-                title="Kalibrasi ulang personalisasi"
+                title={t("accountData.recalibrate")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
               <ListRow
                 last
                 onPress={handleClearJournal}
-                accessibilityLabel="Kosongkan jurnal"
+                accessibilityLabel={t("accountData.clearJournal")}
                 leading={<RowIcon icon="trash" tone="plain" />}
-                title={isResettingJournal ? "Mengosongkan jurnal..." : "Kosongkan jurnal"}
+                title={isResettingJournal ? t("accountData.clearingJournal") : t("accountData.clearJournal")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
             </Surface>
@@ -297,17 +307,17 @@ export default function AccountDataScreen() {
           <FadeInView index={2}>
             <Surface>
               <AppText weight="semibold" className="text-[15px] text-bad mb-1">
-                Penghapusan akun permanen
+                {t("accountData.deleteSectionTitle")}
               </AppText>
               <AppText weight="medium" className="text-xs text-muted leading-relaxed mb-3">
-                Menghapus seluruh akun, profil kesehatan, jurnal makan, aktivitas, postingan komunitas, dan sesi Anda dari Better Life secara permanen.
+                {t("accountData.deleteSectionBody")}
               </AppText>
               <PillButton
-                label="Hapus akun"
+                label={t("accountData.deleteBtn")}
                 variant="plain"
                 icon="trash"
                 onPress={openDeleteModal}
-                accessibilityLabel="Buka formulir hapus akun permanen"
+                accessibilityLabel={t("accountData.deleteBtnA11y")}
               />
             </Surface>
           </FadeInView>
@@ -325,20 +335,20 @@ export default function AccountDataScreen() {
         onClose={() => !isDeletingAccount && setDeleteModalVisible(false)}
         dismissible={!isDeletingAccount}
         variant="sheet"
-        accessibilityLabel="Hapus akun permanen"
+        accessibilityLabel={t("accountData.deleteModalTitle")}
         contentClassName="w-full max-w-lg bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
         <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
           <View className="px-5 pt-2 flex-shrink-0">
             <CardHead
-              title="Hapus akun permanen"
-              caption="Tindakan ini tidak dapat dibatalkan setelah dikonfirmasi."
+              title={t("accountData.deleteModalTitle")}
+              caption={t("accountData.deleteModalCaption")}
               right={
                 <RingButton
                   icon="close"
                   disabled={isDeletingAccount}
                   onPress={() => !isDeletingAccount && setDeleteModalVisible(false)}
-                  accessibilityLabel="Tutup"
+                  accessibilityLabel={t("accountData.closeA11y")}
                 />
               }
             />
@@ -361,7 +371,7 @@ export default function AccountDataScreen() {
 
               <View className="p-3.5 rounded-2xl bg-card-2 border border-line gap-1.5">
                 <AppText weight="bold" className="text-xs text-ink">
-                  Data yang dihapus segera:
+                  {t("accountData.deletedDataHeading")}
                 </AppText>
                 {policy.deletedData.map((line) => (
                   <AppText key={line} weight="medium" className="text-[12px] text-muted leading-snug">
@@ -372,7 +382,7 @@ export default function AccountDataScreen() {
 
               <View className="p-3.5 rounded-2xl bg-card-2 border border-line gap-1.5">
                 <AppText weight="bold" className="text-xs text-ink">
-                  Data yang tetap disimpan & alasannya:
+                  {t("accountData.retainedDataHeading")}
                 </AppText>
                 {policy.retainedData.map((line) => (
                   <AppText key={line} weight="medium" className="text-[12px] text-muted leading-snug">
@@ -380,7 +390,7 @@ export default function AccountDataScreen() {
                   </AppText>
                 ))}
                 <AppText weight="semibold" className="text-[12px] text-ink mt-1">
-                  Waktu penyelesaian: {policy.timeframe}
+                  {t("accountData.timeframeLabel", { timeframe: policy.timeframe })}
                 </AppText>
               </View>
 
@@ -393,43 +403,43 @@ export default function AccountDataScreen() {
               {hasPassword ? (
                 <View>
                   <AppText weight="semibold" className="text-xs text-muted mb-1.5">
-                    Masukkan kata sandi akun ({user?.email})
+                    {t("accountData.passwordLabel", { email: user?.email || "" })}
                   </AppText>
                   <TextInput
                     value={passwordInput}
                     onChangeText={setPasswordInput}
                     secureTextEntry
-                    placeholder="Kata sandi akun"
+                    placeholder={t("accountData.passwordPlaceholder")}
                     placeholderTextColor="#8c9690"
                     editable={!isDeletingAccount}
                     className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-sm"
                     style={{ fontFamily: "Urbanist-SemiBold", includeFontPadding: false }}
-                    accessibilityLabel="Kata sandi akun untuk verifikasi penghapusan"
+                    accessibilityLabel={t("accountData.passwordA11y")}
                   />
                 </View>
               ) : (
                 <View>
                   <AppText weight="semibold" className="text-xs text-muted mb-1.5">
-                    Ketik ulang alamat email akun ({user?.email})
+                    {t("accountData.emailLabel", { email: user?.email || "" })}
                   </AppText>
                   <TextInput
                     value={confirmEmailInput}
                     onChangeText={setConfirmEmailInput}
                     keyboardType="email-address"
                     autoCapitalize="none"
-                    placeholder={user?.email || "nama@email.com"}
+                    placeholder={user?.email || t("auth.login.identifierPlaceholder")}
                     placeholderTextColor="#8c9690"
                     editable={!isDeletingAccount}
                     className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-sm"
                     style={{ fontFamily: "Urbanist-SemiBold", includeFontPadding: false }}
-                    accessibilityLabel="Ketik ulang email akun untuk verifikasi penghapusan"
+                    accessibilityLabel={t("accountData.emailA11y")}
                   />
                 </View>
               )}
 
               <View>
                 <AppText weight="semibold" className="text-xs text-muted mb-1.5">
-                  Ketik {policy.confirmationPhrase} untuk konfirmasi
+                  {t("accountData.phraseLabel", { phrase: policy.confirmationPhrase })}
                 </AppText>
                 <TextInput
                   value={confirmPhrase}
@@ -440,7 +450,7 @@ export default function AccountDataScreen() {
                   editable={!isDeletingAccount}
                   className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-sm"
                   style={{ fontFamily: "Urbanist-Bold", includeFontPadding: false }}
-                  accessibilityLabel="Ketik HAPUS AKUN"
+                  accessibilityLabel={t("accountData.phraseA11y", { phrase: policy.confirmationPhrase })}
                 />
               </View>
 
@@ -450,7 +460,7 @@ export default function AccountDataScreen() {
                 className="min-h-[44px] flex-row items-center gap-3 p-3 rounded-2xl border border-line bg-card-2"
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: ackChecked }}
-                accessibilityLabel="Saya memahami penghapusan permanen ini"
+                accessibilityLabel={t("accountData.ackA11y")}
               >
                 <View
                   className={`w-5 h-5 rounded-md border items-center justify-center ${
@@ -460,25 +470,25 @@ export default function AccountDataScreen() {
                   {ackChecked && <LineIcon name="check" size={14} color="#ffffff" strokeWidth={2.5} />}
                 </View>
                 <AppText weight="medium" className="text-xs text-ink flex-1 leading-snug">
-                  Saya memahami akun akan dihapus permanen. Langganan aktif harus saya batalkan sendiri di Google Play atau App Store.
+                  {t("accountData.ackText")}
                 </AppText>
               </PressableScale>
 
               <View className="flex-row gap-2.5 pt-1">
                 <PillButton
-                  label="Batal"
+                  label={t("accountData.cancel")}
                   onPress={() => setDeleteModalVisible(false)}
                   disabled={isDeletingAccount}
                   className="flex-1"
                 />
                 <PillButton
-                  label={isDeletingAccount ? "Menghapus..." : "Hapus permanen"}
+                  label={isDeletingAccount ? t("accountData.deleting") : t("accountData.deletePermanent")}
                   variant="danger"
                   icon="trash"
                   onPress={() => void handleConfirmDeleteAccount()}
                   disabled={isDeletingAccount || !canSubmitDeletion}
                   className="flex-1"
-                  accessibilityLabel="Konfirmasi hapus akun secara permanen"
+                  accessibilityLabel={t("accountData.deleteConfirmA11y")}
                 />
               </View>
             </View>

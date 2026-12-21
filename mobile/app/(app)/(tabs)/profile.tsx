@@ -36,33 +36,35 @@ import {
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import {
-  BIRTH_MONTH_OPTIONS,
   daysInBirthMonth,
-  formatBirthDateId,
+  formatBirthDate,
+  getBirthMonthOptions,
   validateBirthDate,
 } from "@/lib/birthDate";
 import {
   pickAvatarFromGallery,
   takeAvatarPhotoWithCamera,
 } from "@/lib/imagePicker";
+import { formatNumber, useTranslation } from "@/lib/i18n";
 
 const GOALS = ["Eat balanced", "Lose weight", "Gain muscle"] as const;
-const GOAL_LABELS: Record<(typeof GOALS)[number], string> = {
-  "Eat balanced": "Gizi seimbang",
-  "Lose weight": "Turun berat",
-  "Gain muscle": "Tambah otot",
+const GOAL_KEYS: Record<(typeof GOALS)[number], "goals.eatBalanced" | "goals.loseWeight" | "goals.gainMuscle"> = {
+  "Eat balanced": "goals.eatBalanced",
+  "Lose weight": "goals.loseWeight",
+  "Gain muscle": "goals.gainMuscle",
 };
 
 const GENDERS = ["Female", "Male"] as const;
-const GENDER_LABELS: Record<(typeof GENDERS)[number], string> = {
-  Female: "Perempuan",
-  Male: "Laki-laki",
+const GENDER_KEYS: Record<(typeof GENDERS)[number], "gender.female" | "gender.male"> = {
+  Female: "gender.female",
+  Male: "gender.male",
 };
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width, height: windowHeight } = useWindowDimensions();
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
@@ -79,7 +81,8 @@ export default function ProfileScreen() {
   const hasMeasurements = useOnboardingStore((state) => state.onboardingCompleted);
   const userAge = ageOn(personalization.birthDate);
   const bmi = hasMeasurements ? calculateBmi(personalization.weight, personalization.height) : null;
-  const category = bmiCategory(bmi, userAge);
+  const category = bmiCategory(bmi, userAge, language);
+  const monthOptions = useMemo(() => getBirthMonthOptions(language), [language]);
 
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -116,12 +119,16 @@ export default function ProfileScreen() {
 
   const birthDateValidation = useMemo(
     () =>
-      validateBirthDate({
-        day: parsedBirthDay,
-        month: editBirthMonth,
-        year: parsedBirthYear,
-      }),
-    [parsedBirthDay, editBirthMonth, parsedBirthYear]
+      validateBirthDate(
+        {
+          day: parsedBirthDay,
+          month: editBirthMonth,
+          year: parsedBirthYear,
+        },
+        new Date(),
+        language
+      ),
+    [parsedBirthDay, editBirthMonth, parsedBirthYear, language]
   );
 
   const previewWeight =
@@ -186,7 +193,7 @@ export default function ProfileScreen() {
     const heightNum = Number(editHeight.replace(",", "."));
 
     if (user && trimmedName.length < 2) {
-      setFormError("Nama minimal terdiri dari 2 karakter.");
+      setFormError(t("profile.err.nameMin"));
       return;
     }
 
@@ -196,17 +203,17 @@ export default function ProfileScreen() {
     }
 
     if (isNaN(weightNum) || weightNum < 30 || weightNum > 300) {
-      setFormError("Berat badan harus di antara 30 hingga 300 kg.");
+      setFormError(t("profile.err.weightRange"));
       return;
     }
 
     if (isNaN(targetWeightNum) || targetWeightNum < 30 || targetWeightNum > 300) {
-      setFormError("Berat sasaran harus di antara 30 hingga 300 kg.");
+      setFormError(t("profile.err.targetWeightRange"));
       return;
     }
 
     if (isNaN(heightNum) || heightNum < 100 || heightNum > 250) {
-      setFormError("Tinggi badan harus di antara 100 hingga 250 cm.");
+      setFormError(t("profile.err.heightRange"));
       return;
     }
 
@@ -217,7 +224,7 @@ export default function ProfileScreen() {
       const nameRes = await updateProfileIdentity({ name: trimmedName });
       if (!nameRes.success) {
         setIsSaving(false);
-        setFormError(nameRes.error || "Gagal menyimpan nama akun.");
+        setFormError(nameRes.error || t("profile.err.saveName"));
         return;
       }
     }
@@ -233,7 +240,7 @@ export default function ProfileScreen() {
 
     if (!res.success) {
       setIsSaving(false);
-      setFormError(res.error || "Gagal memperbarui profil. Periksa kembali isian Anda.");
+      setFormError(res.error || t("profile.err.saveProfile"));
       return;
     }
 
@@ -252,7 +259,7 @@ export default function ProfileScreen() {
       source === "camera" ? await takeAvatarPhotoWithCamera() : await pickAvatarFromGallery();
     if (picked.canceled) return;
     if (picked.error || !picked.uri) {
-      setPhotoError(picked.error || "Foto tidak dapat dimuat.");
+      setPhotoError(picked.error || t("profile.photoLoadError"));
       return;
     }
 
@@ -260,7 +267,7 @@ export default function ProfileScreen() {
     const res = await updateProfileIdentity({ photoUrl: picked.uri });
     setPhotoBusy(false);
     if (!res.success) {
-      setPhotoError(res.error || "Gagal mengunggah foto profil.");
+      setPhotoError(res.error || t("profile.photoUploadError"));
       return;
     }
     setPhotoModalVisible(false);
@@ -273,7 +280,7 @@ export default function ProfileScreen() {
     const res = await updateProfileIdentity({ photoUrl: null });
     setPhotoBusy(false);
     if (!res.success) {
-      setPhotoError(res.error || "Gagal menghapus foto profil.");
+      setPhotoError(res.error || t("profile.photoRemoveError"));
       return;
     }
     setPhotoModalVisible(false);
@@ -283,6 +290,8 @@ export default function ProfileScreen() {
   const targetP = personalization.targetProteinGrams || 141;
   const targetK = personalization.targetCarbGrams || 282;
   const targetL = personalization.targetFatGrams || 63;
+
+  const agePart = userAge !== null ? ` · ${t("common.yearsShort", { count: userAge })}` : "";
 
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas">
@@ -299,13 +308,13 @@ export default function ProfileScreen() {
             style={{ letterSpacing: -0.7, lineHeight: 32 }}
             accessibilityRole="header"
           >
-            Profil
+            {t("profile.title")}
           </AppText>
           <RingButton
             icon="settings"
             variant="solid"
             onPress={() => router.push("/(app)/settings" as any)}
-            accessibilityLabel="Pengaturan"
+            accessibilityLabel={t("profile.settings")}
           />
         </FadeInView>
 
@@ -323,10 +332,10 @@ export default function ProfileScreen() {
                     pressedScale={0.95}
                     className="mr-3 min-h-[44px] min-w-[44px] items-center justify-center flex-shrink-0"
                     accessibilityRole="button"
-                    accessibilityLabel="Ubah foto profil"
+                    accessibilityLabel={t("profile.editPhoto")}
                   >
                     <Avatar
-                      name={user?.name || "Pengguna"}
+                      name={user?.name || t("common.userFallback")}
                       imageSource={user?.photoUrl ? { uri: user.photoUrl } : undefined}
                       size={56}
                       showBadge
@@ -340,17 +349,17 @@ export default function ProfileScreen() {
                       style={{ letterSpacing: -0.3 }}
                       numberOfLines={3}
                     >
-                      {user?.name || "Pengguna Better Life"}
+                      {user?.name || t("common.betterLifeUser")}
                     </AppText>
                     <PressableScale
                       onPress={() => router.push("/(app)/upgrade")}
                       pressedScale={0.96}
                       className="self-start min-h-[44px] justify-center mt-0.5"
                       accessibilityRole="button"
-                      accessibilityLabel="Status keanggotaan Better Life"
+                      accessibilityLabel={t("profile.membershipLabel")}
                     >
                       <StatusPill
-                        label={isPremium ? "Premium" : "Gratis"}
+                        label={isPremium ? t("common.premium") : t("common.free")}
                         tone={isPremium ? "good" : "plain"}
                       />
                     </PressableScale>
@@ -361,11 +370,11 @@ export default function ProfileScreen() {
                   icon="edit"
                   variant="ring"
                   onPress={handleOpenEdit}
-                  accessibilityLabel="Ubah data dan target"
+                  accessibilityLabel={t("profile.editDataAndTarget")}
                 />
               </View>
               <AppText weight="medium" className="text-[12.5px] text-muted mt-1" selectable>
-                {user?.email || "Akun tersimpan di perangkat"}
+                {user?.email || t("profile.storedOnDevice")}
               </AppText>
 
               {/* 2x2 Summary Metrics Grid */}
@@ -374,15 +383,15 @@ export default function ProfileScreen() {
                 pressedScale={0.99}
                 className="bg-card-2 border border-line rounded-[18px] p-3.5 mt-3 min-h-[44px]"
                 accessibilityRole="button"
-                accessibilityLabel="Ringkasan target dan fisik, ketuk untuk mengubah"
+                accessibilityLabel={t("profile.summaryA11y")}
               >
                 <View className="flex-row items-center">
                   <View className="flex-1 min-w-0 pr-3">
                     <AppText weight="medium" className="text-[12px] text-muted">
-                      Target energi
+                      {t("profile.energyTarget")}
                     </AppText>
                     <AppText weight="bold" className="text-[16px] text-ink mt-0.5" style={tnum}>
-                      {targetKcal.toLocaleString("id-ID")}{" "}
+                      {formatNumber(targetKcal, language)}{" "}
                       <AppText weight="semibold" className="text-[12px] text-muted">
                         kcal
                       </AppText>
@@ -393,10 +402,10 @@ export default function ProfileScreen() {
 
                   <View className="flex-1 min-w-0 pl-3.5">
                     <AppText weight="medium" className="text-[12px] text-muted">
-                      Fokus utama
+                      {t("profile.mainFocus")}
                     </AppText>
                     <AppText weight="bold" className="text-[15px] text-ink mt-0.5">
-                      {GOAL_LABELS[personalization.goal] ?? personalization.goal}
+                      {GOAL_KEYS[personalization.goal] ? t(GOAL_KEYS[personalization.goal]) : personalization.goal}
                     </AppText>
                   </View>
                 </View>
@@ -406,7 +415,7 @@ export default function ProfileScreen() {
                 <View className="flex-row items-center">
                   <View className="flex-1 min-w-0 pr-3">
                     <AppText weight="medium" className="text-[12px] text-muted">
-                      Berat & target BB
+                      {t("profile.weightAndTarget")}
                     </AppText>
                     <AppText weight="bold" className="text-[15px] text-ink mt-0.5" style={tnum}>
                       {personalization.weight} → {personalization.targetWeight ?? personalization.weight} kg
@@ -417,10 +426,10 @@ export default function ProfileScreen() {
 
                   <View className="flex-1 min-w-0 pl-3.5">
                     <AppText weight="medium" className="text-[12px] text-muted">
-                      Profil fisik
+                      {t("profile.physicalProfile")}
                     </AppText>
                     <AppText weight="bold" className="text-[15px] text-ink mt-0.5" style={tnum}>
-                      {personalization.height} cm{userAge !== null ? ` · ${userAge} thn` : ""}
+                      {t("profile.physicalMetric", { height: personalization.height, agePart })}
                     </AppText>
                   </View>
                 </View>
@@ -429,13 +438,13 @@ export default function ProfileScreen() {
               {/* 3-Column Macro Target Pills */}
               <View className="mt-3.5">
                 <AppText weight="medium" className="text-[12px] text-muted mb-2 px-0.5">
-                  Target makro harian
+                  {t("profile.dailyMacroTarget")}
                 </AppText>
                 <View className="flex-row flex-wrap gap-2">
                   {[
-                    { label: "Protein", val: `${targetP}g`, color: "#0e7a52" },
-                    { label: "Karbo", val: `${targetK}g`, color: "#f3b23c" },
-                    { label: "Lemak", val: `${targetL}g`, color: Colors.macros.fat },
+                    { label: t("macro.protein"), val: `${targetP}g`, color: "#0e7a52" },
+                    { label: t("macro.carbs"), val: `${targetK}g`, color: "#f3b23c" },
+                    { label: t("macro.fat"), val: `${targetL}g`, color: Colors.macros.fat },
                   ].map((m) => (
                     <View
                       key={m.label}
@@ -463,13 +472,13 @@ export default function ProfileScreen() {
               <ListRow
                 first
                 onPress={() => router.push("/(app)/upgrade")}
-                accessibilityLabel="Better Life Premium"
+                accessibilityLabel={t("nav.betterLifePremium")}
                 leading={<RowIcon icon="crown" tone="amber" />}
-                title="Better Life Premium"
+                title={t("nav.betterLifePremium")}
                 trailing={
                   <View className="flex-row items-center gap-2">
                     <StatusPill
-                      label={isPremium ? "Aktif" : "Gratis"}
+                      label={isPremium ? t("common.active") : t("common.free")}
                       tone={isPremium ? "good" : "plain"}
                     />
                     <LineIcon name="chevronRight" size={18} color="#7d8781" />
@@ -479,42 +488,42 @@ export default function ProfileScreen() {
 
               <ListRow
                 onPress={() => setBmiVisible(true)}
-                accessibilityLabel="Cek BMI Anda"
+                accessibilityLabel={t("profile.checkBmi")}
                 leading={<RowIcon icon="scale" tone="soft" />}
-                title="Cek BMI Anda"
+                title={t("profile.checkBmi")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
               <ListRow
                 onPress={() => router.push("/(app)/analytics")}
-                accessibilityLabel="Analitik nutrisi"
+                accessibilityLabel={t("profile.nutritionAnalytics")}
                 leading={<RowIcon icon="chart" tone="green" />}
-                title="Analitik nutrisi"
+                title={t("profile.nutritionAnalytics")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
               <ListRow
                 onPress={() => router.push("/(app)/(tabs)/recipes?view=mine" as any)}
-                accessibilityLabel="Resep saya"
+                accessibilityLabel={t("profile.myRecipes")}
                 leading={<RowIcon icon="utensils" tone="soft" />}
-                title="Resep saya"
+                title={t("profile.myRecipes")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
               <ListRow
                 onPress={() => router.push("/(app)/food-posts?view=mine" as any)}
-                accessibilityLabel="Postingan saya"
+                accessibilityLabel={t("profile.myPosts")}
                 leading={<RowIcon icon="image" tone="plain" />}
-                title="Postingan saya"
+                title={t("profile.myPosts")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
 
               <ListRow
                 last
                 onPress={() => router.push("/(app)/community")}
-                accessibilityLabel="Artikel dan tips sehat"
+                accessibilityLabel={t("profile.articlesAndTips")}
                 leading={<RowIcon icon="book" tone="accent" />}
-                title="Artikel & tips sehat"
+                title={t("profile.articlesAndTips")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
             </Surface>
@@ -525,7 +534,7 @@ export default function ProfileScreen() {
       <ModalSheet
         visible={bmiVisible}
         onClose={() => setBmiVisible(false)}
-        accessibilityLabel="Cek BMI Anda"
+        accessibilityLabel={t("profile.checkBmi")}
         contentClassName="w-full max-w-md bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
         <ScrollView
@@ -533,8 +542,8 @@ export default function ProfileScreen() {
           contentContainerStyle={{ padding: 20, paddingBottom: modalBottomPadding, gap: 14 }}
         >
           <CardHead
-            title="Indeks massa tubuh"
-            right={<RingButton icon="close" onPress={() => setBmiVisible(false)} accessibilityLabel="Tutup" />}
+            title={t("bmi.title")}
+            right={<RingButton icon="close" onPress={() => setBmiVisible(false)} accessibilityLabel={t("common.close")} />}
           />
           {bmi !== null ? (
             <>
@@ -543,23 +552,23 @@ export default function ProfileScreen() {
                   <AppText weight="bold" className="text-[36px] text-primary-text" style={tnum}>
                     {bmi.toFixed(1)}
                   </AppText>
-                  <AppText weight="medium" className="text-[15px] text-muted">kg/m²</AppText>
+                  <AppText weight="medium" className="text-[15px] text-muted">{t("bmi.unit")}</AppText>
                 </View>
                 {category && <AppText weight="semibold" className="text-[16px] text-ink">{category}</AppText>}
               </ColorBlock>
               <AppText weight="medium" className="text-[15px] text-ink" style={tnum}>
-                {personalization.weight} kg · {personalization.height} cm{userAge !== null ? ` · ${userAge} thn` : ""}
+                {t("profile.bmiMetrics", { weight: personalization.weight, height: personalization.height, agePart })}
               </AppText>
               <AppText className="text-[14px] leading-5 text-muted">
                 {category
-                  ? "BMI merupakan ukuran awal untuk menilai berat badan terhadap tinggi badan. Komposisi tubuh juga memengaruhi hasilnya."
+                  ? t("bmi.detailSummaryNote")
                   : userAge === null
-                    ? "Lengkapi tanggal lahir untuk menilai BMI sesuai usia."
-                    : "Untuk usia di bawah 20 tahun, penilaian BMI memerlukan kurva pertumbuhan sesuai usia dan jenis kelamin."}
+                    ? t("bmi.missingDobNote")
+                    : t("bmi.under20Note")}
               </AppText>
             </>
           ) : (
-            <AppText className="text-[14px] text-muted">Lengkapi berat dan tinggi badan di profil untuk menghitung BMI.</AppText>
+            <AppText className="text-[14px] text-muted">{t("bmi.missingMeasurements")}</AppText>
           )}
         </ScrollView>
       </ModalSheet>
@@ -570,19 +579,19 @@ export default function ProfileScreen() {
         onClose={() => !photoBusy && setPhotoModalVisible(false)}
         dismissible={!photoBusy}
         variant="sheet"
-        accessibilityLabel="Foto profil"
+        accessibilityLabel={t("profile.photoModalTitle")}
         contentClassName="w-full max-w-md bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
         <View className="px-5 pt-2" style={{ paddingBottom: modalBottomPadding }}>
           <CardHead
-            title="Foto profil"
-            caption="Foto disimpan pada akun dan dapat diubah kapan saja."
+            title={t("profile.photoModalTitle")}
+            caption={t("profile.photoModalCaption")}
             right={
               <RingButton
                 icon="close"
                 disabled={photoBusy}
                 onPress={() => !photoBusy && setPhotoModalVisible(false)}
-                accessibilityLabel="Tutup"
+                accessibilityLabel={t("common.close")}
               />
             }
           />
@@ -599,33 +608,33 @@ export default function ProfileScreen() {
             <ListRow
               first
               onPress={() => void handlePickAvatar("gallery")}
-              accessibilityLabel="Pilih foto dari galeri"
+              accessibilityLabel={t("profile.photoPickGallery")}
               leading={<RowIcon icon="image" tone="soft" />}
-              title={photoBusy ? "Memproses..." : "Pilih dari galeri"}
+              title={photoBusy ? t("profile.photoProcessing") : t("profile.photoPickGallery")}
               trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
             />
             <ListRow
               last={!user?.photoUrl}
               onPress={() => void handlePickAvatar("camera")}
-              accessibilityLabel="Ambil foto dengan kamera"
+              accessibilityLabel={t("profile.photoTakeCamera")}
               leading={<RowIcon icon="camera" tone="accent" />}
-              title="Ambil foto dengan kamera"
+              title={t("profile.photoTakeCamera")}
               trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
             />
             {user?.photoUrl && (
               <ListRow
                 last
                 onPress={() => void handleRemoveAvatar()}
-                accessibilityLabel="Hapus foto profil"
+                accessibilityLabel={t("profile.photoRemove")}
                 leading={<RowIcon icon="trash" tone="plain" />}
-                title="Hapus foto profil"
+                title={t("profile.photoRemove")}
                 trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
               />
             )}
           </Surface>
 
           <PillButton
-            label="Batal"
+            label={t("common.cancel")}
             onPress={() => setPhotoModalVisible(false)}
             disabled={photoBusy}
           />
@@ -638,20 +647,20 @@ export default function ProfileScreen() {
         onClose={() => !isSaving && setEditModalVisible(false)}
         dismissible={!isSaving}
         variant="sheet"
-        accessibilityLabel="Ubah data dan target"
+        accessibilityLabel={t("profile.editDataAndTarget")}
         contentClassName="w-full max-w-lg bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
         <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
           <View className="px-5 sm:px-6 pt-2 flex-shrink-0">
             <CardHead
-              title="Ubah data & target"
-              caption="Tanggal lahir, berat badan, dan fokus menghitung target kalori harian."
+              title={t("profile.editModalTitle")}
+              caption={t("profile.editModalCaption")}
               right={
                 <RingButton
                   icon="close"
                   disabled={isSaving}
                   onPress={() => !isSaving && setEditModalVisible(false)}
-                  accessibilityLabel="Tutup"
+                  accessibilityLabel={t("common.close")}
                 />
               }
             />
@@ -678,7 +687,7 @@ export default function ProfileScreen() {
               <View className="p-3 mb-4 bg-primary-light rounded-2xl items-center flex-row justify-center gap-x-2">
                 <LineIcon name="check" size={16} color="#0e7a52" strokeWidth={2.4} />
                 <AppText weight="bold" className="text-xs text-primary-text">
-                  Profil dan target kalori berhasil diperbarui
+                  {t("profile.editSuccessBanner")}
                 </AppText>
               </View>
             )}
@@ -686,23 +695,23 @@ export default function ProfileScreen() {
             {/* Account Name */}
             <View className="mb-4">
               <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                Nama lengkap
+                {t("profile.fullName")}
               </AppText>
               <TextInput
                 value={editName}
                 onChangeText={setEditName}
-                placeholder="Nama lengkap"
+                placeholder={t("profile.fullName")}
                 editable={!isSaving}
                 className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                 style={{ fontFamily: "Urbanist-SemiBold", fontSize: 15, includeFontPadding: false }}
-                accessibilityLabel="Nama lengkap"
+                accessibilityLabel={t("profile.fullName")}
               />
             </View>
 
             {/* Goal Selector */}
             <View className="mb-4">
               <AppText weight="semibold" className="text-[13px] text-muted mb-2">
-                Fokus utama
+                {t("profile.mainFocus")}
               </AppText>
               <View className="flex-row flex-wrap gap-2">
                 {GOALS.map((g) => {
@@ -722,7 +731,7 @@ export default function ProfileScreen() {
                         weight="semibold"
                         className={`text-xs text-center ${isSelected ? "text-primary-dark" : "text-ink"}`}
                       >
-                        {GOAL_LABELS[g]}
+                        {t(GOAL_KEYS[g])}
                       </AppText>
                     </PressableScale>
                   );
@@ -733,7 +742,7 @@ export default function ProfileScreen() {
             {/* Gender Selector */}
             <View className="mb-4">
               <AppText weight="semibold" className="text-[13px] text-muted mb-2">
-                Jenis kelamin
+                {t("profile.genderLabel")}
               </AppText>
               <View className="flex-row gap-2">
                 {GENDERS.map((g) => {
@@ -753,7 +762,7 @@ export default function ProfileScreen() {
                         weight="semibold"
                         className={`text-xs ${isSelected ? "text-primary-dark" : "text-ink"}`}
                       >
-                        {GENDER_LABELS[g]}
+                        {t(GENDER_KEYS[g])}
                       </AppText>
                     </PressableScale>
                   );
@@ -765,7 +774,7 @@ export default function ProfileScreen() {
             <View className="flex-row gap-2.5 mb-3">
               <View className="flex-1">
                 <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                  Berat saat ini (kg)
+                  {t("profile.currentWeightLabel")}
                 </AppText>
                 <TextInput
                   value={editWeight}
@@ -775,13 +784,13 @@ export default function ProfileScreen() {
                   editable={!isSaving}
                   className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                   style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                  accessibilityLabel="Berat saat ini kg"
+                  accessibilityLabel={t("profile.currentWeightA11y")}
                 />
               </View>
 
               <View className="flex-1">
                 <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                  Berat sasaran (kg)
+                  {t("profile.targetWeightLabel")}
                 </AppText>
                 <TextInput
                   value={editTargetWeight}
@@ -791,13 +800,13 @@ export default function ProfileScreen() {
                   editable={!isSaving}
                   className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                   style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                  accessibilityLabel="Berat sasaran kg"
+                  accessibilityLabel={t("profile.targetWeightA11y")}
                 />
               </View>
 
               <View className="w-[96px]">
                 <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                  Tinggi (cm)
+                  {t("profile.heightLabel")}
                 </AppText>
                 <TextInput
                   value={editHeight}
@@ -807,14 +816,14 @@ export default function ProfileScreen() {
                   editable={!isSaving}
                   className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3 text-ink text-base"
                   style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                  accessibilityLabel="Tinggi badan cm"
+                  accessibilityLabel={t("profile.heightA11y")}
                 />
               </View>
             </View>
 
             <View className="bg-card-2 border border-line rounded-2xl px-3.5 py-2.5 mb-4">
               <AppText weight="medium" className="text-[12px] text-muted leading-snug">
-                Berat sasaran dipakai untuk memantau progres. Mengubah angka ini saja tidak mengubah target kalori.
+                {t("profile.targetWeightHint")}
               </AppText>
             </View>
 
@@ -822,19 +831,19 @@ export default function ProfileScreen() {
             <View className="mb-4">
               <View className="flex-row items-center justify-between mb-2">
                 <AppText weight="semibold" className="text-[13px] text-muted">
-                  Tanggal lahir
+                  {t("profile.birthDateLabel")}
                 </AppText>
                 <AppText weight="bold" className="text-[12.5px] text-primary-text" style={tnum}>
                   {birthDateValidation.valid
-                    ? `${formatBirthDateId(birthDateValidation.birthDate)} · ${birthDateValidation.age} thn`
-                    : "Tanggal belum valid"}
+                    ? `${formatBirthDate(birthDateValidation.birthDate, language)} · ${t("common.yearsShort", { count: birthDateValidation.age })}`
+                    : t("profile.birthDateInvalid")}
                 </AppText>
               </View>
 
               <View className="flex-row gap-2.5 mb-2.5">
                 <View className="flex-1">
                   <AppText weight="semibold" className="text-[12px] text-muted mb-1">
-                    Tanggal (1 s/d {maxDaysForSelectedMonth})
+                    {t("profile.birthDayRange", { maxDay: maxDaysForSelectedMonth })}
                   </AppText>
                   <TextInput
                     value={editBirthDay}
@@ -845,13 +854,13 @@ export default function ProfileScreen() {
                     editable={!isSaving}
                     className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                     style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                    accessibilityLabel="Tanggal lahir hari"
+                    accessibilityLabel={t("profile.birthDayA11y")}
                   />
                 </View>
 
                 <View className="flex-1">
                   <AppText weight="semibold" className="text-[12px] text-muted mb-1">
-                    Tahun
+                    {t("profile.birthYear")}
                   </AppText>
                   <TextInput
                     value={editBirthYear}
@@ -862,7 +871,7 @@ export default function ProfileScreen() {
                     editable={!isSaving}
                     className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                     style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                    accessibilityLabel="Tahun lahir"
+                    accessibilityLabel={t("profile.birthYearA11y")}
                   />
                 </View>
               </View>
@@ -872,7 +881,7 @@ export default function ProfileScreen() {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
               >
-                {BIRTH_MONTH_OPTIONS.map((m) => {
+                {monthOptions.map((m) => {
                   const selected =
                     editBirthMonth.trim().toLowerCase() === m.value.toLowerCase();
                   return (
@@ -886,7 +895,7 @@ export default function ProfileScreen() {
                       }`}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
-                      accessibilityLabel={`Bulan ${m.label}`}
+                      accessibilityLabel={t("profile.monthA11y", { label: m.label })}
                     >
                       <AppText
                         weight={selected ? "bold" : "semibold"}
@@ -905,19 +914,19 @@ export default function ProfileScreen() {
               <View className="flex-row items-center justify-between gap-2 mb-2">
                 <View className="flex-1">
                   <AppText weight="medium" className="text-[11.5px] text-muted">
-                    Target saat ini
+                    {t("profile.targetCurrent")}
                   </AppText>
                   <AppText weight="bold" className="text-[16px] text-ink mt-0.5" style={tnum}>
-                    {currentKcal.toLocaleString("id-ID")} kcal
+                    {formatNumber(currentKcal, language)} kcal
                   </AppText>
                 </View>
                 <LineIcon name="chevronRight" size={16} color="#52635a" />
                 <View className="flex-1 items-end">
                   <AppText weight="medium" className="text-[11.5px] text-muted">
-                    Target baru
+                    {t("profile.targetNew")}
                   </AppText>
                   <AppText weight="bold" className="text-[18px] text-primary-text mt-0.5" style={tnum}>
-                    {previewPlan.targetCalories.toLocaleString("id-ID")} kcal
+                    {formatNumber(previewPlan.targetCalories, language)} kcal
                   </AppText>
                 </View>
               </View>
@@ -926,31 +935,31 @@ export default function ProfileScreen() {
                 <StatusPill
                   label={
                     calorieDelta === 0
-                      ? "Kalori tetap"
+                      ? t("profile.caloriesUnchanged")
                       : `${calorieDelta > 0 ? "+" : ""}${calorieDelta} kcal`
                   }
                   tone={calorieDelta === 0 ? "plain" : "good"}
                 />
                 <AppText weight="bold" className="text-xs text-ink" style={tnum}>
-                  P {previewPlan.targetProteinGrams}g · K {previewPlan.targetCarbGrams}g · L {previewPlan.targetFatGrams}g
+                  {t("macro.pShort")} {previewPlan.targetProteinGrams}g · {t("macro.cShort")} {previewPlan.targetCarbGrams}g · {t("macro.fShort")} {previewPlan.targetFatGrams}g
                 </AppText>
               </View>
 
               <AppText weight="medium" className="text-[11.5px] text-muted mt-2 leading-snug">
-                Target dihitung dari berat saat ini, tinggi badan, tanggal lahir, jenis kelamin, dan fokus utama.
+                {t("profile.previewFormulaNote")}
               </AppText>
             </ColorBlock>
 
             {!pinModalFooter && (
               <View className="flex-row gap-2.5 pt-1 pb-2">
                 <PillButton
-                  label="Batal"
+                  label={t("common.cancel")}
                   onPress={() => setEditModalVisible(false)}
                   disabled={isSaving}
                   className="flex-1"
                 />
                 <PillButton
-                  label={isSaving ? "Menyimpan..." : "Simpan"}
+                  label={isSaving ? t("common.saving") : t("common.save")}
                   variant="primary"
                   icon="check"
                   onPress={handleSaveProfile}
@@ -967,13 +976,13 @@ export default function ProfileScreen() {
               className="flex-row gap-2.5 px-5 pt-3 border-t border-line bg-card flex-shrink-0"
             >
               <PillButton
-                label="Batal"
+                label={t("common.cancel")}
                 onPress={() => setEditModalVisible(false)}
                 disabled={isSaving}
                 className="flex-1"
               />
               <PillButton
-                label={isSaving ? "Menyimpan..." : "Simpan"}
+                label={isSaving ? t("common.saving") : t("common.save")}
                 variant="primary"
                 icon="check"
                 onPress={handleSaveProfile}

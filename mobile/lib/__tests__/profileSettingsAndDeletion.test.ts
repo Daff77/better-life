@@ -361,12 +361,15 @@ describe("Profile Settings Audit, Birth Date, Food Preferences & Account Deletio
     const readMobile = (relPath: string) => fs.readFileSync(path.join(MOBILE_ROOT, relPath), "utf8");
 
     const profileSrc = readMobile("app/(app)/(tabs)/profile.tsx");
-    assert.ok(profileSrc.includes('accessibilityLabel="Pengaturan"'));
+    const coreSrc = readMobile("lib/i18n/slices/core.ts");
+    const secondarySrc = readMobile("lib/i18n/slices/secondaryScreens.ts");
+    assert.ok(profileSrc.includes('t("profile.settings")') && coreSrc.includes('"Pengaturan"'));
     assert.ok(profileSrc.includes('router.push("/(app)/settings"'));
-    assert.ok(profileSrc.includes('accessibilityLabel="Ubah data dan target"'));
-    assert.ok(profileSrc.includes('accessibilityLabel="Ubah foto profil"'));
-    assert.ok(profileSrc.includes("Berat sasaran dipakai untuk memantau progres. Mengubah angka ini saja tidak mengubah target kalori."));
-    assert.ok(profileSrc.includes("Target saat ini") && profileSrc.includes("Target baru"));
+    assert.ok(profileSrc.includes('t("profile.editDataAndTarget")') && coreSrc.includes('"Ubah data dan target"'));
+    assert.ok(profileSrc.includes('t("profile.editPhoto")') && coreSrc.includes('"Ubah foto profil"'));
+    assert.ok(profileSrc.includes('t("profile.targetWeightHint")') && coreSrc.includes("Berat sasaran dipakai untuk memantau progres. Mengubah angka ini saja tidak mengubah target kalori."));
+    assert.ok(profileSrc.includes('t("profile.targetCurrent")') && profileSrc.includes('t("profile.targetNew")'));
+    assert.ok(coreSrc.includes('"Target saat ini"') && coreSrc.includes('"Target baru"'));
     assert.ok(profileSrc.includes('/(app)/(tabs)/recipes?view=mine'));
     assert.ok(profileSrc.includes('/(app)/food-posts?view=mine'));
     assert.ok(profileSrc.includes('/(app)/community'));
@@ -404,23 +407,23 @@ describe("Profile Settings Audit, Birth Date, Food Preferences & Account Deletio
     assert.ok(!/\b(subtitle|caption)=/.test(settingsSrc), "Settings list rows must remain one-line without subtitles");
 
     const foodPrefSrc = readMobile("app/(app)/food-preferences.tsx");
-    assert.ok(foodPrefSrc.includes("Bahan yang dihindari"));
+    assert.ok(foodPrefSrc.includes('t("foodPref.avoidedTitle")') && secondarySrc.includes('"Bahan yang dihindari"'));
     assert.ok(foodPrefSrc.includes("savePersonalization"));
 
     const remindersSrc = readMobile("app/(app)/reminders.tsx");
-    assert.ok(remindersSrc.includes("Timer memasak"));
+    assert.ok(remindersSrc.includes('t("reminders.cookingTimerTitle")') && secondarySrc.includes('"Timer memasak"'));
     assert.ok(remindersSrc.includes("setCookingTimerAlertEnabled"));
 
     const stepsSrc = readMobile("app/(app)/steps.tsx");
-    assert.ok(stepsSrc.includes("Sumber langkah"));
-    assert.ok(stepsSrc.includes("Status izin aktivitas"));
+    assert.ok(stepsSrc.includes('t("steps.sourceTitle")') && secondarySrc.includes('"Sumber langkah"'));
+    assert.ok(stepsSrc.includes('t("steps.permStatusTitle")') && secondarySrc.includes('"Status izin aktivitas"'));
     assert.ok(stepsSrc.includes("Linking.openSettings"));
 
     const accountDataSrc = readMobile("app/(app)/account-data.tsx");
-    assert.ok(accountDataSrc.includes("Kosongkan jurnal"));
-    assert.ok(accountDataSrc.includes("Hapus akun"));
-    assert.ok(accountDataSrc.includes("Privasi & keamanan akun"));
-    assert.ok(accountDataSrc.includes("Ekspor & pulihkan data"));
+    assert.ok(accountDataSrc.includes('t("accountData.clearJournal")') && secondarySrc.includes('"Kosongkan jurnal"'));
+    assert.ok(accountDataSrc.includes('t("accountData.deleteBtn")') && secondarySrc.includes('"Hapus akun"'));
+    assert.ok(accountDataSrc.includes('t("accountData.privacyTitle")') && secondarySrc.includes('"Privasi & keamanan akun"'));
+    assert.ok(accountDataSrc.includes('t("accountData.backupTitle")') && secondarySrc.includes('"Ekspor & pulihkan data"'));
     assert.ok(accountDataSrc.includes("policy.deletedData") && accountDataSrc.includes("policy.retainedData"));
 
     const helpSrc = readMobile("app/(app)/help.tsx");

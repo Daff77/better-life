@@ -1,6 +1,6 @@
 import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
-import { View, ScrollView, FlatList, Image, Platform, useWindowDimensions } from "react-native";
+import { View, ScrollView, FlatList, Image, Platform, RefreshControl, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { MotionDurations } from "@/constants/AnimationTokens";
@@ -38,20 +38,13 @@ import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
 import { INGREDIENTS_DATABASE, calculateIngredientNutrition } from "@/data/ingredientsDatabase";
+import { formatNumber, useTranslation } from "@/lib/i18n";
 
-const ILLUSTRATED_SLOTS = [
-  { id: "Breakfast", label: "Sarapan", subtitle: "Menu pagi", image: MealLogImages.Breakfast },
-  { id: "Lunch", label: "Makan Siang", subtitle: "Menu utama", image: MealLogImages.Lunch },
-  { id: "Dinner", label: "Makan Malam", subtitle: "Menu hangat", image: MealLogImages.Dinner },
-  { id: "Snack", label: "Camilan", subtitle: "Kudapan sehat", image: MealLogImages.Snacks },
-  { id: "Drink", label: "Minuman", subtitle: "Segar & hidrasi", image: MealLogImages.Drinks },
-] as const;
-
-const BUDGETS = [
-  { id: "all", label: "Semua harga", max: Infinity },
-  { id: "20", label: "≤ Rp 20rb", max: 20000 },
-  { id: "35", label: "≤ Rp 35rb", max: 35000 },
-] as const;
+const BUDGET_MAX = {
+  all: Infinity,
+  "20": 20000,
+  "35": 35000,
+} as const;
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
@@ -129,16 +122,17 @@ MealListItem.displayName = "MealListItem";
 
 export default function MealsScreen() {
   const router = useRouter();
+  const { language, t } = useTranslation();
   const { width } = useWindowDimensions();
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
   const useRowCards = width < 640;
   const numColumns = useRowCards ? 1 : width >= 1280 ? 4 : width >= 1024 ? 3 : 2;
   const isPremium = useSubscriptionStore((state) => state.isPremium);
-  const { data: recipes = [], isLoading, isError, refetch } = useRecipes();
+  const { data: recipes = [], isLoading, isRefetching, isError, refetch } = useRecipes();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<string>("Semua");
   const [favoritesOnly, setFavoritesOnly] = useState<boolean>(false);
-  const [budgetId, setBudgetId] = useState<string>("all");
+  const [budgetId, setBudgetId] = useState<keyof typeof BUDGET_MAX>("all");
   const reduced = useReducedMotion();
   const [quickNotice, setQuickNotice] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -172,9 +166,32 @@ export default function MealsScreen() {
     [journals, recentConsumedHistory, getRecentLoggedMeals]
   );
 
+  const illustratedSlots = useMemo(
+    () => [
+      { id: "Breakfast", label: mealLabel("Breakfast", language), subtitle: t("meals.catSub.breakfast"), image: MealLogImages.Breakfast },
+      { id: "Lunch", label: mealLabel("Lunch", language), subtitle: t("meals.catSub.lunch"), image: MealLogImages.Lunch },
+      { id: "Dinner", label: mealLabel("Dinner", language), subtitle: t("meals.catSub.dinner"), image: MealLogImages.Dinner },
+      { id: "Snack", label: mealLabel("Snack", language), subtitle: t("meals.catSub.snack"), image: MealLogImages.Snacks },
+      { id: "Drink", label: mealLabel("Drink", language), subtitle: t("meals.catSub.drink"), image: MealLogImages.Drinks },
+    ],
+    [language, t]
+  );
+
+  const budgets = useMemo(
+    () => [
+      { id: "all" as const, label: t("meals.budgetAll"), max: BUDGET_MAX.all },
+      { id: "20" as const, label: t("meals.budget20"), max: BUDGET_MAX["20"] },
+      { id: "35" as const, label: t("meals.budget35"), max: BUDGET_MAX["35"] },
+    ],
+    [t]
+  );
+
   const ingredientAsMeals = useMemo<FoodItem[]>(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
+    const pShort = t("macro.pShort");
+    const cShort = t("macro.cShort");
+    const fShort = t("macro.fShort");
     return INGREDIENTS_DATABASE.filter(
       (ing) => ing.name.toLowerCase().includes(q) || ing.category.toLowerCase().includes(q)
     )
@@ -188,7 +205,7 @@ export default function MealsScreen() {
           calories: calc.calories,
           prepTimeMinutes: 5,
           difficulty: "Easy",
-          description: `${ing.servingLabel} · P ${calc.proteinGrams}g · K ${calc.carbsGrams}g · L ${calc.fatGrams}g`,
+          description: `${ing.servingLabel} · ${pShort} ${calc.proteinGrams}g · ${cShort} ${calc.carbsGrams}g · ${fShort} ${calc.fatGrams}g`,
           svgIcon: ing.category === "Minuman" ? "Drinks" : ing.category === "Buah" ? "Snacks" : "Lunch",
           estimatedCostIdr: calc.estimatedCostIdr,
           nutrition: {
@@ -198,15 +215,15 @@ export default function MealsScreen() {
             fiberGrams: Math.round(calc.fiberGrams),
           },
           ingredients: [{ name: ing.name, amount: `${ing.defaultServingGrams} g` }],
-          instructions: [{ step: 1, text: "Siapkan bahan sesuai takaran saji." }],
+          instructions: [{ step: 1, text: t("meals.ingredientInstruction") }],
         };
       });
-  }, [searchQuery]);
+  }, [searchQuery, t]);
 
   const recipeIds = useMemo(() => new Set(recipes.map((r) => r.id)), [recipes]);
   const filteredMeals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const budget = BUDGETS.find((b) => b.id === budgetId) ?? BUDGETS[0];
+    const maxBudget = BUDGET_MAX[budgetId];
 
     const ingredientIds = new Set(ingredientAsMeals.map((meal) => meal.id));
     const extraFavorites = favorites
@@ -217,21 +234,32 @@ export default function MealsScreen() {
     const matchesFilters = (m: FoodItem) => {
       if (favoritesOnly && !favoriteIdSet.has(m.id)) return false;
       if (selectedSlot !== "Semua" && m.category !== selectedSlot) return false;
-      return (m.estimatedCostIdr ?? 0) <= budget.max;
+      return (m.estimatedCostIdr ?? 0) <= maxBudget;
     };
     const baseMatches = combinedCatalog.filter((m) => {
       const matchSearch =
         !q ||
         m.title.toLowerCase().includes(q) ||
         m.description.toLowerCase().includes(q) ||
-        mealLabel(m.category).toLowerCase().includes(q);
+        mealLabel(m.category, language).toLowerCase().includes(q);
       return matchSearch && matchesFilters(m);
     });
 
     const filteredIngredients = ingredientAsMeals.filter(matchesFilters);
 
     return [...baseMatches, ...filteredIngredients];
-  }, [recipes, recipeIds, favorites, favoriteIdSet, favoritesOnly, searchQuery, selectedSlot, budgetId, ingredientAsMeals]);
+  }, [
+    recipes,
+    recipeIds,
+    favorites,
+    favoriteIdSet,
+    favoritesOnly,
+    searchQuery,
+    selectedSlot,
+    budgetId,
+    ingredientAsMeals,
+    language,
+  ]);
 
   const resetFilters = useCallback(() => {
     setSearchQuery("");
@@ -275,13 +303,17 @@ export default function MealsScreen() {
           fiberGrams: recent.fiberGrams,
           estimatedCostIdr: recent.estimatedCostIdr ?? 0,
         }, journalDate);
-        const label = journalDate === todayDate ? "hari ini" : journalDate;
+        const dateLabel = journalDate === todayDate ? t("meals.relogTodayLabel") : journalDate;
         setQuickNotice({
           ok: true,
-          message: `${entry.title} (+${entry.calories} kcal) dicatat ulang ke jurnal ${label}.`,
+          message: t("meals.relogSuccess", {
+            title: entry.title,
+            calories: entry.calories,
+            date: dateLabel,
+          }),
         });
       } catch {
-        setQuickNotice({ ok: false, message: "Belum bisa menyimpan ke jurnal. Silakan coba lagi." });
+        setQuickNotice({ ok: false, message: t("meals.relogError") });
       }
       if (quickNoticeTimerRef.current) clearTimeout(quickNoticeTimerRef.current);
       quickNoticeTimerRef.current = setTimeout(() => {
@@ -289,7 +321,7 @@ export default function MealsScreen() {
         quickNoticeTimerRef.current = null;
       }, 3500);
     },
-    [addJournalEntry, journalDate, todayDate]
+    [addJournalEntry, journalDate, todayDate, t]
   );
 
   const renderMealItem = useCallback(
@@ -310,16 +342,20 @@ export default function MealsScreen() {
   const listHeader = useMemo(() => (
     <View>
       <PageHead
-        title="Catat makan"
-        subtitle={journalDate === todayDate ? undefined : `Jurnal ${journalDate}`}
+        title={t("meals.title")}
+        subtitle={
+          journalDate === todayDate ? undefined : t("meals.journalDate", { date: journalDate })
+        }
         right={
           <View className="flex-row items-center gap-2 flex-wrap justify-end">
             <View>
               <StatusPill
                 label={
                   aggregates.remainingCalories < 0
-                    ? `Lewat ${Math.abs(aggregates.remainingCalories).toLocaleString("id-ID")} kcal`
-                    : `${Math.max(0, target - aggregates.totalConsumed).toLocaleString("id-ID")} kcal`
+                    ? t("meals.overKcal", {
+                        kcal: formatNumber(Math.abs(aggregates.remainingCalories), language),
+                      })
+                    : `${formatNumber(Math.max(0, target - aggregates.totalConsumed), language)} kcal`
                 }
                 tone={aggregates.remainingCalories < 0 ? "warn" : "accent"}
               />
@@ -329,7 +365,7 @@ export default function MealsScreen() {
               pressedScale={0.93}
               className="w-11 h-11 rounded-full bg-primary items-center justify-center"
               accessibilityRole="button"
-              accessibilityLabel="Tambah resep"
+              accessibilityLabel={t("meals.addRecipeA11y")}
             >
               <LineIcon name="plus" size={18} color="#ffffff" strokeWidth={2.3} />
             </PressableScale>
@@ -358,8 +394,8 @@ export default function MealsScreen() {
       <SearchField
         value={searchQuery}
         onChangeText={setSearchQuery}
-        placeholder="Cari menu"
-        accessibilityLabel="Cari menu makanan"
+        placeholder={t("meals.searchPlaceholder")}
+        accessibilityLabel={t("meals.searchA11y")}
       />
 
       <View className="mt-3.5 w-full overflow-hidden">
@@ -369,7 +405,7 @@ export default function MealsScreen() {
           contentContainerStyle={{ gap: 10, paddingRight: 16 }}
           {...horizontalScrollTouchProps}
         >
-          {ILLUSTRATED_SLOTS.map((slot) => {
+          {illustratedSlots.map((slot) => {
             const isSelected = selectedSlot === slot.id;
             return (
               <MealPressable
@@ -381,7 +417,7 @@ export default function MealsScreen() {
                 }`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
-                accessibilityLabel={`Filter kategori ${slot.label}`}
+                accessibilityLabel={t("meals.filterCategoryA11y", { label: slot.label })}
               >
                 <View className="w-full h-[68px] bg-card-2 overflow-hidden">
                   <Image
@@ -421,7 +457,7 @@ export default function MealsScreen() {
           {...horizontalScrollTouchProps}
         >
           <FilterChip
-            label="Semua waktu"
+            label={t("meals.allTime")}
             selected={selectedSlot === "Semua" && !favoritesOnly}
             onPress={() => {
               setSelectedSlot("Semua");
@@ -429,17 +465,21 @@ export default function MealsScreen() {
             }}
           />
           <FilterChip
-            label={favorites.length > 0 ? `Favorit (${favorites.length})` : "Favorit"}
+            label={
+              favorites.length > 0
+                ? t("meals.favoritesCount", { count: favorites.length })
+                : t("meals.favorites")
+            }
             selected={favoritesOnly}
             onPress={() => setFavoritesOnly((prev) => !prev)}
           />
           <FilterChip
-            label="Foto makanan"
+            label={t("meals.foodPhoto")}
             selected={false}
             onPress={() => router.push({ pathname: "/(app)/assistant", params: { mode: "photo", mealTime: selectedSlot } })}
           />
           <View className="w-px h-5 bg-line-2 mx-1" />
-          {BUDGETS.map((b) => (
+          {budgets.map((b) => (
             <FilterChip key={b.id} label={b.label} selected={budgetId === b.id} onPress={() => setBudgetId(b.id)} />
           ))}
         </ScrollView>
@@ -449,7 +489,7 @@ export default function MealsScreen() {
         <View className="mt-4 w-full overflow-hidden">
           <View className="flex-row items-center justify-between mb-2 px-0.5">
             <AppText weight="semibold" className="text-[15px] text-ink">
-              Terakhir dicatat
+              {t("meals.recentTitle")}
             </AppText>
           </View>
           <ScrollView
@@ -465,13 +505,15 @@ export default function MealsScreen() {
               >
                 <View>
                   <AppText weight="medium" className="text-[11px] text-muted">
-                    {mealLabel(rec.category)} · {rec.quantity > 1 ? `${rec.quantity}x ` : "1x "}porsi
+                    {mealLabel(rec.category, language)} ·{" "}
+                    {rec.quantity > 1 ? `${rec.quantity}x ` : "1x "}
+                    {t("meals.servingUnit")}
                   </AppText>
                   <AppText weight="semibold" numberOfLines={2} className="text-[14px] text-ink mt-0.5">
                     {rec.title}
                   </AppText>
                   <AppText weight="bold" className="text-[12.5px] text-primary-text mt-1" style={tnum}>
-                    {rec.calories} kcal · P {Math.round(rec.proteinGrams)}g
+                    {`${rec.calories} kcal · ${t("macro.pShort")} ${Math.round(rec.proteinGrams)}g`}
                   </AppText>
                 </View>
                 <View className="flex-row items-center justify-between gap-2 mt-2.5 pt-2 border-t border-line">
@@ -479,11 +521,11 @@ export default function MealsScreen() {
                     onPress={() => void handleQuickRelog(rec)}
                     className="flex-1 min-h-[44px] h-11 rounded-full bg-primary-light items-center justify-center flex-row gap-1.5"
                     accessibilityRole="button"
-                    accessibilityLabel={`Catat ulang ${rec.title}`}
+                    accessibilityLabel={t("meals.relogA11y", { title: rec.title })}
                   >
                     <LineIcon name="refresh" size={12} color="#0e7a52" />
                     <AppText weight="bold" className="text-[11.5px] text-primary-text">
-                      Catat ulang
+                      {t("meals.relog")}
                     </AppText>
                   </MealPressable>
                 </View>
@@ -498,10 +540,10 @@ export default function MealsScreen() {
           <ListRow
             last
             onPress={() => router.push("/(app)/meal-planner")}
-            accessibilityLabel="Buka rencana makan 7 hari"
+            accessibilityLabel={t("meals.openPlannerA11y")}
             leading={<RowIcon icon="calendar" tone="accent" />}
-            title="Rencana makan 7 hari"
-            caption="Sesuai target, alergi, dan anggaran"
+            title={t("meals.plannerTitle")}
+            caption={t("meals.plannerCaption")}
             trailing={
               <View className="flex-row items-center gap-2">
                 {!isPremium && <StatusPill label="Premium" tone="warn" dot={false} />}
@@ -515,14 +557,14 @@ export default function MealsScreen() {
       <View className="flex-row items-center justify-between mt-5 mb-3 px-0.5">
         <AppText weight="semibold" className="text-[17px] text-ink" style={{ letterSpacing: -0.2 }}>
           {favoritesOnly
-            ? "Menu favorit"
+            ? t("meals.favoriteMeals")
             : selectedSlot === "Semua"
-            ? "Semua menu"
-            : mealLabel(selectedSlot)}
+            ? t("meals.allMeals")
+            : mealLabel(selectedSlot, language)}
         </AppText>
         {!isLoading && !isError && (
           <AppText weight="semibold" className="text-[12.5px] text-muted" style={tnum}>
-            {filteredMeals.length} menu
+            {t("meals.count", { count: filteredMeals.length })}
           </AppText>
         )}
       </View>
@@ -536,6 +578,8 @@ export default function MealsScreen() {
     reduced,
     quickNotice,
     searchQuery,
+    illustratedSlots,
+    budgets,
     selectedSlot,
     favoritesOnly,
     favorites.length,
@@ -547,6 +591,8 @@ export default function MealsScreen() {
     isLoading,
     isError,
     filteredMeals.length,
+    language,
+    t,
   ]);
 
   const listEmpty = useMemo(() => (isLoading ? (
@@ -582,25 +628,30 @@ export default function MealsScreen() {
   ) : isError ? (
     <Surface className="items-center py-10">
       <AppText weight="semibold" className="text-base text-ink">
-        Menu belum bisa dimuat
+        {t("meals.errorTitle")}
       </AppText>
       <AppText weight="medium" className="text-[13px] text-muted mt-1 mb-4 text-center">
-        Periksa koneksi, lalu muat ulang.
+        {t("meals.errorBody")}
       </AppText>
-      <PillButton label="Muat ulang" variant="primary" icon="refresh" onPress={() => refetch()} />
+      <PillButton
+        label={t("common.reload")}
+        variant="primary"
+        icon="refresh"
+        onPress={() => refetch()}
+      />
     </Surface>
   ) : (
     <Surface className="items-center py-10 px-6">
       <Mascot pose="bowl" size={84} marginBottom={12} />
       <AppText weight="semibold" className="text-base text-ink text-center">
-        {favoritesOnly ? "Belum ada menu favorit yang cocok" : "Tidak ada menu yang cocok"}
+        {favoritesOnly ? t("meals.emptyFavTitle") : t("meals.emptyTitle")}
       </AppText>
       <AppText weight="medium" className="text-[13px] text-muted text-center mt-1 mb-4 max-w-xs">
-        {favoritesOnly ? "Belum ada menu favorit." : "Tidak ada menu yang sesuai filter ini."}
+        {favoritesOnly ? t("meals.emptyFavBody") : t("meals.emptyBody")}
       </AppText>
-      <PillButton label="Reset filter" size="sm" onPress={resetFilters} />
+      <PillButton label={t("meals.resetFilter")} size="sm" onPress={resetFilters} />
     </Surface>
-  )), [isLoading, useRowCards, isError, favoritesOnly, refetch, resetFilters]);
+  )), [isLoading, useRowCards, isError, favoritesOnly, refetch, resetFilters, t]);
 
   const contentContainerStyle = useMemo(
     () => ({
@@ -622,6 +673,14 @@ export default function MealsScreen() {
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
         contentContainerStyle={contentContainerStyle}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching && !isLoading}
+            onRefresh={() => void refetch()}
+            tintColor="#0e7a52"
+            colors={["#0e7a52"]}
+          />
+        }
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={8}

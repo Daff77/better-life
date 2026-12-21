@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { AppText, Button, FlowScreen, FlowTitle, TextField } from "@/components/ui";
 import { CloseIconSvg } from "@/constants/Assets";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useTranslation, type TranslationKey } from "@/lib/i18n";
 
 function decodeJwtPayload(token: string): Record<string, any> | null {
   try {
@@ -22,8 +23,11 @@ function decodeJwtPayload(token: string): Record<string, any> | null {
 
 export default function GoogleAuthCallback() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
-  const [statusMessage, setStatusMessage] = useState("Memverifikasi kredensial Google...");
+  const [statusKey, setStatusKey] = useState<TranslationKey>("auth.google.verifying");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingLink, setPendingLink] = useState<{ email: string; idToken: string } | null>(null);
   const [password, setPassword] = useState("");
@@ -65,7 +69,7 @@ export default function GoogleAuthCallback() {
         window.sessionStorage.removeItem("betterlife_google_flow_mode");
 
         if (!state || !expectedState || state !== expectedState) {
-          throw new Error("Sesi autentikasi Google tidak valid. Silakan ulangi.");
+          throw new Error(tRef.current("auth.google.invalidState"));
         }
 
         if (error) {
@@ -82,21 +86,21 @@ export default function GoogleAuthCallback() {
         }
 
         if (!idToken) {
-          setErrorMessage("Token identitas Google tidak ditemukan.");
+          setErrorMessage(tRef.current("auth.google.noToken"));
           return;
         }
 
         const claims = decodeJwtPayload(idToken);
         if (!claims || typeof claims.email !== "string" || !claims.email) {
-          throw new Error("Token Google tidak valid.");
+          throw new Error(tRef.current("auth.google.invalidToken"));
         }
 
         if (!expectedNonce || claims.nonce !== expectedNonce) {
-          throw new Error("Verifikasi keamanan Google gagal. Silakan ulangi.");
+          throw new Error(tRef.current("auth.google.nonceMismatch"));
         }
 
         const googleUser = {
-          name: String(claims.name || claims.given_name || "Pengguna Google"),
+          name: String(claims.name || claims.given_name || tRef.current("auth.google.defaultName")),
           email: claims.email,
           photoUrl: typeof claims.picture === "string" ? claims.picture : undefined,
           googleId: typeof claims.sub === "string" ? claims.sub : undefined,
@@ -106,7 +110,7 @@ export default function GoogleAuthCallback() {
         if (flowMode !== "redirect" && !window.opener && typeof BroadcastChannel !== "undefined") {
           const channel = new BroadcastChannel(`betterlife_google_${state}`);
           channel.postMessage({ type: "GOOGLE_AUTH_SUCCESS", user: googleUser, idToken, state });
-          setStatusMessage("Berhasil masuk. Kembali ke Better Life...");
+          setStatusKey("auth.google.successBack");
           setTimeout(() => {
             channel.close();
             window.close();
@@ -124,25 +128,25 @@ export default function GoogleAuthCallback() {
             },
             window.location.origin
           );
-          setStatusMessage("Berhasil masuk. Menutup jendela...");
+          setStatusKey("auth.google.successClosing");
           setTimeout(() => {
             window.close();
           }, 400);
           return;
         }
 
-        setStatusMessage("Masuk ke Better Life...");
+        setStatusKey("auth.google.signingIn");
         const result = await loginWithGoogle(googleUser);
         if (result.needsLinkPassword) {
           setPendingLink({ email: googleUser.email, idToken });
           return;
         }
         if (!result.success) {
-          throw new Error(result.error || "Login Google gagal.");
+          throw new Error(result.error || tRef.current("auth.google.failed"));
         }
         openAccount(result.isNewUser);
       } catch (err: any) {
-        setErrorMessage(err.message || "Terjadi kendala saat autentikasi Google.");
+        setErrorMessage(err?.message || tRef.current("auth.google.genericErr"));
       }
     };
 
@@ -157,7 +161,7 @@ export default function GoogleAuthCallback() {
     setPassword("");
     setLinking(false);
     if (!result.success) {
-      setErrorMessage(result.error || "Pengaitan akun Google gagal.");
+      setErrorMessage(result.error || t("auth.google.linkFailed"));
       return;
     }
     setPendingLink(null);
@@ -168,25 +172,25 @@ export default function GoogleAuthCallback() {
     return (
       <FlowScreen centered onBack={() => router.replace("/(auth)/login")}>
         <FlowTitle
-          title="Hubungkan akun Google"
-          caption={`Masukkan kata sandi akun ${pendingLink.email}.`}
+          title={t("auth.google.linkTitle")}
+          caption={t("auth.google.linkCaption", { email: pendingLink.email })}
         />
         <View className="gap-4">
           <TextField
-            label="Kata sandi"
+            label={t("auth.login.passwordLabel")}
             value={password}
             onChangeText={setPassword}
             password
             error={errorMessage ?? undefined}
           />
           <Button
-            title="Hubungkan akun"
+            title={t("auth.google.linkBtn")}
             onPress={confirmLink}
             loading={linking}
             disabled={linking || password.length < 6}
           />
           <Button
-            title="Batal"
+            title={t("common.cancel")}
             variant="ghost"
             onPress={() => router.replace("/(auth)/login")}
           />
@@ -207,16 +211,16 @@ export default function GoogleAuthCallback() {
         </View>
 
         <AppText weight="bold" className="text-lg text-ink text-center mb-2">
-          {errorMessage ? "Login Google Gagal" : "Memverifikasi Akun"}
+          {errorMessage ? t("auth.google.titleFailed") : t("auth.google.titleVerifying")}
         </AppText>
 
         <AppText weight="medium" className="text-sm text-muted text-center max-w-xs mb-6">
-          {errorMessage || statusMessage}
+          {errorMessage || t(statusKey)}
         </AppText>
 
         {errorMessage ? (
           <Button
-            title="Kembali ke Masuk"
+            title={t("auth.google.backToLogin")}
             variant="primary"
             onPress={() => router.replace("/(auth)/login")}
           />

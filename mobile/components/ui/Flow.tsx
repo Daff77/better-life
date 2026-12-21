@@ -25,6 +25,7 @@ import { PressableScale } from "./PressableScale";
 import { FadeInView } from "./FadeInView";
 import { LineIcon, LineIconName } from "./LineIcon";
 import { Colors } from "@/constants/DesignTokens";
+import { useTranslation } from "@/lib/i18n";
 import {
   AnimationEasings,
   MotionCurves,
@@ -105,18 +106,21 @@ const StepProgressSegment: React.FC<{ active: boolean }> = ({ active }) => {
   );
 };
 
-export const StepProgress: React.FC<{ current: number; total: number }> = ({ current, total }) => (
+export const StepProgress: React.FC<{ current: number; total: number }> = ({ current, total }) => {
+  const { t } = useTranslation();
+  return (
   <View
     className="flex-row gap-1.5 flex-1"
     accessibilityRole="progressbar"
     accessibilityValue={{ min: 1, max: total, now: current }}
-    accessibilityLabel={`Langkah ${current} dari ${total}`}
+    accessibilityLabel={t("flow.stepProgressA11y", { current, total })}
   >
     {Array.from({ length: total }).map((_, i) => (
       <StepProgressSegment key={i} active={i < current} />
     ))}
   </View>
-);
+  );
+};
 
 /* ------------------------------------------------------------ FlowScreen */
 
@@ -133,7 +137,9 @@ export interface FlowScreenProps {
   centered?: boolean;
 }
 
-export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, footer, children, centered }) => (
+export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, footer, children, centered }) => {
+  const { t } = useTranslation();
+  return (
   <SafeAreaView className="flex-1 bg-canvas" edges={["top", "bottom", "left", "right"]}>
     <StatusBar style="dark" />
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
@@ -147,7 +153,7 @@ export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, 
                 hitSlop={4}
                 className="w-11 h-11 -ml-2 rounded-full items-center justify-center"
                 accessibilityRole="button"
-                accessibilityLabel="Kembali"
+                accessibilityLabel={t("common.back")}
               >
                 <LineIcon name="arrowLeft" size={22} color={INK} />
               </PressableScale>
@@ -185,7 +191,8 @@ export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, 
       </View>
     </KeyboardAvoidingView>
   </SafeAreaView>
-);
+  );
+};
 
 /* -------------------------------------------------------------- FlowTitle */
 
@@ -227,6 +234,7 @@ export interface TextFieldProps extends Omit<TextInputProps, "style"> {
 
 export const TextField = React.forwardRef<any, TextFieldProps>(
   ({ label, error, hint, icon, password, suffix, big, editable = true, ...props }, ref) => {
+    const { t } = useTranslation();
     const [focused, setFocused] = useState(false);
     const [visible, setVisible] = useState(false);
     const borderColor = error ? "#b3301b" : focused ? Colors.primary.DEFAULT : "#d5dbd7";
@@ -283,7 +291,7 @@ export const TextField = React.forwardRef<any, TextFieldProps>(
               hitSlop={4}
               className="ml-2 w-11 h-11 items-center justify-center rounded-full"
               accessibilityRole="button"
-              accessibilityLabel={visible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+              accessibilityLabel={visible ? t("ui.hidePassword") : t("ui.showPassword")}
             >
               <LineIcon name={visible ? "eyeOff" : "eye"} size={20} color="#56605a" />
             </Pressable>

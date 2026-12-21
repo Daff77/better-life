@@ -2,6 +2,7 @@ import React from "react";
 import { View } from "react-native";
 import { AppText } from "./AppText";
 import { MealCheck, MealPressable } from "./MealFeedback";
+import { useTranslation } from "@/lib/i18n";
 
 export interface FilterChipProps {
   label: string;
@@ -11,7 +12,9 @@ export interface FilterChipProps {
 }
 
 /** A check distinguishes selected filters even without color. */
-export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress, icon }) => (
+export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress, icon }) => {
+  const { t } = useTranslation();
+  return (
   <MealPressable
     onPress={onPress}
     pressedScale={0.96}
@@ -20,7 +23,7 @@ export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress
     }`}
     accessibilityRole="button"
     accessibilityState={{ selected }}
-    accessibilityLabel={`Filter ${label}`}
+    accessibilityLabel={t("ui.filterA11y", { label })}
   >
     {selected || icon ? (
       <View className="mr-1">
@@ -34,4 +37,5 @@ export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress
       {label}
     </AppText>
   </MealPressable>
-);
+  );
+};

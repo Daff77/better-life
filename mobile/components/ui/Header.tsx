@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { AppText } from "./AppText";
 import { RingButton, StatusPill } from "./Surface";
 import { LineIcon } from "./LineIcon";
+import { useTranslation } from "@/lib/i18n";
 
 export interface HeaderProps {
   title?: string;
@@ -28,9 +29,14 @@ export const Header: React.FC<HeaderProps> = ({
   centered = false,
   showLogo = false,
 }) => {
+  const { t } = useTranslation();
   const resolvedRight = rightElement ?? rightComponent;
   const rightNode = step ? (
-    <StatusPill label={`Langkah ${step.current} / ${step.total}`} tone="accent" dot={false} />
+    <StatusPill
+      label={t("common.stepCounter", { current: step.current, total: step.total })}
+      tone="accent"
+      dot={false}
+    />
   ) : (
     resolvedRight || (centered ? <View className="w-11" /> : null)
   );
@@ -46,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
               variant="solid"
               size="md"
               onPress={onBack}
-              accessibilityLabel="Kembali"
+              accessibilityLabel={t("common.back")}
             />
           ) : showLogo ? (
             <View className="flex-row items-center gap-2.5">

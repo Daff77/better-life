@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, FlatList, Platform, RefreshControl, useWindowDimensions, View } from "react-native";
 import { useTranslation } from "@/lib/i18n";
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import type { FoodPost, FoodPostPage } from "@better-life/shared";
@@ -311,6 +311,12 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
           ))}
         </View>
       </View>
+      {Platform.OS === "web" && feed.isRefetching && posts.length > 0 && (
+        <View className="flex-row items-center justify-center gap-2 pb-2" accessibilityLiveRegion="polite">
+          <ActivityIndicator size="small" color="#0e7a52" />
+          <AppText weight="medium" className="text-xs text-muted">{t("common.loading")}</AppText>
+        </View>
+      )}
       <FlatList
         key={view + ":" + term}
         className="flex-1"

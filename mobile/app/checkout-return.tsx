@@ -4,9 +4,11 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { AppText } from "@/components/ui";
 import { AppButton } from "@/components/ui/AppButton";
+import { useTranslation } from "@/lib/i18n";
 
 export default function CheckoutReturn() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { checkout, session_id } = useLocalSearchParams<{ checkout?: string; session_id?: string }>();
   const [openFailed, setOpenFailed] = useState(false);
   const paid = checkout === "success" && typeof session_id === "string" &&
@@ -23,16 +25,16 @@ export default function CheckoutReturn() {
     <ScreenWrapper maxWidth="narrow">
       <View style={{ gap: 16, padding: 24 }}>
         <AppText weight="bold" style={{ fontSize: 24 }}>
-          {paid ? "Periksa status pembayaran" : "Checkout ditutup"}
+          {t(paid ? "checkout.paidTitle" : "checkout.cancelledTitle")}
         </AppText>
-        <AppText>Buka Better Life untuk melihat status langganan Anda.</AppText>
-        <AppButton title="Buka aplikasi" onPress={() => {
+        <AppText>{t("checkout.subtitle")}</AppText>
+        <AppButton title={t("checkout.openAppBtn")} onPress={() => {
           void Linking.openURL(nativeUrl).catch(() => setOpenFailed(true));
         }} />
-        <AppButton title="Lanjutkan di web" variant="outline" onPress={() =>
+        <AppButton title={t("checkout.continueWebBtn")} variant="outline" onPress={() =>
           router.replace({ pathname: "/(app)/upgrade", params })
         } />
-        {openFailed && <AppText accessibilityRole="alert">Aplikasi tidak dapat dibuka. Lanjutkan di web.</AppText>}
+        {openFailed && <AppText accessibilityRole="alert">{t("checkout.openFailed")}</AppText>}
       </View>
     </ScreenWrapper>
   );

@@ -12,6 +12,7 @@ import {
   exportAccountBackupJson,
   restoreAccountBackupJson,
 } from "@/lib/accountBackup";
+import { useTranslation } from "@/lib/i18n";
 
 interface AccountBackupSheetProps {
   visible: boolean;
@@ -19,6 +20,7 @@ interface AccountBackupSheetProps {
 }
 
 export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const modalBottomPadding = Platform.OS === "web" ? 20 : Math.max(insets.bottom, 16);
 
@@ -43,13 +45,13 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
       setBackupNotice({
         tone: "ok",
         text: res.downloadedOnWeb
-          ? `Cadangan berhasil diunduh (${res.filename}) dan siap disalin di bawah.`
-          : "Data cadangan akun berhasil dibuat. Salin teks JSON di bawah untuk menyimpannya.",
+          ? t("backup.downloadedWeb", { filename: res.filename })
+          : t("backup.created"),
       });
     } catch (err: any) {
       setBackupNotice({
         tone: "err",
-        text: err?.message || "Gagal mengekspor data akun.",
+        text: err?.message || t("backup.errExport"),
       });
     } finally {
       setBackupBusy(false);
@@ -62,19 +64,25 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
     try {
       const summary = await restoreAccountBackupJson(backupJsonText);
       const serverNotice = {
-        synced: "Cadangan dipulihkan di perangkat dan server.",
-        pending: "Data dipulihkan di perangkat. Server akan menerima sisa data saat koneksi pulih.",
-        rejected: "Data lokal dipulihkan. Server belum menerima cadangan.",
-        local_only: "Data dipulihkan di perangkat ini.",
+        synced: t("backup.statusSynced"),
+        pending: t("backup.statusPending"),
+        rejected: t("backup.statusRejected"),
+        local_only: t("backup.statusLocalOnly"),
       }[summary.serverStatus];
       setBackupNotice({
         tone: summary.serverStatus === "rejected" ? "err" : "ok",
-        text: `${serverNotice} +${summary.addedMeals} catatan baru, ${summary.updatedMeals} diperbarui, ${summary.skippedDuplicateMeals} duplikat dilewati, +${summary.addedFavorites} favorit.`,
+        text: t("backup.restoreSummary", {
+          serverNotice,
+          addedMeals: summary.addedMeals,
+          updatedMeals: summary.updatedMeals,
+          skippedDuplicates: summary.skippedDuplicateMeals,
+          addedFavorites: summary.addedFavorites,
+        }),
       });
     } catch (err: any) {
       setBackupNotice({
         tone: "err",
-        text: err?.message || "Gagal memulihkan cadangan.",
+        text: err?.message || t("backup.errRestore"),
       });
     } finally {
       setBackupBusy(false);
@@ -85,9 +93,9 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
     if (backupBusy || !backupJsonText.trim()) return;
     setBackupBusy(true);
     try {
-      await Share.share({ title: "Cadangan Better Life", message: backupJsonText });
+      await Share.share({ title: t("backup.shareTitle"), message: backupJsonText });
     } catch {
-      setBackupNotice({ tone: "err", text: "Gagal membagikan cadangan. Salin teks JSON di bawah." });
+      setBackupNotice({ tone: "err", text: t("backup.errShare") });
     } finally {
       setBackupBusy(false);
     }
@@ -107,7 +115,7 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
           setBackupJsonText(reader.result);
           setBackupNotice({
             tone: "ok",
-            text: `File "${file.name}" dimuat. Ketuk Pulihkan untuk memvalidasi dan mengimpor.`,
+            text: t("backup.fileLoaded", { name: file.name }),
           });
         }
       };
@@ -122,19 +130,19 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
       onClose={handleClose}
       dismissible={!backupBusy}
       variant="sheet"
-      accessibilityLabel="Ekspor & pulihkan data"
+      accessibilityLabel={t("backup.title")}
       contentClassName="w-full max-w-lg bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
     >
       <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
         <View className="px-5 sm:px-6 pt-2 flex-shrink-0">
           <CardHead
-            title="Ekspor & pulihkan data"
-            caption="Simpan atau pulihkan data akun dalam format JSON."
+            title={t("backup.title")}
+            caption={t("backup.caption")}
             right={
               <RingButton
                 icon="close"
                 onPress={handleClose}
-                accessibilityLabel="Tutup"
+                accessibilityLabel={t("backup.closeA11y")}
               />
             }
           />
@@ -168,7 +176,7 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
 
             <View className="flex-row flex-wrap gap-2">
               <PillButton
-                label={backupBusy ? "Memproses..." : "Ekspor JSON"}
+                label={backupBusy ? t("backup.processing") : t("backup.exportBtn")}
                 variant="primary"
                 icon="download"
                 onPress={() => void handleExportBackup()}
@@ -177,7 +185,7 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
               />
               {Platform.OS === "web" && (
                 <PillButton
-                  label="Pilih File JSON"
+                  label={t("backup.pickFileBtn")}
                   variant="ghost"
                   onPress={handlePickBackupFileWeb}
                   disabled={backupBusy}
@@ -185,7 +193,7 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
               )}
               {Platform.OS !== "web" && backupJsonText.trim().length > 0 && (
                 <PillButton
-                  label="Bagikan teks JSON"
+                  label={t("backup.shareBtn")}
                   variant="ghost"
                   onPress={handleShareBackup}
                   disabled={backupBusy}
@@ -195,7 +203,7 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
 
             <View>
               <AppText weight="semibold" className="text-xs text-muted mb-1.5">
-                Dokumen JSON cadangan
+                {t("backup.jsonLabel")}
               </AppText>
               <TextInput
                 value={backupJsonText}
@@ -212,19 +220,19 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
 
             <View className="flex-row gap-2.5 pt-1">
               <PillButton
-                label="Tutup"
+                label={t("backup.close")}
                 onPress={handleClose}
                 disabled={backupBusy}
                 className="flex-1"
               />
               <PillButton
-                label={backupBusy ? "Memvalidasi..." : "Pulihkan"}
+                label={backupBusy ? t("backup.validating") : t("backup.restoreBtn")}
                 variant="primary"
                 icon="refresh"
                 onPress={() => void handleRestoreBackup()}
                 disabled={backupBusy || !backupJsonText.trim()}
                 className="flex-1"
-                accessibilityLabel="Pulihkan data cadangan"
+                accessibilityLabel={t("backup.restoreA11y")}
               />
             </View>
           </View>

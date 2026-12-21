@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { AppText } from "./AppText";
 import { Colors } from "@/constants/DesignTokens";
+import { useTranslation } from "@/lib/i18n";
 
 export interface InputProps extends TextInputProps {
   label?: string;
@@ -47,6 +48,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(
     },
     ref
   ) => {
+    const { t } = useTranslation();
     const isSecure = isPassword || secureTextEntry;
     const [isFocused, setIsFocused] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
@@ -140,7 +142,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(
                 onBlur?.(e);
               }}
               accessibilityLabel={props.accessibilityLabel || label || placeholder}
-              accessibilityHint={hasError ? `Error: ${error}` : helperText}
+              accessibilityHint={hasError ? `${t("ui.errorPrefix")}: ${error}` : helperText}
               accessibilityState={{ disabled: !editable }}
               {...props}
             />
@@ -150,11 +152,11 @@ export const Input = React.forwardRef<TextInput, InputProps>(
                 className="p-1 min-w-[44px] min-h-[44px] items-center justify-center flex-shrink-0"
                 onPress={() => setShowPassword(!showPassword)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                accessibilityLabel={showPassword ? t("ui.hidePassword") : t("ui.showPassword")}
                 accessibilityRole="button"
               >
                 <AppText weight="bold" className="text-xs text-primary">
-                  {showPassword ? "HIDE" : "SHOW"}
+                  {showPassword ? t("ui.hideShort") : t("ui.showShort")}
                 </AppText>
               </TouchableOpacity>
             ) : (

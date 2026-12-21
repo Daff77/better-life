@@ -5,6 +5,9 @@ import { Badge } from "./Badge";
 import { PressableScale } from "./PressableScale";
 import { getMealIllustration } from "@/constants/Assets";
 
+import { mealLabel } from "@/constants/MealLabels";
+import { useTranslation } from "@/lib/i18n";
+
 export interface FoodCardProps {
   title: string;
   calories: number;
@@ -27,6 +30,7 @@ export const FoodCard: React.FC<FoodCardProps> = React.memo(({
   imageSource,
   onPress,
 }) => {
+  const { t, language } = useTranslation();
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
@@ -46,7 +50,7 @@ export const FoodCard: React.FC<FoodCardProps> = React.memo(({
       pressedScale={0.985}
       className="bg-white rounded-2xl border border-neutral-border-light/80 p-4 mb-3.5 shadow-sm flex-row items-center justify-between"
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${calories} calories`}
+      accessibilityLabel={`${title}, ${t("common.kcal", { value: calories })}`}
     >
       <View className="flex-row items-center flex-1 mr-3">
         <Image
@@ -81,7 +85,7 @@ export const FoodCard: React.FC<FoodCardProps> = React.memo(({
                   className="text-xs text-neutral-muted"
                   style={{ fontVariant: ["tabular-nums"] }}
                 >
-                  {prepTimeMinutes} min
+                  {t("common.minShort", { count: prepTimeMinutes! })}
                 </AppText>
               </>
             )}
@@ -89,7 +93,7 @@ export const FoodCard: React.FC<FoodCardProps> = React.memo(({
         </View>
       </View>
 
-      {category ? <Badge label={category} variant="secondary" size="sm" /> : null}
+      {category ? <Badge label={mealLabel(category, language)} variant="secondary" size="sm" /> : null}
     </PressableScale>
   );
 });

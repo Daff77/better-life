@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { AppText } from "./AppText";
 import { BrandLogo } from "./BrandLogo";
+import { useTranslation } from "@/lib/i18n";
 import { useAuthStore } from "@/stores/useAuthStore";
 import {
   AnimationEasings,
@@ -64,15 +65,16 @@ useAuthStore.subscribe((state) => {
 const EASE_OUT = Easing.bezier(...MotionCurves.out);
 const HOLD_MS = 900;
 
-function greetingForNow() {
+function greetingKeyForNow() {
   const h = new Date().getHours();
-  if (h < 11) return "Selamat pagi";
-  if (h < 15) return "Selamat siang";
-  if (h < 18) return "Selamat sore";
-  return "Selamat malam";
+  if (h < 11) return "splash.morning" as const;
+  if (h < 15) return "splash.noon" as const;
+  if (h < 18) return "splash.afternoon" as const;
+  return "splash.evening" as const;
 }
 
 export const WelcomeSplash: React.FC = React.memo(() => {
+  const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const userKey = user ? (user as any).id ?? user.email ?? user.name ?? "user" : null;
   const [visible, setVisible] = useState(
@@ -165,6 +167,7 @@ export const WelcomeSplash: React.FC = React.memo(() => {
   if (!visible) return null;
 
   const firstName = user?.name?.split(" ")[0];
+  const greetingText = t(greetingKeyForNow());
 
   return (
     <Animated.View
@@ -172,14 +175,17 @@ export const WelcomeSplash: React.FC = React.memo(() => {
       className="overflow-hidden"
       style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle]}
       accessibilityRole="alert"
-      accessibilityLabel={`${greetingForNow()}${firstName ? `, ${firstName}` : ""}. Selamat datang di Better Life`}
+      accessibilityLabel={t("splash.a11yGreeting", {
+        greeting: greetingText,
+        namePart: firstName ? `, ${firstName}` : "",
+      })}
     >
       <Animated.View style={[styles.pressableFill, contentScaleStyle]}>
         <Pressable
           onPress={triggerDismiss}
           style={styles.pressableFill}
           accessibilityRole="button"
-          accessibilityLabel="Ketuk untuk melanjutkan"
+          accessibilityLabel={t("splash.continueA11y")}
         >
           <View className="items-center px-8">
             <Animated.View style={logoStyle}>
@@ -187,7 +193,7 @@ export const WelcomeSplash: React.FC = React.memo(() => {
             </Animated.View>
             <Animated.View style={[line1Style, { marginTop: 24 }]}>
               <AppText weight="medium" className="text-[15px] text-muted text-center">
-                {greetingForNow()}
+                {greetingText}
               </AppText>
             </Animated.View>
             <Animated.View style={[line2Style, { marginTop: 4 }]}>
@@ -197,7 +203,9 @@ export const WelcomeSplash: React.FC = React.memo(() => {
                 className="text-[28px] text-ink text-center"
                 style={{ letterSpacing: -0.7, lineHeight: 34 }}
               >
-                {firstName ? `Selamat datang, ${firstName}` : "Selamat datang"}
+                {firstName
+                  ? t("splash.welcomeName", { name: firstName })
+                  : t("splash.welcome")}
               </AppText>
             </Animated.View>
           </View>

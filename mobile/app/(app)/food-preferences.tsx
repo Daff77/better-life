@@ -16,57 +16,35 @@ import {
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { useMealPlannerStore } from "@/stores/useMealPlannerStore";
 import { RECIPES_QUERY_KEY } from "@/hooks/useRecipesQuery";
+import { useTranslation } from "@/lib/i18n";
 
 const DIET_OPTIONS = [
-  {
-    id: "Omnivore",
-    title: "Omnivora",
-    caption: "Semua bahan segar: ayam, daging, ikan, telur, sayur",
-  },
-  {
-    id: "Mediterranean",
-    title: "Mediterania",
-    caption: "Kaya sayuran, ikan, minyak zaitun, dan biji-bijian utuh",
-  },
-  {
-    id: "Pescatarian",
-    title: "Pescatarian",
-    caption: "Ikan, boga bahari, telur, dan pangan nabati tanpa daging",
-  },
-  {
-    id: "Vegetarian",
-    title: "Vegetarian",
-    caption: "Pangan nabati, telur, dan susu tanpa daging atau ikan",
-  },
-  {
-    id: "Vegan",
-    title: "Vegan",
-    caption: "Pangan nabati murni tanpa produk hewani",
-  },
+  { id: "Omnivore", titleKey: "foodPref.diet.omnivore.title", captionKey: "foodPref.diet.omnivore.caption" },
+  { id: "Mediterranean", titleKey: "foodPref.diet.mediterranean.title", captionKey: "foodPref.diet.mediterranean.caption" },
+  { id: "Pescatarian", titleKey: "foodPref.diet.pescatarian.title", captionKey: "foodPref.diet.pescatarian.caption" },
+  { id: "Vegetarian", titleKey: "foodPref.diet.vegetarian.title", captionKey: "foodPref.diet.vegetarian.caption" },
+  { id: "Vegan", titleKey: "foodPref.diet.vegan.title", captionKey: "foodPref.diet.vegan.caption" },
 ] as const;
 
-const COOKING_OPTIONS: ReadonlyArray<{
-  id: "Low" | "Middle" | "High";
-  title: string;
-  caption: string;
-}> = [
-  { id: "Low", title: "Pemula", caption: "Menu cepat di bawah 15 menit" },
-  { id: "Middle", title: "Menengah", caption: "Nyaman memasak hidangan harian" },
-  { id: "High", title: "Mahir", caption: "Siap mengolah resep lengkap" },
-];
+const COOKING_OPTIONS = [
+  { id: "Low", titleKey: "foodPref.skill.low.title", captionKey: "foodPref.skill.low.caption" },
+  { id: "Middle", titleKey: "foodPref.skill.middle.title", captionKey: "foodPref.skill.middle.caption" },
+  { id: "High", titleKey: "foodPref.skill.high.title", captionKey: "foodPref.skill.high.caption" },
+] as const;
 
 const STANDARD_ALLERGENS = [
-  { id: "Lactose", title: "Susu dan laktosa", caption: "Susu sapi, keju lembut, krim" },
-  { id: "Gluten", title: "Gluten dan gandum", caption: "Terigu, roti, mie gandum, pasta" },
-  { id: "Nuts", title: "Kacang-kacangan", caption: "Kacang tanah, almond, mete, kenari" },
-  { id: "Seafood", title: "Makanan laut", caption: "Ikan, udang, kepiting, kerang, cumi" },
-  { id: "Eggs", title: "Telur", caption: "Telur ayam, bebek, dan olahan mayones" },
+  { id: "Lactose", titleKey: "foodPref.allergen.lactose.title", captionKey: "foodPref.allergen.lactose.caption" },
+  { id: "Gluten", titleKey: "foodPref.allergen.gluten.title", captionKey: "foodPref.allergen.gluten.caption" },
+  { id: "Nuts", titleKey: "foodPref.allergen.nuts.title", captionKey: "foodPref.allergen.nuts.caption" },
+  { id: "Seafood", titleKey: "foodPref.allergen.seafood.title", captionKey: "foodPref.allergen.seafood.caption" },
+  { id: "Eggs", titleKey: "foodPref.allergen.eggs.title", captionKey: "foodPref.allergen.eggs.caption" },
 ] as const;
 
 const STANDARD_IDS = new Set<string>(STANDARD_ALLERGENS.map((item) => item.id.toLowerCase()));
 
 export default function FoodPreferencesScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const personalization = useOnboardingStore((state) => state.personalization);
   const savePersonalization = useOnboardingStore((state) => state.savePersonalization);
@@ -119,11 +97,11 @@ export default function FoodPreferencesScreen() {
     setInputError(null);
     setSaveStatus(null);
     if (clean.length < 3) {
-      setInputError("Masukkan minimal 3 karakter agar bahan dapat difilter pada resep.");
+      setInputError(t("foodPref.errMinChars"));
       return;
     }
     if (clean.length > 48) {
-      setInputError("Nama bahan maksimal 48 karakter.");
+      setInputError(t("foodPref.errMaxChars"));
       return;
     }
     const lower = clean.toLowerCase();
@@ -136,11 +114,11 @@ export default function FoodPreferencesScreen() {
       return;
     }
     if (avoidedIngredients.some((item) => item.toLowerCase() === lower)) {
-      setInputError("Bahan tersebut sudah ada dalam daftar.");
+      setInputError(t("foodPref.errDuplicate"));
       return;
     }
     if (avoidedIngredients.length >= 25) {
-      setInputError("Maksimal 25 bahan tambahan yang dihindari.");
+      setInputError(t("foodPref.errMaxItems"));
       return;
     }
     setAvoidedIngredients((prev) => [...prev, clean]);
@@ -167,7 +145,7 @@ export default function FoodPreferencesScreen() {
     if (!res.success) {
       setSaveStatus({
         tone: "err",
-        text: res.error || "Gagal menyimpan preferensi pola makan.",
+        text: res.error || t("foodPref.errSave"),
       });
       return;
     }
@@ -187,13 +165,13 @@ export default function FoodPreferencesScreen() {
 
     setSaveStatus({
       tone: "ok",
-      text: "Preferensi disimpan. Periksa kembali menu yang sudah direncanakan.",
+      text: t("foodPref.saveSuccess"),
     });
   };
 
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas">
-      <Header onBack={handleBack} title="Pola makan dan alergi" />
+      <Header onBack={handleBack} title={t("foodPref.title")} />
 
       <ScrollView
         className="flex-1 pt-1"
@@ -206,14 +184,14 @@ export default function FoodPreferencesScreen() {
           <FadeInView index={0}>
             <Surface>
               <AppText weight="semibold" className="text-[16px] text-ink mb-2.5">
-                Pola makan
+                {t("foodPref.dietSection")}
               </AppText>
               <View className="gap-2">
                 {DIET_OPTIONS.map((item) => (
                   <ChoiceTile
                     key={item.id}
-                    title={item.title}
-                    caption={item.caption}
+                    title={t(item.titleKey)}
+                    caption={t(item.captionKey)}
                     selected={dietType === item.id}
                     onPress={() => {
                       setSaveStatus(null);
@@ -230,7 +208,7 @@ export default function FoodPreferencesScreen() {
             <Surface>
               <View className="flex-row items-center justify-between mb-2.5">
                 <AppText weight="semibold" className="text-[16px] text-ink">
-                  Alergi makanan
+                  {t("foodPref.allergySection")}
                 </AppText>
                 <PressableScale
                   onPress={() => {
@@ -239,10 +217,10 @@ export default function FoodPreferencesScreen() {
                   }}
                   className="min-h-[44px] px-2.5 justify-center"
                   accessibilityRole="button"
-                  accessibilityLabel="Kosongkan alergi standar"
+                  accessibilityLabel={t("foodPref.resetAllergyA11y")}
                 >
                   <AppText weight="semibold" className="text-xs text-primary-text">
-                    Reset alergi
+                    {t("foodPref.resetAllergy")}
                   </AppText>
                 </PressableScale>
               </View>
@@ -251,8 +229,8 @@ export default function FoodPreferencesScreen() {
                   <ChoiceTile
                     key={item.id}
                     multi
-                    title={item.title}
-                    caption={item.caption}
+                    title={t(item.titleKey)}
+                    caption={t(item.captionKey)}
                     selected={selectedStandardAllergens.includes(item.id)}
                     onPress={() => toggleStandardAllergen(item.id)}
                   />
@@ -265,10 +243,10 @@ export default function FoodPreferencesScreen() {
           <FadeInView index={2}>
             <Surface>
               <AppText weight="semibold" className="text-[16px] text-ink">
-                Bahan yang dihindari
+                {t("foodPref.avoidedTitle")}
               </AppText>
               <AppText weight="medium" className="text-[12.5px] text-muted mt-1 mb-3 leading-snug">
-                Tambahkan bahan spesifik seperti santan, bawang putih, cabai, atau daging merah agar resep yang memuatnya ikut disaring.
+                {t("foodPref.avoidedCaption")}
               </AppText>
 
               <View className="flex-row gap-2 items-center">
@@ -278,21 +256,21 @@ export default function FoodPreferencesScreen() {
                     setCustomInput(text);
                     if (inputError) setInputError(null);
                   }}
-                  placeholder="Contoh: santan, udang, wijen"
+                  placeholder={t("foodPref.avoidedPlaceholder")}
                   placeholderTextColor="#8c9690"
                   returnKeyType="done"
                   onSubmitEditing={handleAddAvoidedIngredient}
                   className="flex-1 h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-sm"
                   style={{ fontFamily: "Urbanist-SemiBold", includeFontPadding: false }}
-                  accessibilityLabel="Masukkan bahan yang dihindari"
+                  accessibilityLabel={t("foodPref.avoidedInputA11y")}
                 />
                 <PillButton
-                  label="Tambah"
+                  label={t("foodPref.addBtn")}
                   variant="soft"
                   icon="plus"
                   size="sm"
                   onPress={handleAddAvoidedIngredient}
-                  accessibilityLabel="Tambahkan bahan yang dihindari"
+                  accessibilityLabel={t("foodPref.addBtnA11y")}
                 />
               </View>
 
@@ -310,7 +288,7 @@ export default function FoodPreferencesScreen() {
                       onPress={() => handleRemoveAvoidedIngredient(item)}
                       className="min-h-[44px] px-3.5 rounded-full bg-selected border border-selected-line flex-row items-center gap-2"
                       accessibilityRole="button"
-                      accessibilityLabel={`Hapus ${item} dari bahan yang dihindari`}
+                      accessibilityLabel={t("foodPref.removeAvoidedA11y", { item })}
                     >
                       <AppText weight="semibold" className="text-xs text-primary-dark">
                         {item}
@@ -321,7 +299,7 @@ export default function FoodPreferencesScreen() {
                 </View>
               ) : (
                 <AppText weight="medium" className="text-xs text-muted mt-3">
-                  Belum ada bahan khusus yang ditambahkan.
+                  {t("foodPref.avoidedEmpty")}
                 </AppText>
               )}
             </Surface>
@@ -331,14 +309,14 @@ export default function FoodPreferencesScreen() {
           <FadeInView index={3}>
             <Surface>
               <AppText weight="semibold" className="text-[16px] text-ink mb-2.5">
-                Keahlian memasak
+                {t("foodPref.cookingSection")}
               </AppText>
               <View className="gap-2">
                 {COOKING_OPTIONS.map((item) => (
                   <ChoiceTile
                     key={item.id}
-                    title={item.title}
-                    caption={item.caption}
+                    title={t(item.titleKey)}
+                    caption={t(item.captionKey)}
                     selected={cookingSkill === item.id}
                     onPress={() => {
                       setSaveStatus(null);
@@ -371,12 +349,12 @@ export default function FoodPreferencesScreen() {
 
           <View className="pt-1">
             <PillButton
-              label={isSaving ? "Menyimpan preferensi..." : "Simpan preferensi"}
+              label={isSaving ? t("foodPref.savingBtn") : t("foodPref.saveBtn")}
               variant="primary"
               icon="check"
               onPress={() => void handleSave()}
               disabled={isSaving}
-              accessibilityLabel="Simpan pola makan dan alergi"
+              accessibilityLabel={t("foodPref.saveBtnA11y")}
             />
           </View>
         </View>

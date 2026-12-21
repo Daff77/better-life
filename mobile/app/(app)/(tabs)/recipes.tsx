@@ -1,6 +1,6 @@
 import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo, useCallback, useEffect } from "react";
-import { View, ScrollView, FlatList, Image, Platform, Alert, useWindowDimensions } from "react-native";
+import { View, ScrollView, FlatList, Image, Platform, RefreshControl, Alert, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
@@ -21,7 +21,7 @@ import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
 import { useFavoritesStore } from "@/stores/useFavoritesStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
-import { Entitlement } from "@/lib/subscriptionDomain";
+import { Entitlement, isEntitled } from "@/lib/subscriptionDomain";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import { mealLabel } from "@/constants/MealLabels";
 import { MealLogImages } from "@/constants/Assets";
@@ -29,14 +29,7 @@ import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
-
-const ILLUSTRATED_CATEGORIES = [
-  { id: "Breakfast", label: "Sarapan", subtitle: "Menu pagi", image: MealLogImages.Breakfast },
-  { id: "Lunch", label: "Makan Siang", subtitle: "Menu utama", image: MealLogImages.Lunch },
-  { id: "Dinner", label: "Makan Malam", subtitle: "Menu hangat", image: MealLogImages.Dinner },
-  { id: "Snack", label: "Camilan", subtitle: "Kudapan sehat", image: MealLogImages.Snacks },
-  { id: "Drink", label: "Minuman", subtitle: "Segar & hidrasi", image: MealLogImages.Drinks },
-] as const;
+import { useTranslation } from "@/lib/i18n";
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
@@ -105,15 +98,24 @@ export default function RecipesScreen() {
   const router = useRouter();
   const { view } = useLocalSearchParams<{ view?: string }>();
   const { width } = useWindowDimensions();
+  const { language, t } = useTranslation();
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
   const isMobileStack = width < 640;
   const numColumns = isMobileStack ? 1 : width >= 1280 ? 4 : width >= 1024 ? 3 : 2;
 
-  const { data: recipes = [], customIds, isLoading, isError, refetch } = useRecipes();
+  const { data: recipes = [], customIds, isLoading, isRefetching, isError, refetch } = useRecipes();
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
   const favorites = useFavoritesStore((state) => state.favorites);
   const personalization = useOnboardingStore((state) => state.personalization);
-  const hasEntitlement = useSubscriptionStore((state) => state.hasEntitlement);
+  const tier = useSubscriptionStore((state) => state.tier);
+  const subStatus = useSubscriptionStore((state) => state.status);
+  const currentPeriodEnd = useSubscriptionStore((state) => state.currentPeriodEnd);
+  const canAccessPremiumRecipes = isEntitled(
+    tier,
+    subStatus,
+    currentPeriodEnd,
+    Entitlement.PREMIUM_RECIPES
+  );
 
   const dietaryRestrictions = useMemo(
     () =>
@@ -133,6 +135,10 @@ export default function RecipesScreen() {
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
 
   useEffect(() => {
+    setOnlyMine(view === "mine");
+  }, [view]);
+
+  useEffect(() => {
     if (!hasFoodFilterPrefs) {
       if (onlySuitable) setOnlySuitable(false);
     } else if (!hadFoodFilterPrefsRef.current) {
@@ -141,17 +147,45 @@ export default function RecipesScreen() {
     hadFoodFilterPrefsRef.current = hasFoodFilterPrefs;
   }, [hasFoodFilterPrefs, onlySuitable]);
 
-  useEffect(() => {
-    if (view === "mine") {
-      setOnlyMine(true);
-    } else if (view === "all") {
-      setOnlyMine(false);
-    }
-  }, [view]);
-
   const favoriteIds = useMemo(
     () => new Set(favorites.map((item) => item.itemId)),
     [favorites]
+  );
+
+  const illustratedCategories = useMemo(
+    () => [
+      {
+        id: "Breakfast",
+        label: mealLabel("Breakfast", language),
+        subtitle: t("meals.catSub.breakfast"),
+        image: MealLogImages.Breakfast,
+      },
+      {
+        id: "Lunch",
+        label: mealLabel("Lunch", language),
+        subtitle: t("meals.catSub.lunch"),
+        image: MealLogImages.Lunch,
+      },
+      {
+        id: "Dinner",
+        label: mealLabel("Dinner", language),
+        subtitle: t("meals.catSub.dinner"),
+        image: MealLogImages.Dinner,
+      },
+      {
+        id: "Snack",
+        label: mealLabel("Snack", language),
+        subtitle: t("meals.catSub.snack"),
+        image: MealLogImages.Snacks,
+      },
+      {
+        id: "Drink",
+        label: mealLabel("Drink", language),
+        subtitle: t("meals.catSub.drink"),
+        image: MealLogImages.Drinks,
+      },
+    ],
+    [language, t]
   );
 
   const filteredRecipes = useMemo(() => {
@@ -175,7 +209,7 @@ export default function RecipesScreen() {
       const matchSearch =
         !q ||
         r.title.toLowerCase().includes(q) ||
-        mealLabel(r.category).toLowerCase().includes(q) ||
+        mealLabel(r.category, language).toLowerCase().includes(q) ||
         r.category.toLowerCase().includes(q) ||
         r.ingredients?.some((ing) => ing.name.toLowerCase().includes(q));
       return matchCat && matchSearch;
@@ -191,6 +225,7 @@ export default function RecipesScreen() {
     favoriteIds,
     selectedCategory,
     searchQuery,
+    language,
   ]);
 
   const resetFilters = useCallback(() => {
@@ -203,15 +238,17 @@ export default function RecipesScreen() {
   const handleDeleteCustomRecipe = useCallback(
     (recipe: FoodItem) => {
       confirmDestructive(
-        "Hapus Resep Saya",
-        `Hapus resep "${recipe.title}" dari koleksi Anda?`,
-        "Hapus",
+        t("recipes.deleteTitle"),
+        t("recipes.deleteConfirm", { title: recipe.title }),
+        t("common.delete"),
         () => {
-          void removeCustomRecipe(recipe.id).catch(() => showAlert("Resep belum dihapus", "Silakan coba lagi."));
+          void removeCustomRecipe(recipe.id).catch(() =>
+            showAlert(t("recipes.deleteErrorTitle"), t("recipes.deleteErrorBody"))
+          );
         }
       );
     },
-    [removeCustomRecipe]
+    [removeCustomRecipe, t]
   );
 
   const handlePressRecipe = useCallback(
@@ -222,11 +259,11 @@ export default function RecipesScreen() {
           return;
         }
         Alert.alert(
-          "Koleksi Resep Premium",
-          `"${recipe.title}" termasuk koleksi resep terkalibrasi nutrisi dengan takaran lengkap.\n\nAktifkan Better Life Premium untuk membuka semua resep.`,
+          t("recipes.premiumTitle"),
+          t("recipes.premiumBody", { title: recipe.title }),
           [
-            { text: "Nanti", style: "cancel" },
-            { text: "Lihat Paket", onPress: () => router.push("/(app)/upgrade") },
+            { text: t("common.later"), style: "cancel" },
+            { text: t("recipes.viewPlans"), onPress: () => router.push("/(app)/upgrade") },
           ]
         );
         return;
@@ -237,10 +274,8 @@ export default function RecipesScreen() {
         params: { id: recipe.id },
       });
     },
-    [router]
+    [router, t]
   );
-
-  const canAccessPremiumRecipes = hasEntitlement(Entitlement.PREMIUM_RECIPES);
 
   const renderRecipeItem = useCallback(
     ({ item: recipe }: { item: FoodItem }) => {
@@ -266,28 +301,49 @@ export default function RecipesScreen() {
   const listHeader = useMemo(() => (
     <View>
       <PageHead
-        title="Resep"
+        title={t("recipes.title")}
         right={
-          <PillButton label="Pribadi" icon="plus" size="sm" variant="primary"
-            accessibilityLabel="Tambah resep pribadi" onPress={() => setIsCreateModalVisible(true)} />
+          <PillButton
+            label={t("recipes.personalBtn")}
+            icon="plus"
+            size="sm"
+            variant="primary"
+            accessibilityLabel={t("recipes.addPersonalA11y")}
+            onPress={() => setIsCreateModalVisible(true)}
+          />
         }
       />
 
       <View className="mb-3"><FoodPostLinks recipes /></View>
+
+      <Surface className="mb-3.5">
+        <View className="flex-row items-center gap-3.5">
+          <Mascot pose={onlyMine ? "carrot" : "chef"} size={60} />
+          <View className="flex-1 min-w-0">
+            <AppText weight="semibold" className="text-[15.5px] text-ink leading-5">
+              {onlyMine ? t("recipes.chefBannerMineTitle") : t("recipes.chefBannerTitle")}
+            </AppText>
+            <AppText weight="medium" className="text-[12.5px] text-muted mt-0.5 leading-[18px]">
+              {onlyMine ? t("recipes.chefBannerMineSubtitle") : t("recipes.chefBannerSubtitle")}
+            </AppText>
+          </View>
+        </View>
+      </Surface>
+
       <View className="flex-row flex-wrap items-center gap-2 mb-3">
         <FilterChip
-          label="Semua resep"
+          label={t("recipes.allRecipes")}
           selected={!onlyMine}
           onPress={() => setOnlyMine(false)}
         />
         <FilterChip
-          label="Resep saya"
+          label={t("recipes.myRecipes")}
           selected={onlyMine}
           onPress={() => setOnlyMine(true)}
         />
         {hasFoodFilterPrefs && (
           <FilterChip
-            label="Sesuai diet & alergi"
+            label={t("recipes.dietAndAllergyFilter")}
             selected={onlySuitable}
             onPress={() => setOnlySuitable((prev) => !prev)}
           />
@@ -296,8 +352,8 @@ export default function RecipesScreen() {
       <SearchField
         value={searchQuery}
         onChangeText={setSearchQuery}
-        placeholder="Cari resep"
-        accessibilityLabel="Cari resep sehat"
+        placeholder={t("recipes.searchPlaceholder")}
+        accessibilityLabel={t("recipes.searchA11y")}
       />
 
       <View className="mt-3.5 mb-5">
@@ -307,7 +363,7 @@ export default function RecipesScreen() {
           contentContainerStyle={{ gap: 10, paddingRight: 16 }}
           {...horizontalScrollTouchProps}
         >
-          {ILLUSTRATED_CATEGORIES.map((cat) => {
+          {illustratedCategories.map((cat) => {
             const isSelected = selectedCategory === cat.id;
             return (
               <PressableScale
@@ -319,7 +375,7 @@ export default function RecipesScreen() {
                 }`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
-                accessibilityLabel={`Filter resep ${cat.label}`}
+                accessibilityLabel={t("recipes.filterCategoryA11y", { label: cat.label })}
               >
                 <View className="w-full h-[64px] bg-card-2 overflow-hidden">
                   <Image
@@ -353,10 +409,13 @@ export default function RecipesScreen() {
         {selectedCategory !== "Semua" && (
           <View className="flex-row items-center justify-between gap-2 mt-3 px-0.5">
             <AppText weight="semibold" className="text-[13px] text-muted flex-1 min-w-0" numberOfLines={1}>
-              Kategori: <AppText weight="bold" className="text-ink">{mealLabel(selectedCategory)}</AppText>
+              {t("recipes.categoryLabel")}{" "}
+              <AppText weight="bold" className="text-ink">
+                {mealLabel(selectedCategory, language)}
+              </AppText>
             </AppText>
             <FilterChip
-              label="Semua"
+              label={t("meal.all")}
               selected={false}
               onPress={() => setSelectedCategory("Semua")}
             />
@@ -364,7 +423,16 @@ export default function RecipesScreen() {
         )}
       </View>
     </View>
-  ), [searchQuery, selectedCategory, onlyMine, onlySuitable, hasFoodFilterPrefs]);
+  ), [
+    searchQuery,
+    selectedCategory,
+    onlyMine,
+    onlySuitable,
+    hasFoodFilterPrefs,
+    illustratedCategories,
+    language,
+    t,
+  ]);
 
   const listEmpty = useMemo(() => (isLoading ? (
     <View className={isMobileStack ? "gap-3.5" : "flex-row flex-wrap -mx-2"}>
@@ -387,32 +455,39 @@ export default function RecipesScreen() {
   ) : isError ? (
     <Surface className="items-center py-10">
       <AppText weight="semibold" className="text-base text-ink">
-        Resep belum bisa dimuat
+        {t("recipes.errorTitle")}
       </AppText>
       <AppText weight="medium" className="text-[13px] text-muted mt-1 mb-4 text-center">
-        Periksa koneksi Anda, lalu coba muat ulang.
+        {t("recipes.errorBody")}
       </AppText>
-      <PillButton label="Muat ulang" variant="primary" icon="refresh" onPress={() => refetch()} />
+      <PillButton
+        label={t("common.reload")}
+        variant="primary"
+        icon="refresh"
+        onPress={() => refetch()}
+      />
     </Surface>
   ) : (
     <Surface className="items-center py-10 px-6">
-      <Mascot pose="bowl" size={84} marginBottom={12} />
+      <Mascot pose={onlyMine ? "carrot" : "bowl"} size={84} marginBottom={12} />
       <AppText weight="semibold" className="text-base text-ink text-center">
-        Resep tidak ditemukan
+        {t("recipes.emptyTitle")}
       </AppText>
       <AppText weight="medium" className="text-[13px] text-muted text-center max-w-xs mt-1 mb-4">
         {searchQuery
-          ? `Tidak ada resep untuk "${searchQuery}".`
+          ? t("recipes.emptySearch", { query: searchQuery })
           : onlySuitable
-          ? "Tidak ada resep yang cocok dengan filter pola makan dan alergi Anda."
+          ? t("recipes.emptySuitable")
           : onlyMine
-          ? "Belum ada resep pribadi atau favorit tersimpan."
-          : `Belum ada resep ${mealLabel(selectedCategory).toLowerCase()}.`}
+          ? t("recipes.emptyMine")
+          : t("recipes.emptyCategory", {
+              category: mealLabel(selectedCategory, language).toLowerCase(),
+            })}
       </AppText>
       <View className="flex-row flex-wrap items-center justify-center gap-2">
-        <PillButton label="Tampilkan semua" size="sm" onPress={resetFilters} />
+        <PillButton label={t("recipes.showAll")} size="sm" onPress={resetFilters} />
         <PillButton
-          label="Resep pribadi"
+          label={t("recipes.personalRecipe")}
           size="sm"
           variant="primary"
           icon="plus"
@@ -420,7 +495,7 @@ export default function RecipesScreen() {
         />
       </View>
     </Surface>
-  )), [isLoading, isMobileStack, isError, searchQuery, onlySuitable, onlyMine, selectedCategory, refetch, resetFilters]);
+  )), [isLoading, isMobileStack, isError, searchQuery, onlySuitable, onlyMine, selectedCategory, refetch, resetFilters, language, t]);
 
   const contentContainerStyle = useMemo(
     () => ({
@@ -442,6 +517,14 @@ export default function RecipesScreen() {
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
         contentContainerStyle={contentContainerStyle}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching && !isLoading}
+            onRefresh={() => void refetch()}
+            tintColor="#0e7a52"
+            colors={["#0e7a52"]}
+          />
+        }
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={6}

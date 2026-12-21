@@ -5,6 +5,7 @@ import { AppText } from "./AppText";
 import { ModalSheet } from "./ModalSheet";
 import { Surface, CardHead, MixBar, ListRow, RingButton, PillButton, StatusPill } from "./Surface";
 import { Colors } from "@/constants/DesignTokens";
+import { formatNumber, useTranslation } from "@/lib/i18n";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 
 export interface NutritionCardProps extends ViewProps {
@@ -40,6 +41,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
   ...props
 }) => {
   const router = useRouter();
+  const { language, t } = useTranslation();
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
 
   const profile = useOnboardingStore((state) => state.personalization);
@@ -60,24 +62,24 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
   const rows = [
     {
       key: "protein",
-      label: "Protein",
-      caption: `${proteinCalories} kcal · ${proteinPct}% energi`,
+      label: t("macro.protein"),
+      caption: t("ui.macroEnergyCaption", { kcal: proteinCalories, pct: proteinPct }),
       grams: proteinGrams,
       target: activeTargetProtein,
       color: MACRO.protein,
     },
     {
       key: "carbs",
-      label: "Karbohidrat",
-      caption: `${carbsCalories} kcal · ${carbsPct}% energi`,
+      label: t("macro.carbsFull"),
+      caption: t("ui.macroEnergyCaption", { kcal: carbsCalories, pct: carbsPct }),
       grams: carbsGrams,
       target: activeTargetCarbs,
       color: MACRO.carbs,
     },
     {
       key: "fat",
-      label: "Lemak sehat",
-      caption: `${fatCalories} kcal · ${fatPct}% energi`,
+      label: t("macro.fatHealthy"),
+      caption: t("ui.macroEnergyCaption", { kcal: fatCalories, pct: fatPct }),
       grams: fatGrams,
       target: activeTargetFat,
       color: MACRO.fat,
@@ -86,8 +88,8 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
       ? [
           {
             key: "fiber",
-            label: "Serat pangan",
-            caption: "Mendukung pencernaan & kenyang lebih lama",
+            label: t("macro.fiberFull"),
+            caption: t("ui.fiberCaption"),
             grams: fiberGrams,
             target: 25,
             color: MACRO.fiber,
@@ -99,12 +101,12 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
   return (
     <Surface className={className} style={style} {...props}>
       <CardHead
-        title="Komposisi nutrisi"
-        caption="Rincian makronutrisi per porsi"
+        title={t("ui.nutritionTitle")}
+        caption={t("ui.nutritionCaption")}
         right={
           <RingButton
             icon="arrowUpRight"
-            accessibilityLabel="Lihat detail nutrisi"
+            accessibilityLabel={t("ui.viewNutritionA11y")}
             onPress={() => setIsDetailsModalOpen(true)}
           />
         }
@@ -116,16 +118,20 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
           className="text-[32px] text-ink"
           style={[tnum, { letterSpacing: -0.8, lineHeight: 36 }]}
         >
-          {displayCalories.toLocaleString("id-ID")}
+          {formatNumber(displayCalories, language)}
         </AppText>
         <AppText weight="medium" className="text-[13px] text-muted" style={tnum}>
-          kcal per porsi · P {proteinPct}% · K {carbsPct}% · L {fatPct}%
+          {t("ui.kcalPerServingMacro", { p: proteinPct, c: carbsPct, f: fatPct })}
         </AppText>
       </View>
 
       <MixBar
         height={38}
-        accessibilityLabel={`Protein ${proteinCalories} kcal, karbohidrat ${carbsCalories} kcal, lemak ${fatCalories} kcal`}
+        accessibilityLabel={t("ui.macroMixA11y", {
+          p: proteinCalories,
+          c: carbsCalories,
+          f: fatCalories,
+        })}
         segments={[
           { key: "p", value: Math.max(1, proteinCalories), color: MACRO.protein },
           { key: "c", value: Math.max(1, carbsCalories), color: MACRO.carbs },
@@ -155,17 +161,17 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
         onClose={() => setIsDetailsModalOpen(false)}
         variant="dialog"
         showHandle={false}
-        accessibilityLabel="Detail makronutrisi"
+        accessibilityLabel={t("ui.nutritionDetailTitle")}
         contentClassName="w-full max-w-md"
       >
         <Surface className="w-full">
           <CardHead
-            title="Detail makronutrisi"
-            caption="Kontribusi terhadap target harian Anda"
+            title={t("ui.nutritionDetailTitle")}
+            caption={t("ui.nutritionDetailCaption")}
             right={
               <RingButton
                 icon="close"
-                accessibilityLabel="Tutup detail nutrisi"
+                accessibilityLabel={t("ui.closeNutritionA11y")}
                 onPress={() => setIsDetailsModalOpen(false)}
               />
             }
@@ -174,14 +180,14 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
           <View className="flex-row items-center justify-between py-2.5 px-3.5 rounded-2xl bg-card-2 mb-3">
             <View>
               <AppText weight="medium" className="text-[12px] text-muted">
-                Energi per porsi
+                {t("ui.energyPerServing")}
               </AppText>
               <AppText weight="bold" className="text-[22px] text-ink" style={tnum}>
                 {displayCalories} kcal
               </AppText>
             </View>
             {fiberGrams !== undefined && (
-              <StatusPill label={`Serat ${fiberGrams} g`} tone="accent" />
+              <StatusPill label={t("ui.fiberPill", { grams: fiberGrams })} tone="accent" />
             )}
           </View>
 
@@ -194,7 +200,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
                   last={idx === rows.length - 1}
                   leading={<View className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: r.color }} />}
                   title={r.label}
-                  caption={`${goalPct}% dari target harian (${r.target} g)`}
+                  caption={t("ui.dailyTargetPct", { pct: goalPct, target: r.target })}
                   trailing={
                     <AppText weight="bold" className="text-[14px] text-ink" style={tnum}>
                       {r.grams} g
@@ -207,7 +213,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
 
           <View className="mt-4">
             <PillButton
-              label="Buka katalog makan"
+              label={t("ui.openMealCatalog")}
               variant="primary"
               icon="utensils"
               onPress={() => {

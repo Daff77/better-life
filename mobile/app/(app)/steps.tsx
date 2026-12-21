@@ -17,40 +17,37 @@ import {
 } from "@/components/ui";
 import { useActivityStats } from "@/hooks/useActivityQuery";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
+import { formatNumber, useTranslation, type TranslationKey } from "@/lib/i18n";
 
 function trackingDescription(
   status: TrackingStatus,
   historyAvailable: boolean,
-  error: string | null
+  error: string | null,
+  t: (key: TranslationKey) => string
 ) {
-  if (Platform.OS === "web")
-    return "Aktifkan pelacakan di aplikasi Better Life di HP. Langkah akan muncul otomatis di sini.";
+  if (Platform.OS === "web") return t("steps.descWeb");
   if (status === "tracking") {
     if (historyAvailable) {
       return Platform.OS === "ios"
-        ? "Sensor aktif. Riwayat hari ini dibaca dari Gerak & Kebugaran saat aplikasi dibuka."
-        : "Sensor aktif. Hitungan diperbarui otomatis setiap beberapa detik. Riwayat Health Connect bisa terlambat.";
+        ? t("steps.descTrackingHistoryIos")
+        : t("steps.descTrackingHistoryAndroid");
     }
-    return "Sensor aktif selama aplikasi terbuka.";
+    return t("steps.descTrackingLive");
   }
-  if (status === "history-only")
-    return "Langkah diperbarui otomatis dari Health Connect.";
-  if (status === "build-required")
-    return "Buka Better Life di aplikasi Android untuk menghitung langkah.";
-  if (status === "unavailable")
+  if (status === "history-only") return t("steps.descHistoryOnly");
+  if (status === "build-required") return t("steps.descBuildRequired");
+  if (status === "unavailable") {
     return Platform.OS === "android"
-      ? "Izinkan Better Life membaca langkah dari Health Connect."
-      : "Penghitung langkah tidak tersedia di perangkat ini.";
-  if (status === "denied" || status === "blocked")
-    return "Izinkan akses aktivitas fisik untuk menghitung langkah otomatis.";
-  return (
-    error ??
-    "Izinkan Better Life membaca aktivitas fisik untuk menghitung langkah harian."
-  );
+      ? t("steps.descUnavailableAndroid")
+      : t("steps.descUnavailableOther");
+  }
+  if (status === "denied" || status === "blocked") return t("steps.descDenied");
+  return error ?? t("steps.descDefault");
 }
 
 export default function StepsScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
   const activity = useActivityStats();
   const { status, enabled, historyAvailable, error, requestTracking, stopTracking } =
     useStepTrackerStore();
@@ -62,7 +59,7 @@ export default function StepsScreen() {
     (status === "unavailable" && Platform.OS !== "android") ||
     status === "build-required" || Platform.OS === "web";
   const active = status === "tracking" || status === "history-only";
-  const description = trackingDescription(status, historyAvailable, error);
+  const description = trackingDescription(status, historyAvailable, error, t);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -74,27 +71,27 @@ export default function StepsScreen() {
 
   const sensorProviderLabel =
     Platform.OS === "ios"
-      ? "Apple CoreMotion (Gerak & Kebugaran)"
+      ? t("steps.providerIos")
       : Platform.OS === "android"
-      ? "Pedometer perangkat & Health Connect"
-      : "Peramban web (ringkasan dari ponsel)";
+      ? t("steps.providerAndroid")
+      : t("steps.providerWeb");
 
   const permissionStatusText =
     status === "tracking"
-      ? "Aktif otomatis"
+      ? t("steps.statusTracking")
       : status === "history-only"
-      ? "Health Connect aktif"
+      ? t("steps.statusHistoryOnly")
       : status === "denied"
-      ? "Izin ditolak"
+      ? t("steps.statusDenied")
       : status === "blocked"
-      ? "Izin diblokir di OS"
+      ? t("steps.statusBlocked")
       : status === "unavailable"
       ? Platform.OS === "android"
-        ? "Perlu izin Health Connect"
-        : "Tidak tersedia"
+        ? t("steps.statusNeedHc")
+        : t("steps.statusUnavailable")
       : status === "checking"
-      ? "Memeriksa..."
-      : "Siap diaktifkan";
+      ? t("steps.statusChecking")
+      : t("steps.statusReady");
 
   const permissionTone =
     active
@@ -109,7 +106,7 @@ export default function StepsScreen() {
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas">
       <Header
         onBack={handleBack}
-        title="Langkah dan perangkat"
+        title={t("steps.title")}
         rightComponent={<StatusPill label={permissionStatusText} tone={permissionTone} />}
       />
       <ScrollView
@@ -128,13 +125,13 @@ export default function StepsScreen() {
               className="text-[36px] text-ink"
               style={{ fontVariant: ["tabular-nums"] }}
             >
-              Memuat…
+              {t("steps.loading")}
             </AppText>
           ) : (
             <AnimatedNumber
               value={steps}
-              accessibilityLabel={`${steps.toLocaleString("id-ID")} langkah hari ini`}
-              formatter={(v) => Math.round(v).toLocaleString("id-ID")}
+              accessibilityLabel={t("steps.stepsTodayA11y", { count: formatNumber(steps, language) })}
+              formatter={(v) => formatNumber(Math.round(v), language)}
               duration={420}
               weight="bold"
               className="text-[36px] text-ink"
@@ -142,16 +139,16 @@ export default function StepsScreen() {
             />
           )}
           <AppText className="text-muted" style={{ fontVariant: ["tabular-nums"] }}>
-            Target {goal.toLocaleString("id-ID")} langkah per hari
+            {t("steps.dailyGoal", { goal: formatNumber(goal, language) })}
           </AppText>
           <ProgressBar progress={Math.min(100, (steps / Math.max(1, goal)) * 100)} />
           {activity.isError && (
             <>
               <AppText accessibilityRole="alert" className="text-bad text-sm">
-                Data belum bisa dimuat.
+                {t("steps.loadError")}
               </AppText>
               <Button
-                title="Muat ulang"
+                title={t("steps.reload")}
                 variant="outline"
                 onPress={() => void activity.refetch()}
               />
@@ -162,10 +159,10 @@ export default function StepsScreen() {
           <View className="flex-row items-center gap-3">
             <View className="flex-1 min-w-0 gap-2">
               <AppText weight="semibold" className="text-[18px] text-ink">
-                {active ? "Pelacakan aktif" : "Pelacakan otomatis"}
+                {active ? t("steps.trackingActive") : t("steps.trackingAuto")}
               </AppText>
               <AppText className="text-muted leading-5" accessibilityLiveRegion="polite">
-                {busy ? "Memeriksa izin dan sensor…" : description}
+                {busy ? t("steps.checkingPerms") : description}
               </AppText>
             </View>
             <Mascot pose={goal > 0 && steps >= goal ? "reach" : "runner"} size={80} />
@@ -174,19 +171,17 @@ export default function StepsScreen() {
             <Button
               title={
                 status === "blocked"
-                  ? "Buka pengaturan izin"
+                  ? t("steps.btnOpenPermSettings")
                   : status === "unavailable"
-                    ? "Coba Health Connect lagi"
-                    : "Aktifkan pelacakan langkah"
+                    ? t("steps.btnRetryHc")
+                    : t("steps.btnEnable")
               }
               loading={busy}
               onPress={() => {
                 setSettingsError(null);
                 if (status === "blocked")
                   void Linking.openSettings().catch(() =>
-                    setSettingsError(
-                      "Pengaturan tidak bisa dibuka. Buka izin Better Life dari pengaturan HP."
-                    )
+                    setSettingsError(t("steps.errOpenSettings"))
                   );
                 else requestTracking();
               }}
@@ -198,33 +193,31 @@ export default function StepsScreen() {
             </AppText>
           )}
           {enabled && !busy && Platform.OS !== "web" && (
-            <Button title="Hentikan pelacakan" variant="ghost" onPress={stopTracking} />
+            <Button title={t("steps.btnStop")} variant="ghost" onPress={stopTracking} />
           )}
           {active && Platform.OS === "android" && (
             <AppText className="text-[12px] text-muted leading-4">
-              {historyAvailable
-                ? "Saat aplikasi dibuka kembali, langkah yang tercatat di Health Connect ikut dihitung."
-                : "Hubungkan Health Connect untuk melengkapi langkah saat aplikasi ditutup."}
+              {historyAvailable ? t("steps.hcConnectedNote") : t("steps.hcConnectPrompt")}
             </AppText>
           )}
           {status === "tracking" && !historyAvailable && Platform.OS === "android" && (
-            <Button title="Hubungkan Health Connect" variant="outline" onPress={requestTracking} />
+            <Button title={t("steps.btnConnectHc")} variant="outline" onPress={requestTracking} />
           )}
         </Surface>
 
         <Surface dense>
           <AppText weight="semibold" className="text-[15px] text-ink px-4 pt-3 pb-1">
-            Sensor & izin perangkat
+            {t("steps.sectionSensors")}
           </AppText>
           <ListRow
             first
             leading={<RowIcon icon="steps" tone="green" />}
-            title="Sumber langkah"
+            title={t("steps.sourceTitle")}
             caption={sensorProviderLabel}
           />
           <ListRow
             leading={<RowIcon icon="shield" tone={active ? "accent" : "plain"} />}
-            title="Status izin aktivitas"
+            title={t("steps.permStatusTitle")}
             caption={permissionStatusText}
           />
           <ListRow
@@ -232,20 +225,16 @@ export default function StepsScreen() {
             onPress={() => {
               setSettingsError(null);
               if (Platform.OS === "web") {
-                setSettingsError(
-                  "Buka pengaturan situs browser atau aplikasi Better Life di HP untuk mengatur izin sensor langkah."
-                );
+                setSettingsError(t("steps.webSettingsHint"));
                 return;
               }
               void Linking.openSettings().catch(() =>
-                setSettingsError(
-                  "Pengaturan tidak bisa dibuka. Buka izin Better Life dari pengaturan HP."
-                )
+                setSettingsError(t("steps.errOpenSettings"))
               );
             }}
-            accessibilityLabel="Buka pengaturan izin perangkat"
+            accessibilityLabel={t("steps.systemSettingsA11y")}
             leading={<RowIcon icon="settings" tone="plain" />}
-            title="Pengaturan izin sistem"
+            title={t("steps.systemSettingsTitle")}
             trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
           />
         </Surface>

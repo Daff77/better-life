@@ -3,6 +3,7 @@ import { View, Pressable, TextInput, Platform, ViewStyle } from "react-native";
 import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
 import { SURFACE_SHADOW } from "./Surface";
+import { useTranslation } from "@/lib/i18n";
 
 export interface SearchFieldProps {
   value: string;
@@ -23,6 +24,7 @@ export const SearchField: React.FC<SearchFieldProps> = ({
   accessibilityLabel,
   onSubmit,
 }) => {
+  const { t } = useTranslation();
   const [focused, setFocused] = React.useState(false);
   const inputRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   return (
@@ -61,7 +63,7 @@ export const SearchField: React.FC<SearchFieldProps> = ({
           onPress={() => onChangeText("")}
           className="w-11 h-11 rounded-full items-center justify-center ml-0.5 -mr-1.5"
           accessibilityRole="button"
-          accessibilityLabel="Hapus pencarian"
+          accessibilityLabel={t("common.clearSearch")}
         >
           <View
             accessible={false}

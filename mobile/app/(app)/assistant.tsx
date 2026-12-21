@@ -21,10 +21,12 @@ import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { JournalCategorySchema, type JournalCategory } from "@/lib/schemas";
 import type { PhotoEstimate, summarizePhoto } from "@/lib/photoMeal";
 import { PhotoMealReview } from "@/components/PhotoMealReview";
-import { formatShortDateRangeId } from "@/lib/dateFormat";
+import { formatShortDateRange } from "@/lib/dateFormat";
+import { useTranslation } from "@/lib/i18n";
 
 export default function AssistantScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
   const insets = useSafeAreaInsets();
   const isPremium = useSubscriptionStore(state => state.isPremium);
   const { mode, mealTime, date } = useLocalSearchParams<{ mode?: string; mealTime?: string; date?: string }>();
@@ -49,24 +51,24 @@ export default function AssistantScreen() {
   async function run(task: () => Promise<void>) {
     if (locked.current) return;
     locked.current = true; setBusy(true); setError("");
-    try { await task(); } catch (err) { if (mounted.current) setError(err instanceof Error ? err.message : "Terjadi kesalahan. Coba lagi."); }
+    try { await task(); } catch (err) { if (mounted.current) setError(err instanceof Error ? err.message : t("assistant.errGeneric")); }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
   async function request(path: string, body: unknown) {
     const revision = accountRevision();
     const session = await sessionStorage.getSession();
-    if (!session?.token) throw new Error("Silakan masuk kembali.");
+    if (!session?.token) throw new Error(t("assistant.errSignIn"));
     const abort = new AbortController(); controller.current = abort;
     const timer = setTimeout(() => abort.abort(), 55000);
     try {
       const response = await fetchApi(`${API_BASE_URL}/assistant/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` }, body: JSON.stringify(body), signal: abort.signal });
-      if (revision !== accountRevision() || !mounted.current) throw new Error("Sesi telah berubah.");
-      if (response.status >= 500) throw new Error("Asisten sedang tidak tersedia. Coba lagi nanti.");
+      if (revision !== accountRevision() || !mounted.current) throw new Error(t("assistant.errSessionChanged"));
+      if (response.status >= 500) throw new Error(t("assistant.errUnavailable"));
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Permintaan gagal. Coba lagi.");
+      if (!response.ok) throw new Error(data.message || t("assistant.errRequestFailed"));
       return data;
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") throw new Error("Waktu permintaan habis. Coba lagi.");
+      if (err instanceof Error && err.name === "AbortError") throw new Error(t("assistant.errTimeout"));
       throw err;
     } finally { clearTimeout(timer); }
   }
@@ -74,15 +76,15 @@ export default function AssistantScreen() {
     if (!isPremium) return;
     if (camera && Platform.OS !== "web") {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) throw new Error("Izinkan kamera di pengaturan perangkat untuk mengambil foto.");
+      if (!permission.granted) throw new Error(t("assistant.errCameraPerm"));
     }
     const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.65, base64: true };
     const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     if (result.canceled) return;
     const asset = result.assets[0];
-    if (!asset.base64 || asset.base64.length > 5500000) throw new Error("Foto terlalu besar. Gunakan foto di bawah 4 MB.");
+    if (!asset.base64 || asset.base64.length > 5500000) throw new Error(t("assistant.errPhotoSize"));
     const mime = asset.mimeType || "image/jpeg";
-    if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error("Gunakan foto JPEG, PNG, atau WebP.");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error(t("assistant.errPhotoFormat"));
     setImage(`data:${mime};base64,${asset.base64}`); setEstimate(null); setSavedDate(null);
   });
   const analyze = () => run(async () => {
@@ -113,9 +115,9 @@ export default function AssistantScreen() {
   if (mode !== "photo" && !photoFromChat) return <ScreenWrapper maxWidth="narrow" edges={["top", "left", "right", "bottom"]} style={{ backgroundColor: "#edf1ee" }}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#d5dbd7" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Kembali" onPress={goBack} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} /></Pressable>
-        <View style={{ flex: 1, minWidth: 0 }}><AppText weight="bold" numberOfLines={1} style={{ fontSize: 21 }}>Asisten AI</AppText><AppText numberOfLines={1} style={{ fontSize: 12, color: "#56605a" }}>Nutrisi & kebiasaan sehat</AppText></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Foto makanan Premium" onPress={() => setPhotoFromChat(true)} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={AssistantColors.primary.DEFAULT} /><AppText style={{ fontSize: 12, color: AssistantColors.primary.DEFAULT }}>Premium</AppText></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("common.back")} onPress={goBack} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} /></Pressable>
+        <View style={{ flex: 1, minWidth: 0 }}><AppText weight="bold" numberOfLines={1} style={{ fontSize: 21 }}>{t("assistant.headerTitle")}</AppText><AppText numberOfLines={1} style={{ fontSize: 12, color: "#56605a" }}>{t("assistant.headerSubtitle")}</AppText></View>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("assistant.photoBtnA11y")} onPress={() => setPhotoFromChat(true)} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={AssistantColors.primary.DEFAULT} /><AppText style={{ fontSize: 12, color: AssistantColors.primary.DEFAULT }}>{t("common.premium")}</AppText></Pressable>
       </View>
       <AssistantChat request={request} />
     </KeyboardAvoidingView>
@@ -123,7 +125,7 @@ export default function AssistantScreen() {
 
   return <ScreenWrapper maxWidth="narrow" style={{ backgroundColor: "#edf1ee" }}>
     <Header
-      title="Estimasi foto makanan"
+      title={t("assistant.photoHeaderTitle")}
       onBack={() => {
         if (mode === "photo") return goBack();
         setPhotoFromChat(false);
@@ -141,7 +143,7 @@ export default function AssistantScreen() {
         }}
       >
         {!estimate && !savedDate && (
-          <AppText style={{ color: "#56605a", fontSize: 13 }}>Foto dan keterangan dikirim ke OpenAI untuk estimasi. Better Life tidak menyimpan foto di riwayat chat. Hindari informasi pribadi.</AppText>
+          <AppText style={{ color: "#56605a", fontSize: 13 }}>{t("assistant.openAiDisclaimer")}</AppText>
         )}
         {!isPremium ? (
           <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
@@ -149,34 +151,34 @@ export default function AssistantScreen() {
               source={require("../../assets/images/features/feature-ai-scanner.png")}
               maxWidth={252}
             />
-            <AppText weight="semibold" style={{ fontSize: 20 }}>Estimasi foto untuk Premium</AppText>
-            <AppText>Kenali makanan dari foto lalu simpan ke jurnal.</AppText>
-            <AppButton title="Lihat paket Premium" onPress={() => router.push("/(app)/upgrade")} />
+            <AppText weight="semibold" style={{ fontSize: 20 }}>{t("assistant.premiumTitle")}</AppText>
+            <AppText>{t("assistant.premiumDesc")}</AppText>
+            <AppButton title={t("assistant.viewPlansBtn")} onPress={() => router.push("/(app)/upgrade")} />
           </View>
         ) : savedDate ? (
           <View className="p-5 bg-card rounded-[22px] gap-3">
-            <AppText accessibilityLiveRegion="polite" weight="bold" className="text-lg text-ink">Makanan sudah dicatat</AppText>
-            <AppButton title="Lihat jurnal" onPress={() => {
+            <AppText accessibilityLiveRegion="polite" weight="bold" className="text-lg text-ink">{t("assistant.loggedTitle")}</AppText>
+            <AppButton title={t("assistant.viewJournalBtn")} onPress={() => {
               useJournalStore.getState().setActiveDate(savedDate);
               router.navigate("/(app)/(tabs)");
             }} />
-            <AppButton title="Foto makanan lain" variant="outline" onPress={() => setSavedDate(null)} />
+            <AppButton title={t("assistant.anotherPhotoBtn")} variant="outline" onPress={() => setSavedDate(null)} />
           </View>
         ) : estimate ? (
           <PhotoMealReview estimate={estimate} initialCategory={initialCategory} busy={busy}
-            dateLabel={journalDate === getTodayDateKey() ? "Hari ini" : formatShortDateRangeId(journalDate, journalDate)}
+            dateLabel={journalDate === getTodayDateKey() ? t("assistant.todayLabel") : formatShortDateRange(journalDate, journalDate, language)}
             onSave={save} onDiscard={() => { setEstimate(null); setError(""); }} />
         ) : <>
           <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
             <View className="flex-row items-center gap-3">
-              <AppText weight="bold" className="flex-1">Ambil atau pilih foto makanan</AppText>
+              <AppText weight="bold" className="flex-1">{t("assistant.pickTitle")}</AppText>
               {!image && <Mascot pose="scan" size={64} />}
             </View>
-            {image && <Image source={{ uri: image }} accessibilityLabel="Foto makanan yang dipilih" style={{ width: "100%", height: 210, borderRadius: 16 }} resizeMode="contain" />}
-            <AppButton title="Pilih dari galeri" variant="outline" disabled={busy} onPress={() => pick(false)} />
-            <AppButton title="Ambil foto" variant="outline" disabled={busy} onPress={() => pick(true)} />
-            <Input label="Keterangan porsi (opsional)" value={description} onChangeText={setDescription} maxLength={1000} editable={!busy} placeholder="Misal nasi 150 g" />
-            <AppButton title="Estimasi kalori" loading={busy} disabled={!image} onPress={analyze} />
+            {image && <Image source={{ uri: image }} accessibilityLabel={t("assistant.pickedPhotoA11y")} style={{ width: "100%", height: 210, borderRadius: 16 }} resizeMode="contain" />}
+            <AppButton title={t("assistant.pickGalleryBtn")} variant="outline" disabled={busy} onPress={() => pick(false)} />
+            <AppButton title={t("assistant.takePhotoBtn")} variant="outline" disabled={busy} onPress={() => pick(true)} />
+            <Input label={t("assistant.portionDescLabel")} value={description} onChangeText={setDescription} maxLength={1000} editable={!busy} placeholder={t("assistant.portionDescPlaceholder")} />
+            <AppButton title={t("assistant.estimateCalBtn")} loading={busy} disabled={!image} onPress={analyze} />
           </View>
         </>}
         {!!error && <View accessibilityRole="alert"><AppText style={{ color: "#b3301b" }}>{error}</AppText></View>}

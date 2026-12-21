@@ -15,6 +15,7 @@ import { PressableScale } from "./PressableScale";
 import { LineIcon, LineIconName } from "./LineIcon";
 import { Colors } from "@/constants/DesignTokens";
 import { showAlert } from "@/lib/confirm";
+import { useTranslation } from "@/lib/i18n";
 import {
   AnimationEasings,
   MotionCurves,
@@ -79,13 +80,14 @@ export interface RingButtonProps {
 export const RingButton: React.FC<RingButtonProps> = ({
   icon = "arrowUpRight",
   onPress,
-  accessibilityLabel = "Tombol aksi",
+  accessibilityLabel,
   variant = "ring",
   size = "sm",
   color,
   disabled,
   children,
 }) => {
+  const { t } = useTranslation();
   const dim = size === "sm" ? 36 : 44;
   const hitDim = Math.max(Platform.OS === "android" ? 48 : 44, dim);
   const skin =
@@ -102,9 +104,9 @@ export const RingButton: React.FC<RingButtonProps> = ({
       onPress={onPress}
       disabled={disabled}
       className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
-      style={{ minWidth: hitDim, minHeight: hitDim }}
+      style={{ minWidth: hitDim, minHeight: hitDim, opacity: disabled ? 0.4 : 1 }}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? t("ui.actionButton")}
     >
       <View
         accessible={false}
@@ -142,6 +144,7 @@ export const CardHead: React.FC<CardHeadProps> = ({
   right,
   className,
 }) => {
+  const { t } = useTranslation();
   const resolvedCaption = caption ?? subtitle;
   return (
     <View className={`flex-row items-center justify-between flex-wrap gap-3 mb-3.5 min-h-[36px] ${className ?? ""}`}>
@@ -161,7 +164,7 @@ export const CardHead: React.FC<CardHeadProps> = ({
           {info && (
             <PressableScale
               accessibilityRole="button"
-              accessibilityLabel={`Info: ${title}`}
+              accessibilityLabel={t("ui.infoA11y", { title })}
               onPress={() => showAlert(title, info)}
               className="min-w-[48px] min-h-[48px] items-center justify-center"
             >
@@ -788,8 +791,9 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   disabled = false,
   activeColor = "#0e7a52",
   inactiveColor = "#c6d0ca",
-  accessibilityLabel = "Sakelar pengaturan",
+  accessibilityLabel,
 }) => {
+  const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(value ? 1 : 0);
   const pressStretch = useSharedValue(0);
@@ -849,7 +853,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
       pressedScale={0.95}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? t("ui.toggleSwitch")}
       style={{
         minWidth: 48,
         minHeight: 48,

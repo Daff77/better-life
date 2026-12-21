@@ -12,7 +12,8 @@ import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
 import { SURFACE_SHADOW, StatusPill, RingButton } from "./Surface";
 import { AppIconName, getMealLogImage } from "@/constants/Assets";
-import { mealLabel, DIFFICULTY_LABELS } from "@/constants/MealLabels";
+import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
+import { useTranslation } from "@/lib/i18n";
 
 export interface RecipeCardProps extends Omit<TouchableOpacityProps, "children"> {
   title: string;
@@ -61,6 +62,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   onPress,
   className,
 }) => {
+  const { language, t } = useTranslation();
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
@@ -84,9 +86,13 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
       className={`grow shrink-0 bg-card rounded-[20px] border border-line overflow-hidden ${className || ""}`}
       style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
       accessibilityRole="button"
-      accessibilityLabel={`${title}${isCustom === false ? ", terverifikasi" : ""}, ${calories} kalori, ${prepTimeMinutes} menit${
-        isLocked ? ", resep premium terkunci" : ""
-      }`}
+      accessibilityLabel={t("ui.recipeCardA11y", {
+        title,
+        verified: isCustom === false ? t("ui.verifiedTag") : "",
+        calories,
+        minutes: prepTimeMinutes,
+        locked: isLocked ? t("ui.premiumLockedTag") : "",
+      })}
     >
       <View className="h-[154px] w-full bg-card-2 items-center justify-center flex-shrink-0">
         <Image
@@ -109,10 +115,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
         {(isCustom || isPremium) && (
           <View className="absolute top-3 left-3 flex-row items-center gap-1.5">
             {isCustom ? (
-              <StatusPill label="Resep Saya" tone="accent" />
+              <StatusPill label={t("recipes.myRecipeBadge")} tone="accent" />
             ) : isPremium ? (
               <StatusPill
-                label={isLocked ? "Premium" : "Premium terbuka"}
+                label={isLocked ? "Premium" : t("recipes.premiumUnlocked")}
                 tone={isLocked ? "warn" : "good"}
               />
             ) : null}
@@ -125,7 +131,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
               icon="trash"
               size="sm"
               variant="solid"
-              accessibilityLabel={`Hapus ${title}`}
+              accessibilityLabel={t("ui.deleteTitleA11y", { title })}
               onPress={onDelete}
             />
           </View>
@@ -135,7 +141,8 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
       <View className="grow shrink-0 justify-between px-4 pt-3 pb-3.5">
         <View>
           <AppText weight="semibold" numberOfLines={1} className="text-[12px] text-muted">
-            {mealLabel(category)} · {prepTimeMinutes} mnt · {DIFFICULTY_LABELS[difficulty] ?? difficulty}
+            {mealLabel(category, language)} · {prepTimeMinutes} {t("ui.minUnit")} ·{" "}
+            {difficultyLabel(difficulty, language)}
           </AppText>
           <AppText
             weight="semibold"
@@ -170,8 +177,12 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
               style={{ fontVariant: ["tabular-nums"] }}
             >
               {hasMacros
-                ? `· P ${proteinGrams}g · K ${carbsGrams}g · L ${fatGrams}g`
-                : "· Per porsi"}
+                ? t("ui.macroSummary", {
+                    p: proteinGrams,
+                    c: carbsGrams,
+                    f: fatGrams,
+                  })
+                : t("ui.perServing")}
             </AppText>
           </View>
           <View className="w-7 h-7 rounded-full border border-line-2 items-center justify-center flex-shrink-0">

@@ -6,16 +6,17 @@ import type { FoodPost, FoodPostComment, FoodPostCommentPage, FoodPostPage, Food
 import { accountRevision } from "@/lib/accountScope";
 import { foodPostsApi } from "@/lib/api/foodPostsApi";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
+import { useTranslation } from "@/lib/i18n";
 import { AppText, LineIcon, ModalSheet, PillButton, PressableScale } from "./ui";
 
 const STARS = [1, 2, 3, 4, 5] as const;
 const numberStyle = { fontVariant: ["tabular-nums" as const] };
 
-function formatCommentDate(iso: string) {
+function formatCommentDate(iso: string, localeTag: string) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   try {
-    return date.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+    return date.toLocaleDateString(localeTag, { day: "numeric", month: "short" });
   } catch {
     return "";
   }
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function FoodPostCommentsSheet({ post, onClose }: Props) {
+  const { t, localeTag } = useTranslation();
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
   const revision = accountRevision();
@@ -67,13 +69,13 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
 
   const rateMutation = useMutation({
     mutationFn: (value: number | null) => {
-      if (revision !== accountRevision()) throw new Error("Akun sudah berubah.");
+      if (revision !== accountRevision()) throw new Error(t("community.err.accountChanged"));
       return value === null ? foodPostsApi.removeRating(post.id) : foodPostsApi.rate(post.id, value);
     },
     onSuccess: summary => {
       patchPostInFeed(item => ({ ...item, ...summary }));
     },
-    onError: error => showAlert("Rating belum tersimpan", error.message),
+    onError: error => showAlert(t("community.comments.ratingSaveError"), error.message),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: postsQueryKey });
     },
@@ -81,7 +83,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
 
   const addComment = useMutation({
     mutationFn: (body: string) => {
-      if (revision !== accountRevision()) throw new Error("Akun sudah berubah.");
+      if (revision !== accountRevision()) throw new Error(t("community.err.accountChanged"));
       return foodPostsApi.addComment(post.id, body);
     },
     onSuccess: created => {
@@ -109,7 +111,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
 
   const deleteComment = useMutation({
     mutationFn: (commentId: string) => {
-      if (revision !== accountRevision()) throw new Error("Akun sudah berubah.");
+      if (revision !== accountRevision()) throw new Error(t("community.err.accountChanged"));
       return foodPostsApi.deleteComment(post.id, commentId);
     },
     onSuccess: (_, commentId) => {
@@ -122,7 +124,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
       }));
       patchPostInFeed(item => ({ ...item, commentCount: Math.max(0, item.commentCount - 1) }));
     },
-    onError: error => showAlert("Komentar belum dihapus", error.message),
+    onError: error => showAlert(t("community.comments.deleteError"), error.message),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: commentsQueryKey });
       void client.invalidateQueries({ queryKey: postsQueryKey });
@@ -138,9 +140,9 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
 
   const handleDelete = (comment: FoodPostComment) => {
     confirmDestructive(
-      "Hapus komentar?",
-      "Komentar ini akan dihapus permanen dari postingan.",
-      "Hapus",
+      t("community.comments.deleteConfirmTitle"),
+      t("community.comments.deleteConfirmBody"),
+      t("common.delete"),
       () => deleteComment.mutate(comment.id)
     );
   };
@@ -151,7 +153,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
     <ModalSheet
       visible
       onClose={onClose}
-      accessibilityLabel={`Rating dan komentar untuk ${post.title}`}
+      accessibilityLabel={t("community.comments.sheetA11y", { title: post.title })}
       contentClassName="w-full max-w-[520px] bg-card rounded-t-[24px] overflow-hidden"
     >
       <View className="flex-row items-center justify-between gap-2 px-5 pt-2 pb-3 border-b border-line">
@@ -160,12 +162,12 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
             {post.title}
           </AppText>
           <AppText className="text-[12.5px] text-muted" numberOfLines={1}>
-            Rating dan komentar
+            {t("community.comments.subtitle")}
           </AppText>
         </View>
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel="Tutup"
+          accessibilityLabel={t("common.close")}
           onPress={onClose}
           className="min-w-[44px] min-h-[44px] rounded-full items-center justify-center"
         >
@@ -187,23 +189,29 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
           <View className="rounded-2xl bg-card-2 border border-line px-4 py-3 gap-2">
             <View className="flex-row flex-wrap items-center justify-between gap-2">
               <AppText weight="bold" className="text-[14px] text-ink">
-                Rating postingan
+                {t("community.comments.ratingTitle")}
               </AppText>
               <AppText weight="semibold" className="text-[13px] text-muted" style={numberStyle}>
                 {ratingSummary.ratingAverage !== null
-                  ? `${ratingSummary.ratingAverage.toFixed(1)} · ${ratingSummary.ratingCount} ulasan`
-                  : "Belum ada rating"}
+                  ? t("community.comments.ratingSummary", {
+                      avg: ratingSummary.ratingAverage.toLocaleString(localeTag, {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1,
+                      }),
+                      count: ratingSummary.ratingCount,
+                    })
+                  : t("community.comments.noRating")}
               </AppText>
             </View>
             <View className="flex-row flex-wrap items-center justify-between">
-              <View className="flex-row flex-wrap items-center" accessibilityRole="radiogroup" accessibilityLabel="Pilih rating 1 sampai 5">
+              <View className="flex-row flex-wrap items-center" accessibilityRole="radiogroup" accessibilityLabel={t("community.comments.ratingGroupA11y")}>
                 {STARS.map(value => {
                   const selected = ratingSummary.myRating !== null && value <= ratingSummary.myRating;
                   return (
                     <PressableScale
                       key={value}
                       accessibilityRole="radio"
-                      accessibilityLabel={`Beri rating ${value} dari 5`}
+                      accessibilityLabel={t("community.comments.starA11y", { value })}
                       accessibilityState={{ selected: ratingSummary.myRating === value, disabled: rateMutation.isPending }}
                       disabled={rateMutation.isPending}
                       onPress={() => rateMutation.mutate(value)}
@@ -221,13 +229,13 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
               {ratingSummary.myRating !== null && (
                 <PressableScale
                   accessibilityRole="button"
-                  accessibilityLabel="Hapus rating Anda"
+                  accessibilityLabel={t("community.comments.removeRatingA11y")}
                   disabled={rateMutation.isPending}
                   onPress={() => rateMutation.mutate(null)}
                   className="min-h-[44px] px-2 justify-center"
                 >
                   <AppText weight="semibold" className="text-[12.5px] text-muted">
-                    Hapus
+                    {t("common.delete")}
                   </AppText>
                 </PressableScale>
               )}
@@ -237,21 +245,21 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
 
         <View className="gap-2">
           <AppText weight="bold" className="text-[14px] text-ink" style={numberStyle}>
-            Komentar ({Math.max(post.commentCount, comments.length)})
+            {t("community.comments.headingCount", { count: Math.max(post.commentCount, comments.length) })}
           </AppText>
 
           {commentsQuery.isPending ? (
             <View className="py-6 items-center">
-              <ActivityIndicator color="#0e7a52" accessibilityLabel="Memuat komentar" />
+              <ActivityIndicator color="#0e7a52" accessibilityLabel={t("community.comments.loading")} />
             </View>
           ) : commentsQuery.isError ? (
             <View className="py-4 items-center gap-2">
-              <AppText className="text-sm text-muted text-center">Komentar belum bisa dimuat.</AppText>
-              <PillButton label="Coba lagi" size="sm" onPress={() => void commentsQuery.refetch()} />
+              <AppText className="text-sm text-muted text-center">{t("community.comments.loadError")}</AppText>
+              <PillButton label={t("common.retry")} size="sm" onPress={() => void commentsQuery.refetch()} />
             </View>
           ) : comments.length === 0 ? (
             <AppText className="text-sm text-muted py-4 text-center">
-              Belum ada komentar. Mulai percakapan.
+              {t("community.comments.empty")}
             </AppText>
           ) : (
             <View className="gap-1">
@@ -266,7 +274,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
                         {comment.author}
                       </AppText>
                       <AppText className="text-[11.5px] text-muted">
-                        {formatCommentDate(comment.createdAt)}
+                        {formatCommentDate(comment.createdAt, localeTag)}
                       </AppText>
                     </View>
                     <AppText className="text-[14px] leading-5 text-ink-2">
@@ -276,7 +284,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
                   {comment.canDelete && (
                     <PressableScale
                       accessibilityRole="button"
-                      accessibilityLabel={`Hapus komentar dari ${comment.author}`}
+                      accessibilityLabel={t("community.comments.deleteA11y", { author: comment.author })}
                       disabled={busy}
                       onPress={() => handleDelete(comment)}
                       className="min-w-[44px] min-h-[44px] items-center justify-center rounded-full"
@@ -289,7 +297,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
               {commentsQuery.hasNextPage && (
                 <View className="pt-2 items-center">
                   <PillButton
-                    label={commentsQuery.isFetchingNextPage ? "Memuat..." : "Muat komentar lainnya"}
+                    label={commentsQuery.isFetchingNextPage ? t("common.loading") : t("community.comments.loadMore")}
                     size="sm"
                     disabled={commentsQuery.isFetchingNextPage}
                     onPress={() => void commentsQuery.fetchNextPage()}
@@ -319,12 +327,12 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
                   setDraft(text.slice(0, 500));
                   if (submitError) setSubmitError("");
                 }}
-                placeholder="Tulis komentar..."
+                placeholder={t("community.comments.inputPlaceholder")}
                 placeholderTextColor="#607468"
                 multiline
                 maxLength={500}
                 editable={!addComment.isPending}
-                accessibilityLabel="Tulis komentar"
+                accessibilityLabel={t("community.comments.inputPlaceholder")}
                 style={{
                   fontFamily: "Urbanist-Medium",
                   fontSize: 14,
@@ -340,7 +348,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
             </View>
             <PressableScale
               accessibilityRole="button"
-              accessibilityLabel="Kirim komentar"
+              accessibilityLabel={t("community.comments.sendA11y")}
               disabled={!draft.trim() || addComment.isPending}
               onPress={handleSend}
               className={`min-w-[44px] min-h-[44px] rounded-full items-center justify-center ${

@@ -3,11 +3,15 @@ import { View, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { AppText, Button, FadeInView, FlowScreen, LineIcon, LineIconName } from "@/components/ui";
 import { BrandImages } from "@/constants/Assets";
+import { useTranslation } from "@/lib/i18n";
 
-const FACTS: Array<{ icon: LineIconName; text: string }> = [
-  { icon: "target", text: "Target kalori sesuai profil tubuh" },
-  { icon: "utensils", text: "Catat makan dalam hitungan detik" },
-  { icon: "wallet", text: "Resep & menu hemat harian" },
+const FACT_ITEMS: Array<{
+  icon: LineIconName;
+  textKey: "auth.getStarted.fact1" | "auth.getStarted.fact2" | "auth.getStarted.fact3";
+}> = [
+  { icon: "target", textKey: "auth.getStarted.fact1" },
+  { icon: "utensils", textKey: "auth.getStarted.fact2" },
+  { icon: "wallet", textKey: "auth.getStarted.fact3" },
 ];
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
@@ -15,6 +19,7 @@ const WORDMARK_STYLE = { width: 132, height: 42 } as const;
 
 export default function GetStartedScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { height } = useWindowDimensions();
   const compact = height < 720;
   const shortScreen = height < 640;
@@ -24,17 +29,17 @@ export default function GetStartedScreen() {
       footer={
         <View className="gap-2.5">
           <Button
-            title="Mulai sekarang"
+            title={t("auth.getStarted.startBtn")}
             size="lg"
             onPress={() => router.push("/(auth)/signup")}
-            accessibilityLabel="Buat akun baru"
+            accessibilityLabel={t("auth.getStarted.startA11y")}
           />
           <Button
-            title="Saya sudah punya akun"
+            title={t("auth.getStarted.haveAccountBtn")}
             size="lg"
             variant="social"
             onPress={() => router.push("/(auth)/login")}
-            accessibilityLabel="Masuk ke akun"
+            accessibilityLabel={t("auth.getStarted.haveAccountA11y")}
           />
         </View>
       }
@@ -49,7 +54,7 @@ export default function GetStartedScreen() {
             accessibilityLabel="Better Life"
           />
           <AppText weight="semibold" className="text-[13px] text-muted">
-            Nutrisi harian
+            {t("auth.tagline")}
           </AppText>
         </View>
       </FadeInView>
@@ -82,25 +87,25 @@ export default function GetStartedScreen() {
           }}
           accessibilityRole="header"
         >
-          Makan lebih terarah setiap hari.
+          {t("auth.getStarted.headline")}
         </AppText>
         <AppText weight="medium" className={`text-[15px] text-muted ${shortScreen ? "mt-1.5" : "mt-2.5"}`} style={{ lineHeight: 21 }}>
-          Hitung target, catat asupan, dan pilih menu sesuai kebutuhan.
+          {t("auth.getStarted.subhead")}
         </AppText>
       </FadeInView>
 
       <FadeInView index={3}>
         <View className={shortScreen ? "mt-3" : "mt-6"}>
-          {FACTS.map((f, i) => (
+          {FACT_ITEMS.map((f, i) => (
             <View
               key={f.icon}
-              className={`flex-row items-center gap-3.5 ${shortScreen ? "py-2" : "py-3"} ${i < FACTS.length - 1 ? "border-b border-line" : ""}`}
+              className={`flex-row items-center gap-3.5 ${shortScreen ? "py-2" : "py-3"} ${i < FACT_ITEMS.length - 1 ? "border-b border-line" : ""}`}
             >
               <View className="w-9 h-9 rounded-full bg-primary-light items-center justify-center">
                 <LineIcon name={f.icon} size={18} color="#0b6b47" />
               </View>
               <AppText weight="semibold" className="text-[14.5px] text-ink flex-1">
-                {f.text}
+                {t(f.textKey)}
               </AppText>
             </View>
           ))}

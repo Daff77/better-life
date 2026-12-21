@@ -8,6 +8,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { foodPostsApi } from "@/lib/api/foodPostsApi";
 import { accountRevision } from "@/lib/accountScope";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useTranslation, type TranslationKey } from "@/lib/i18n";
 
 interface FoodPostComposerProps {
   initialKind: FoodPostContent["kind"];
@@ -16,36 +17,35 @@ interface FoodPostComposerProps {
   onPublished: () => void;
 }
 
-const kinds = [
-  { value: "meal", label: "Postingan" },
-  { value: "recipe", label: "Resep" },
-] as const;
-
-const nutrients = [
-  ["proteinGrams", "Protein (g)"],
-  ["carbsGrams", "Karbohidrat (g)"],
-  ["fatGrams", "Lemak (g)"],
-  ["fiberGrams", "Serat (g)"],
-] as const;
-
 function grams(text: string) {
   const decimal = text.trim().replace(",", ".");
   return /^\d+(?:\.\d+)?$/.test(decimal) ? Number(decimal) : NaN;
 }
 
-function photoData(asset: ImagePicker.ImagePickerAsset) {
+function photoData(asset: ImagePicker.ImagePickerAsset, t: (key: TranslationKey) => string) {
   // Native pickers can return JPEG bytes even when the original file was HEIC.
   const bytes = asset.base64 ?? "";
   const type = bytes.startsWith("/9j/") ? "jpeg"
     : bytes.startsWith("iVBORw0KGgo") ? "png"
     : bytes.startsWith("UklGR") ? "webp" : null;
-  if (!type) throw new Error("Pilih foto JPG, PNG, atau WebP.");
+  if (!type) throw new Error(t("community.composer.err.photoFormat"));
   const data = `data:image/${type};base64,${bytes}`;
-  if (data.length > 5_500_000) throw new Error("Foto terlalu besar. Pilih foto di bawah 4 MB.");
+  if (data.length > 5_500_000) throw new Error(t("community.composer.err.photoSize"));
   return data;
 }
 
 export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, onPublished }: FoodPostComposerProps) {
+  const { t } = useTranslation();
+  const kinds = [
+    { value: "meal", label: t("community.composer.kindMeal") },
+    { value: "recipe", label: t("community.composer.kindRecipe") },
+  ] as const;
+  const nutrients = [
+    ["proteinGrams", t("community.composer.protein")],
+    ["carbsGrams", t("community.composer.carbs")],
+    ["fatGrams", t("community.composer.fat")],
+    ["fiberGrams", t("community.composer.fiber")],
+  ] as const;
   const insets = useSafeAreaInsets();
   const name = useAuthStore(state => state.user?.name);
   const [kind, setKind] = useState(initialKind);
@@ -85,7 +85,7 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
     setError("");
     try {
       if (camera && Platform.OS !== "web" && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
-        setPhotoError("Izinkan akses kamera di pengaturan atau pilih foto dari galeri.");
+        setPhotoError(t("community.composer.err.cameraPermission"));
         return;
       }
       const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], base64: true, quality: 0.74 };
@@ -93,14 +93,14 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
       if (result.canceled) return;
       const asset = result.assets[0];
       try {
-        setPhoto(photoData(asset));
+        setPhoto(photoData(asset, t));
       } catch (err) {
-        setPhotoError(err instanceof Error ? err.message : "Foto tidak dapat dibaca.");
+        setPhotoError(err instanceof Error ? err.message : t("community.composer.err.photoUnreadable"));
       } finally {
         if (Platform.OS === "web" && asset.uri.startsWith("blob:")) URL.revokeObjectURL(asset.uri);
       }
     } catch {
-      setPhotoError("Foto belum bisa dibuka. Coba lagi atau pilih foto lain.");
+      setPhotoError(t("community.composer.err.photoOpenFailed"));
     } finally {
       setPicking(false);
       locked.current = false;
@@ -110,16 +110,16 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
   async function publish() {
     if (locked.current) return;
     if (!photo) {
-      setPhotoError("Tambahkan foto asli makanan Anda.");
+      setPhotoError(t("community.composer.err.photoRequired"));
       scroll.current?.scrollTo({ y: 0 });
       return;
     }
-    if (!title.trim()) return setError("Isi nama makanan.");
-    if (recipe && (!ingredients.trim() || !steps.trim())) return setError("Lengkapi bahan, takaran, dan cara membuat.");
-    if (!serving.trim()) return setError("Tuliskan ukuran satu porsi.");
+    if (!title.trim()) return setError(t("community.composer.err.titleRequired"));
+    if (recipe && (!ingredients.trim() || !steps.trim())) return setError(t("community.composer.err.recipeFieldsRequired"));
+    if (!serving.trim()) return setError(t("community.composer.err.servingRequired"));
     const kcal = Number(calories);
     if (!/^\d+$/.test(calories.trim()) || kcal < 1 || kcal > 10_000) {
-      return setError("Isi kalori per porsi dengan angka bulat antara 1 dan 10.000.");
+      return setError(t("community.composer.err.caloriesRange"));
     }
     const nutrition = {
       proteinGrams: grams(values.proteinGrams), carbsGrams: grams(values.carbsGrams),
@@ -127,10 +127,10 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
     };
     for (const [key, label] of nutrients) {
       if (!Number.isFinite(nutrition[key]) || nutrition[key] > 2000) {
-        return setError(`Isi ${label} dengan angka antara 0 dan 2.000.`);
+        return setError(t("community.composer.err.nutrientRange", { label }));
       }
     }
-    if (revision.current !== accountRevision()) return setError("Akun berubah. Buka kembali formulir ini.");
+    if (revision.current !== accountRevision()) return setError(t("community.composer.err.accountChanged"));
     locked.current = true;
     setPublishing(true);
     setError("");
@@ -142,7 +142,7 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
       });
       if (revision.current === accountRevision()) onPublished();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Postingan belum terbit. Coba lagi.");
+      setError(err instanceof Error ? err.message : t("community.composer.err.publishFailed"));
       locked.current = false;
       setPublishing(false);
     }
@@ -150,10 +150,10 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
 
   return (
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Header title="Bagikan makanan" onBack={publishing ? undefined : onCancel} />
+      <Header title={t("community.composer.title")} onBack={publishing ? undefined : onCancel} />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 24 }}>
-        <Segmented options={kinds} value={kind} stretch accessibilityLabel="Jenis postingan"
+        <Segmented options={kinds} value={kind} stretch accessibilityLabel={t("community.composer.kindA11y")}
           onChange={value => {
             if (!busy) {
               setKind(value);
@@ -163,34 +163,34 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
           }} />
         <View className="gap-3 my-4">
           {photo ? (
-            <Image source={{ uri: photo }} resizeMode="contain" accessibilityLabel="Foto makanan yang dipilih"
+            <Image source={{ uri: photo }} resizeMode="contain" accessibilityLabel={t("community.composer.photoSelectedA11y")}
               style={{ width: "100%", height: 210, borderRadius: 16 }} />
           ) : (
-            <AppText className="text-sm text-muted">Gunakan foto asli makanan yang Anda ambil sendiri.</AppText>
+            <AppText className="text-sm text-muted">{t("community.composer.photoHint")}</AppText>
           )}
           <View className="flex-row flex-wrap gap-2">
-            <PillButton label={photo ? "Ganti foto" : "Pilih dari galeri"} variant="soft" disabled={busy} onPress={() => pick(false)} />
-            <PillButton label="Ambil foto" icon="camera" disabled={busy} onPress={() => pick(true)} />
+            <PillButton label={t(photo ? "community.composer.changePhoto" : "community.composer.pickGallery")} variant="soft" disabled={busy} onPress={() => pick(false)} />
+            <PillButton label={t("community.composer.takePhoto")} icon="camera" disabled={busy} onPress={() => pick(true)} />
           </View>
           {!!photoError && <AppText accessibilityRole="alert" className="text-bad">{photoError}</AppText>}
         </View>
-        <Input label="Nama makanan" value={title} onChangeText={setTitle} maxLength={120} editable={!publishing} />
-        <Input label="Cerita (opsional)" value={caption} onChangeText={setCaption} maxLength={1200}
+        <Input label={t("community.composer.foodName")} value={title} onChangeText={setTitle} maxLength={120} editable={!publishing} />
+        <Input label={t("community.composer.caption")} value={caption} onChangeText={setCaption} maxLength={1200}
           multiline textAlignVertical="top" editable={!publishing} />
         {recipe && (
           <>
-            <Input label="Bahan dan takaran" value={ingredients} onChangeText={setIngredients} maxLength={3000}
+            <Input label={t("community.composer.ingredients")} value={ingredients} onChangeText={setIngredients} maxLength={3000}
               multiline textAlignVertical="top" style={{ minHeight: 88 }} editable={!publishing}
-              placeholder="Satu bahan per baris" />
-            <Input label="Cara membuat" value={steps} onChangeText={setSteps} maxLength={5000}
+              placeholder={t("community.composer.ingredientsPlaceholder")} />
+            <Input label={t("community.composer.steps")} value={steps} onChangeText={setSteps} maxLength={5000}
               multiline textAlignVertical="top" style={{ minHeight: 108 }} editable={!publishing}
-              placeholder="Satu langkah per baris" />
+              placeholder={t("community.composer.stepsPlaceholder")} />
           </>
         )}
-        <AppText weight="bold" className="text-lg text-ink mt-2 mb-2">Gizi per porsi</AppText>
-        <Input label="Ukuran satu porsi" value={serving} onChangeText={setServing} maxLength={80}
-          placeholder="Misalnya 1 mangkuk (250 g)" editable={!publishing} />
-        <Input label="Kalori (kkal)" value={calories} onChangeText={setCalories} keyboardType="number-pad"
+        <AppText weight="bold" className="text-lg text-ink mt-2 mb-2">{t("community.composer.nutritionTitle")}</AppText>
+        <Input label={t("community.composer.serving")} value={serving} onChangeText={setServing} maxLength={80}
+          placeholder={t("community.composer.servingPlaceholder")} editable={!publishing} />
+        <Input label={t("community.composer.calories")} value={calories} onChangeText={setCalories} keyboardType="number-pad"
           editable={!publishing} />
         <View className="flex-row flex-wrap justify-between">
           {nutrients.map(([key, label]) => (
@@ -202,17 +202,19 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, onCancel, on
         </View>
         {recipe && canPublishTemplate && (
           <View className="flex-row items-center gap-3 mb-3">
-            <AppText className="flex-1 text-ink" weight="semibold">Tandai terverifikasi</AppText>
+            <AppText className="flex-1 text-ink" weight="semibold">{t("community.composer.markVerified")}</AppText>
             <ToggleSwitch value={chefTemplate} onValueChange={setChefTemplate} disabled={publishing}
-              accessibilityLabel="Tandai terverifikasi" />
+              accessibilityLabel={t("community.composer.markVerified")} />
           </View>
         )}
         <AppText className="text-sm text-muted mb-3">
-          Semua anggota Better Life dapat melihat {recipe ? "resep" : "postingan"} ini beserta nama Anda
-          {name ? ` (${name})` : ""} dan mencatatnya di jurnal mereka.
+          {t("community.composer.visibilityNote", {
+            kind: t(recipe ? "community.composer.visibilityRecipe" : "community.composer.visibilityMeal"),
+            namePart: name ? ` (${name})` : "",
+          })}
         </AppText>
         {!!error && <AppText accessibilityRole="alert" className="text-bad mb-3">{error}</AppText>}
-        <AppButton title={recipe ? "Terbitkan resep" : "Terbitkan postingan"}
+        <AppButton title={t(recipe ? "community.composer.publishRecipe" : "community.composer.publishPost")}
           loading={publishing} disabled={busy} onPress={publish} />
       </ScrollView>
     </KeyboardAvoidingView>

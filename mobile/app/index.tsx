@@ -20,6 +20,7 @@ import {
 } from "@/constants/AnimationTokens";
 import { resolveEntrySplashRoute } from "@/lib/entrySplashRoute";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useTranslation } from "@/lib/i18n";
 
 const easeOut = Easing.bezier(...MotionCurves.out);
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
@@ -33,6 +34,7 @@ const HINT_CONTAINER_STYLE = {
 } as const;
 
 export default function SplashScreen() {
+  const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
@@ -108,7 +110,7 @@ export default function SplashScreen() {
 
       <Animated.View style={[HINT_CONTAINER_STYLE, hintAnimatedStyle]}>
         <AppText weight="semibold" className="text-sm text-muted tracking-wide">
-          Memuat...</AppText>
+          {t("splash.loading")}</AppText>
       </Animated.View>
     </View>
   );

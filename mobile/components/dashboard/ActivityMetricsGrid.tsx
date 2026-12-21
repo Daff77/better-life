@@ -14,8 +14,8 @@ import { useActivityStats, useAddWaterMutation } from "@/hooks/useActivityQuery"
 import { ActivityStats } from "@/lib/schemas";
 import { MAX_WATER_GLASSES } from "@/lib/activityDomain";
 import { useStepTrackerStore } from "@/stores/useStepTrackerStore";
+import { formatNumber, useTranslation } from "@/lib/i18n";
 
-const fmt = (n: number) => Math.round(n).toLocaleString("id-ID");
 const tnum = { fontVariant: ["tabular-nums" as const] };
 const CARD_SHADOW_STYLE: ViewStyle = { boxShadow: SURFACE_SHADOW } as ViewStyle;
 const NUMBER_STYLE_COMPACT = [tnum, { letterSpacing: -0.6, lineHeight: 22 }];
@@ -75,6 +75,8 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
     actionLabel,
     onPress,
   }) => {
+    const { language } = useTranslation();
+    const fmt = useCallback((n: number) => formatNumber(n, language), [language]);
     const badgeBgStyle = useMemo(() => ({ backgroundColor: trackColor }), [trackColor]);
     const addBadgeBgStyle = useMemo(() => ({ backgroundColor: color }), [color]);
     const percentStyle = useMemo(() => [tnum, { color }], [color]);
@@ -89,7 +91,7 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
         }`}
         style={CARD_SHADOW_STYLE}
         accessibilityRole="button"
-        accessibilityLabel={`${title}: ${numericValue} ${unit}, ${caption}${
+        accessibilityLabel={`${title}: ${numericValue}${unit ? ` ${unit}` : ""}, ${caption}${
           hasAddAction ? `, ${actionLabel}` : ""
         }`}
       >
@@ -181,14 +183,15 @@ interface CaloriesMetricCardProps {
 const CaloriesMetricCard = React.memo<CaloriesMetricCardProps>(
   ({ isUltraCompact, isOver, targetCalories, remainingCalories, clampedCaloriePct }) => {
     const router = useRouter();
+    const { language, t } = useTranslation();
     const handlePress = useCallback(() => {
       router.push("/(app)/analytics");
     }, [router]);
 
     return (
       <CircularMetricCard
-        title={isOver ? "Kcal lewat" : "Kcal tersisa"}
-        caption={`Target ${fmt(targetCalories)} kcal`}
+        title={isOver ? t("home.metrics.kcalOver") : t("home.metrics.kcalLeft")}
+        caption={t("home.metrics.kcalTarget", { target: formatNumber(targetCalories, language) })}
         numericValue={Math.abs(remainingCalories)}
         unit="kcal"
         progress={clampedCaloriePct}
@@ -214,16 +217,17 @@ interface MealsMetricCardProps {
 const MealsMetricCard = React.memo<MealsMetricCardProps>(
   ({ isUltraCompact, filledSlotsCount, entryCount, mealsPct }) => {
     const router = useRouter();
+    const { t } = useTranslation();
     const handlePress = useCallback(() => {
       router.push("/(app)/(tabs)/meals");
     }, [router]);
 
     return (
       <CircularMetricCard
-        title="Makanan tercatat"
-        caption={`${filledSlotsCount}/4 waktu makan`}
+        title={t("home.metrics.mealsLogged")}
+        caption={t("home.metrics.mealsSlots", { filled: filledSlotsCount })}
         numericValue={entryCount}
-        unit="menu"
+        unit={t("home.metrics.mealsUnit")}
         progress={mealsPct}
         color="#d98218"
         trackColor="#f7ecd8"
@@ -239,17 +243,19 @@ MealsMetricCard.displayName = "MealsMetricCard";
 
 const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompact }) => {
   const router = useRouter();
+  const { language, t } = useTranslation();
   const activity = useActivityStats(selectStepsSummary);
   const trackingStatus = useStepTrackerStore((s) => s.status);
 
   const steps = activity.data?.steps ?? 0;
   const stepGoal = activity.data?.stepGoal ?? 6000;
   const stepsPct = Math.min(100, Math.round((steps / Math.max(1, stepGoal)) * 100));
+  const goalFormatted = formatNumber(stepGoal, language);
   const caption = activity.isError
-    ? "Gagal memuat"
+    ? t("home.metrics.loadError")
     : trackingStatus === "tracking" || trackingStatus === "history-only"
-    ? `Otomatis · ${fmt(stepGoal)}`
-    : `Target ${fmt(stepGoal)}`;
+    ? t("home.metrics.stepsAuto", { goal: goalFormatted })
+    : t("home.metrics.stepsTarget", { goal: goalFormatted });
 
   const handlePress = useCallback(() => {
     router.push("/(app)/steps");
@@ -257,7 +263,7 @@ const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
 
   return (
     <CircularMetricCard
-      title="Langkah"
+      title={t("home.metrics.stepsTitle")}
       caption={caption}
       numericValue={steps}
       unit=""
@@ -274,6 +280,7 @@ const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
 StepsMetricCard.displayName = "StepsMetricCard";
 
 const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompact }) => {
+  const { t } = useTranslation();
   const activity = useActivityStats(selectWaterSummary);
   const addWaterMutation = useAddWaterMutation();
   const [confirmed, setConfirmed] = React.useState(false);
@@ -299,10 +306,16 @@ const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
 
   return (
     <CircularMetricCard
-      title="Air minum"
-      caption={atLimit ? "Batas catatan harian" : addWaterMutation.isError ? "Gagal menyimpan, coba lagi" : `Target ${waterGoal} gelas`}
+      title={t("home.metrics.waterTitle")}
+      caption={
+        atLimit
+          ? t("home.metrics.waterLimit")
+          : addWaterMutation.isError
+          ? t("home.metrics.waterSaveError")
+          : t("home.metrics.waterTarget", { goal: waterGoal })
+      }
       numericValue={waterGlasses}
-      unit="gelas"
+      unit={t("home.metrics.waterUnit")}
       progress={waterPct}
       color="#1e6f9f"
       trackColor="#dfeaf2"
@@ -311,7 +324,7 @@ const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
       hasAddAction={!atLimit}
       showConfirmation={confirmed && addWaterMutation.isSuccess}
       disabled={atLimit || isPending}
-      actionLabel="Tambah 1 gelas air"
+      actionLabel={t("home.metrics.waterAddA11y")}
       onPress={handlePress}
     />
   );

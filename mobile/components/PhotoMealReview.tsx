@@ -7,9 +7,9 @@ import { INGREDIENTS_DATABASE, calculateIngredientNutrition } from "@/data/ingre
 import { draftItem, nutrientKeys, photoItems, summarizePhoto, type PhotoEstimate } from "@/lib/photoMeal";
 import { type JournalCategory } from "@/lib/schemas";
 import { mealLabel } from "@/constants/MealLabels";
+import { useTranslation } from "@/lib/i18n";
 
 const times: JournalCategory[] = ["Breakfast", "Lunch", "Dinner", "Snack"];
-const nutrients = ["Kalori (kkal)", "Protein (g)", "Karbohidrat (g)", "Lemak (g)"];
 
 interface Props {
   estimate: PhotoEstimate;
@@ -21,6 +21,13 @@ interface Props {
 }
 
 export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, onDiscard, onSave }: Props) {
+  const { t, language } = useTranslation();
+  const nutrients = [
+    t("photoReview.calLabel"),
+    t("photoReview.proteinLabel"),
+    t("photoReview.carbsLabel"),
+    t("photoReview.fatLabel"),
+  ];
   const [items, setItems] = useState(() => photoItems(estimate));
   const [expanded, setExpanded] = useState<number | null>(null);
   const [query, setQuery] = useState<string | null>(null);
@@ -39,42 +46,42 @@ export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, on
   return (
     <View className="p-4 rounded-[22px] bg-card gap-4">
       <View className="items-start gap-2">
-        <StatusPill label="Perkiraan dari foto" tone="warn" dot={false} />
-        <AppText weight="bold" className="text-xl text-ink">Periksa hasil estimasi</AppText>
+        <StatusPill label={t("photoReview.pill")} tone="warn" dot={false} />
+        <AppText weight="bold" className="text-xl text-ink">{t("photoReview.title")}</AppText>
         <AppText className="text-sm text-muted">
-          {estimate.portion} · Perkiraan awal {estimate.calorieMin}–{estimate.calorieMax} kkal
+          {t("photoReview.initialEst", { portion: estimate.portion, min: estimate.calorieMin, max: estimate.calorieMax })}
         </AppText>
         {!!estimate.notes && <AppText className="text-sm text-muted">{estimate.notes}</AppText>}
-        <AppText className="text-sm text-muted">Periksa porsi dan bahan. Foto tidak menjamin keamanan alergi.</AppText>
+        <AppText className="text-sm text-muted">{t("photoReview.safetyNote")}</AppText>
       </View>
       {items.map((item, i) => (
         <View key={i} className="rounded-2xl bg-card-2 p-3 gap-2">
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel={`Ubah ${item.title || "makanan"}`}
+            accessibilityLabel={t("photoReview.editItemA11y", { name: item.title || t("photoReview.foodFallback") })}
             accessibilityState={{ expanded: expanded === i }}
             disabled={busy}
             onPress={() => setExpanded(expanded === i ? null : i)}
             className="min-h-[48px] flex-row items-center gap-2"
           >
             <View className="flex-1 min-w-0">
-              <AppText weight="semibold" className="text-ink">{item.title || "Nama makanan"}</AppText>
-              <AppText className="text-xs text-muted mt-1">{item.quantity} × {item.portion} · {item.calories} kkal per porsi</AppText>
+              <AppText weight="semibold" className="text-ink">{item.title || t("photoReview.foodTitleFallback")}</AppText>
+              <AppText className="text-xs text-muted mt-1">{t("photoReview.itemQtyPerServing", { qty: item.quantity, portion: item.portion, cal: item.calories })}</AppText>
             </View>
-            <AppText weight="semibold" className="text-primary-text">{expanded === i ? "Tutup" : "Ubah"}</AppText>
+            <AppText weight="semibold" className="text-primary-text">{expanded === i ? t("photoReview.close") : t("photoReview.edit")}</AppText>
           </PressableScale>
           {expanded === i && (
             <>
-              <Input label="Nama makanan" value={item.title} maxLength={150} editable={!busy}
+              <Input label={t("photoReview.foodNameLabel")} value={item.title} maxLength={150} editable={!busy}
                 onChangeText={text => update(i, "title", text)} />
-              <Input label="Jumlah dalam satu hidangan" value={item.quantity} keyboardType="decimal-pad"
+              <Input label={t("photoReview.dishQtyLabel")} value={item.quantity} keyboardType="decimal-pad"
                 editable={!busy} onChangeText={text => update(i, "quantity", text)} />
-              <AppText weight="medium">Gizi per porsi bahan</AppText>
+              <AppText weight="medium">{t("photoReview.nutritionPerItem")}</AppText>
               {nutrientKeys.map((key, k) => (
                 <Input key={key} label={nutrients[k]} keyboardType="decimal-pad" value={item[key]}
                   editable={!busy} onChangeText={text => update(i, key, text)} />
               ))}
-              <AppButton title="Hapus makanan" variant="outline" disabled={busy} onPress={() => {
+              <AppButton title={t("photoReview.removeFoodBtn")} variant="outline" disabled={busy} onPress={() => {
                 setItems(prev => prev.filter((_, index) => index !== i));
                 setExpanded(null);
                 if (items.length === 1) setQuery("");
@@ -85,11 +92,11 @@ export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, on
       ))}
       {query !== null && (
         <View className="gap-2">
-          <Input label="Cari bahan atau lauk" placeholder="Misal tempe" value={query}
+          <Input label={t("photoReview.searchLabel")} placeholder={t("photoReview.searchPlaceholder")} value={query}
             editable={!busy} onChangeText={setQuery} />
-          {!!query.trim() && !matches.length && <AppText>Pencarian tidak menemukan bahan.</AppText>}
+          {!!query.trim() && !matches.length && <AppText>{t("photoReview.searchEmpty")}</AppText>}
           {matches.map(food => (
-            <PressableScale key={food.id} accessibilityRole="button" accessibilityLabel={`Tambahkan ${food.name}`}
+            <PressableScale key={food.id} accessibilityRole="button" accessibilityLabel={t("photoReview.addItemA11y", { name: food.name })}
               className="min-h-[48px] px-3 py-2 bg-card-2 rounded-xl" disabled={busy}
               onPress={() => {
                 const nutrition = calculateIngredientNutrition(food, food.defaultServingGrams);
@@ -106,35 +113,35 @@ export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, on
         </View>
       )}
       {items.length < 12 && (
-        <AppButton title={query === null ? "Tambah bahan atau lauk" : "Tutup pencarian"}
+        <AppButton title={query === null ? t("photoReview.addIngredientBtn") : t("photoReview.closeSearchBtn")}
           variant="outline" disabled={busy} onPress={() => setQuery(query === null ? "" : null)} />
       )}
       {(items.length > 1 || customTitle !== null) && (
-        <Input label="Nama di jurnal" value={title} maxLength={150} editable={!busy} onChangeText={setCustomTitle} />
+        <Input label={t("photoReview.journalNameLabel")} value={title} maxLength={150} editable={!busy} onChangeText={setCustomTitle} />
       )}
-      <Input label="Jumlah porsi dari foto" value={servings} onChangeText={setServings}
+      <Input label={t("photoReview.servingsLabel")} value={servings} onChangeText={setServings}
         keyboardType="decimal-pad" editable={!busy} />
       {total ? (
         <View className="rounded-2xl bg-primary-light p-3 gap-1" accessibilityLiveRegion="polite">
-          <AppText weight="bold" className="text-xl text-primary-text">Total {total.calories} kkal</AppText>
-          <AppText className="text-sm text-ink">Protein {total.proteinGrams} g · Karbo {total.carbsGrams} g · Lemak {total.fatGrams} g</AppText>
+          <AppText weight="bold" className="text-xl text-primary-text">{t("photoReview.totalCalories", { calories: total.calories })}</AppText>
+          <AppText className="text-sm text-ink">{t("photoReview.totalMacros", { p: total.proteinGrams, c: total.carbsGrams, f: total.fatGrams })}</AppText>
         </View>
       ) : (
         <AppText accessibilityRole="alert" className="text-bad">
-          {items.length ? "Periksa nama makanan, nilai gizi, dan jumlah porsi (lebih dari 0 hingga 20)." : "Tambahkan makanan untuk melanjutkan."}
+          {items.length ? t("photoReview.errInvalid") : t("photoReview.errNoItems")}
         </AppText>
       )}
-      <AppText weight="bold">Waktu makan · {dateLabel}</AppText>
+      <AppText weight="bold">{t("photoReview.mealTimeHeading", { date: dateLabel })}</AppText>
       <View className="flex-row flex-wrap gap-2">
         {times.map(value => (
           <AppButton key={value} style={{ flexGrow: 1, flexBasis: "45%", minWidth: 113 }} accessibilityState={{ selected: category === value }}
-            title={mealLabel(value)} variant={category === value ? "primary" : "outline"}
+            title={mealLabel(value, language)} variant={category === value ? "primary" : "outline"}
             disabled={busy} onPress={() => setCategory(value)} />
         ))}
       </View>
-      <AppButton title="Catat makanan" disabled={!total || busy || !title.trim()} loading={busy}
+      <AppButton title={t("photoReview.saveBtn")} disabled={!total || busy || !title.trim()} loading={busy}
         onPress={() => total && onSave(title.length <= 150 ? title : title.slice(0, 149) + "…", category, total)} />
-      <AppButton title="Hapus hasil" variant="outline" disabled={busy} onPress={onDiscard} />
+      <AppButton title={t("photoReview.discardBtn")} variant="outline" disabled={busy} onPress={onDiscard} />
     </View>
   );
 }
