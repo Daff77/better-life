@@ -483,7 +483,8 @@ describe("recipeIngredients & ingredientPhotos", () => {
       assert.ok(entry.alt.trim().length > 0);
     }
 
-    assert.equal(getIngredientPhoto("ing-dada-ayam"), null);
+    assert.equal(getIngredientPhoto("ing-dada-ayam")?.asset, "chicken");
+    assert.equal(getIngredientPhoto("unknown"), null);
     assert.equal(getIngredientPhoto(null), null);
 
     for (const category of INGREDIENT_CATEGORIES) {

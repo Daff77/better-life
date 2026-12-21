@@ -1,7 +1,7 @@
 import type { IngredientCategory } from "../data/ingredientsDatabase";
 
 export interface IngredientPhotoEntry {
-  asset: "apple" | "avocado" | "banana" | "broccoli" | "egg" | "salmon" | "tomato";
+  asset: "chicken" | "carrot" | "spinach" | "rice" | "tofu" | "oats" | "apple" | "avocado" | "banana" | "broccoli" | "egg" | "salmon" | "tomato";
   sourceName: string;
   sourceUrl: string;
   license: string;
@@ -11,6 +11,54 @@ export interface IngredientPhotoEntry {
 
 // These photographs are bundled locally. Unmatched ingredients use the category icon.
 export const INGREDIENT_VERIFIED_PHOTOS: Readonly<Record<string, IngredientPhotoEntry>> = {
+  "ing-dada-ayam": {
+    asset: "chicken",
+    alt: "Dada ayam",
+    attribution: "alleksana",
+    sourceName: "Pexels",
+    sourceUrl: "https://www.pexels.com/photo/6107733/",
+    license: "Pexels License",
+  },
+  "ing-wortel": {
+    asset: "carrot",
+    alt: "Wortel",
+    attribution: "Christopher Moon",
+    sourceName: "Pexels",
+    sourceUrl: "https://www.pexels.com/photo/12734292/",
+    license: "Pexels License",
+  },
+  "ing-bayam": {
+    asset: "spinach",
+    alt: "Bayam",
+    attribution: "Jacqueline Howell",
+    sourceName: "Pexels",
+    sourceUrl: "https://www.pexels.com/photo/2325843/",
+    license: "Pexels License",
+  },
+  "ing-nasi-putih": {
+    asset: "rice",
+    alt: "Nasi putih",
+    attribution: "Robert Moutongoh",
+    sourceName: "Pexels",
+    sourceUrl: "https://www.pexels.com/photo/8923092/",
+    license: "Pexels License",
+  },
+  "ing-tahu-putih": {
+    asset: "tofu",
+    alt: "Tahu putih",
+    attribution: "Polina Tankilevitch",
+    sourceName: "Pexels",
+    sourceUrl: "https://www.pexels.com/photo/4518583/",
+    license: "Pexels License",
+  },
+  "ing-rolled-oats": {
+    asset: "oats",
+    alt: "Rolled oats",
+    attribution: "maria cerda",
+    sourceName: "Pexels",
+    sourceUrl: "https://www.pexels.com/photo/10883628/",
+    license: "Pexels License",
+  },
   "ing-apel": {
     asset: "apple",
     alt: "Apel merah",

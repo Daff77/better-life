@@ -11,6 +11,12 @@ import type { IngredientCategory } from "@/data/ingredientsDatabase";
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const INGREDIENT_PHOTO_ASSETS: Record<IngredientPhotoEntry["asset"], ImageSourcePropType> = {
+  chicken: require("../../assets/images/ingredients/chicken.jpg"),
+  carrot: require("../../assets/images/ingredients/carrot.jpg"),
+  spinach: require("../../assets/images/ingredients/spinach.jpg"),
+  rice: require("../../assets/images/ingredients/rice.jpg"),
+  tofu: require("../../assets/images/ingredients/tofu.jpg"),
+  oats: require("../../assets/images/ingredients/oats.jpg"),
   apple: require("../../assets/images/ingredients/apple.jpg"),
   avocado: require("../../assets/images/ingredients/avocado.jpg"),
   banana: require("../../assets/images/ingredients/banana.jpg"),
