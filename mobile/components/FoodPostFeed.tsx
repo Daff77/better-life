@@ -329,10 +329,16 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         onScroll={event => { viewport.current.offset = event.nativeEvent.contentOffset.y; }}
         onTouchStart={event => {
           const { height, contentHeight, offset } = viewport.current;
-          bottomPull.current = height + offset >= contentHeight - 2 ? event.nativeEvent.pageY : null;
+          const touch = event.nativeEvent.changedTouches?.[0] ?? event.nativeEvent;
+          const list = event.currentTarget;
+          const remaining = typeof list !== "number" && typeof list.scrollHeight === "number"
+            ? list.scrollHeight - list.clientHeight - list.scrollTop
+            : contentHeight - height - offset;
+          bottomPull.current = !posts.length || remaining <= 2 ? touch.pageY : null;
         }}
         onTouchEnd={event => {
-          if (bottomPull.current !== null && bottomPull.current - event.nativeEvent.pageY > 72) refresh();
+          const touch = event.nativeEvent.changedTouches?.[0] ?? event.nativeEvent;
+          if (bottomPull.current !== null && bottomPull.current - touch.pageY > 72) refresh();
           bottomPull.current = null;
         }}
         onTouchCancel={() => { bottomPull.current = null; }}
