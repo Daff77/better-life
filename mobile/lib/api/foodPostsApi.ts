@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type {
   FoodPostComment,
   FoodPostCommentPage,
@@ -17,7 +18,7 @@ export type PostView = "all" | "recipes" | "chef" | "mine" | "reports" | "hidden
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const revision = accountRevision();
   const token = (await sessionStorage.getSession())?.token;
-  if (!token || revision !== accountRevision()) throw new Error("Silakan masuk kembali.");
+  if (!token || revision !== accountRevision()) throw new Error(t("community.err.relogin"));
   const response = await fetchApiWithTimeout(API_BASE_URL + "/food-posts" + path, {
     ...options,
     headers: {
@@ -25,19 +26,20 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
     },
   }, options.body ? 45000 : 15000).catch(() => {
-    throw new Error("Koneksi terputus. Periksa jaringan dan coba lagi.");
+    throw new Error(t("community.err.network"));
   });
-  if (revision !== accountRevision()) throw new Error("Akun sudah berganti.");
+  if (revision !== accountRevision()) throw new Error(t("community.err.accountChanged"));
   if (!response.ok) {
-    if (response.status === 401) throw new Error("Silakan masuk kembali.");
-    if (response.status === 413) throw new Error("Foto terlalu besar. Pilih foto di bawah 4 MB.");
-    if (response.status === 429) throw new Error("Terlalu banyak permintaan. Coba lagi nanti.");
+    if (response.status === 401) throw new Error(t("community.err.relogin"));
+    if (response.status === 413) throw new Error(t("community.err.photoTooLarge"));
+    if (response.status === 429) throw new Error(t("community.err.rateLimit"));
+    if (response.status === 403 && path.startsWith("?")) throw new Error(t("community.err.forbidden"));
     if (response.status === 400 || response.status === 403 || response.status === 404 || response.status === 409) {
       const detail = await response.json().catch(() => null);
       if (detail?.message) throw new Error(detail.message);
     }
-    if (response.status === 409) throw new Error("Laporan sudah berubah. Periksa kembali antrean.");
-    throw new Error("Postingan belum tersedia. Coba lagi nanti.");
+    if (response.status === 409) throw new Error(t("community.err.reviewConflict"));
+    throw new Error(t("community.err.unavailable"));
   }
   return response.status === 204 ? undefined as T : response.json();
 }
