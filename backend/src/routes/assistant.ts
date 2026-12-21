@@ -50,7 +50,14 @@ function isDisallowedAiHost(hostname: string): boolean {
   return false;
 }
 
-function resolveValidatedAiBaseUrl(): string {
+export function stripModelArtifacts(raw: string, json: boolean): string {
+  const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  if (!json) return withoutThink;
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(withoutThink);
+  return fenced ? fenced[1].trim() : withoutThink;
+}
+
+export function resolveValidatedAiBaseUrl(): string {
   const raw = (process.env.AI_BASE_URL || "https://api.openai.com/v1").trim();
   let parsed: URL;
   try {
@@ -67,10 +74,19 @@ function resolveValidatedAiBaseUrl(): string {
   if (parsed.protocol !== "https:" && process.env.NODE_ENV === "production") {
     throw Object.assign(new Error("Penyedia AI belum dikonfigurasi dengan aman."), { status: 503 });
   }
-  if (process.env.NODE_ENV === "production" &&
-      (parsed.origin !== "https://api.openai.com" || parsed.pathname.replace(/\/+$/, "") !== "/v1" ||
-        parsed.search || parsed.hash)) {
-    throw Object.assign(new Error("Penyedia AI belum dikonfigurasi dengan aman."), { status: 503 });
+  const allowCustomBaseUrl = process.env.AI_ALLOW_CUSTOM_BASE_URL === "true";
+  if (process.env.NODE_ENV === "production") {
+    const isOpenAi =
+      parsed.origin === "https://api.openai.com" &&
+      parsed.pathname.replace(/\/+$/, "") === "/v1";
+    const isAllowedCustom =
+      allowCustomBaseUrl &&
+      parsed.protocol === "https:" &&
+      parsed.pathname.replace(/\/+$/, "") === "/v1" &&
+      !isDisallowedAiHost(parsed.hostname);
+    if ((!isOpenAi && !isAllowedCustom) || parsed.search || parsed.hash) {
+      throw Object.assign(new Error("Penyedia AI belum dikonfigurasi dengan aman."), { status: 503 });
+    }
   }
   if (process.env.NODE_ENV !== "test" && isDisallowedAiHost(parsed.hostname)) {
     throw Object.assign(new Error("Penyedia AI belum dikonfigurasi dengan aman."), { status: 503 });
@@ -147,7 +163,9 @@ async function complete(messages: unknown[], json = false): Promise<string> {
     const body = await response.json() as { choices?: { message?: { content?: string } }[] };
     const content = body.choices?.[0]?.message?.content;
     if (!content) throw new Error("empty");
-    return content;
+    const cleaned = stripModelArtifacts(content, json);
+    if (!cleaned) throw new Error("empty");
+    return cleaned;
   } catch {
     throw Object.assign(new Error("AI belum dapat merespons. Silakan coba lagi."), { status: 502 });
   } finally {

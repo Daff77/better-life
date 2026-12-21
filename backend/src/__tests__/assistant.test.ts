@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import request from "supertest";
 import jwt from "jsonwebtoken";
-import { assistantRouter } from "../routes/assistant.js";
+import { assistantRouter, resolveValidatedAiBaseUrl, stripModelArtifacts } from "../routes/assistant.js";
 import { subscriptionService } from "../services/subscriptionService.js";
 import { Entitlement } from "../types/subscription.js";
 import { env } from "../config/env.js";
@@ -56,5 +56,55 @@ it("rejects free photo requests even with a forged premium flag", async () => {
   assert.equal(res.status, 403);
   assert.equal(res.body.code, "MEMBERSHIP_REQUIRED");
   assert.equal(res.body.requiredEntitlement, "AI_FOOD_PHOTO");
+});
+
+it("gates custom HTTPS AI_BASE_URL in production behind AI_ALLOW_CUSTOM_BASE_URL and strips think/code-fence output", async () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevBaseUrl = process.env.AI_BASE_URL;
+  const prevAllow = process.env.AI_ALLOW_CUSTOM_BASE_URL;
+  const prevModel = process.env.AI_VISION_MODEL;
+  subscriptionService.getSubscriptionByUserId = async () => ({ entitlements: [Entitlement.AI_FOOD_PHOTO], isPremium: true } as unknown as Awaited<ReturnType<typeof subscriptionService.getSubscriptionByUserId>>);
+  process.env.OPENAI_API_KEY = "test-only";
+  process.env.AI_VISION_MODEL = "deepseek-v4.1-flash";
+
+  try {
+    process.env.NODE_ENV = "production";
+    process.env.AI_BASE_URL = "https://arxpay.my.id/v1";
+    delete process.env.AI_ALLOW_CUSTOM_BASE_URL;
+    assert.throws(() => resolveValidatedAiBaseUrl(), (err: any) => err?.status === 503);
+
+    process.env.AI_ALLOW_CUSTOM_BASE_URL = "true";
+    process.env.AI_BASE_URL = "http://arxpay.my.id/v1";
+    assert.throws(() => resolveValidatedAiBaseUrl(), (err: any) => err?.status === 503);
+
+    process.env.AI_BASE_URL = "https://localhost/v1";
+    assert.throws(() => resolveValidatedAiBaseUrl(), (err: any) => err?.status === 503);
+
+    process.env.AI_BASE_URL = "https://arxpay.my.id/v1";
+    assert.equal(resolveValidatedAiBaseUrl(), "https://arxpay.my.id/v1");
+
+    const estimate = { title: "Avocado Toast", portion: "1 porsi", calories: 300, calorieMin: 250, calorieMax: 350, proteinGrams: 12, carbsGrams: 26, fatGrams: 17, notes: "Estimasi." };
+    assert.deepEqual(
+      JSON.parse(stripModelArtifacts(`<think>hitung</think>\n\`\`\`json\n${JSON.stringify(estimate)}\n\`\`\``, true)),
+      estimate
+    );
+    assert.equal(stripModelArtifacts("<think>internal</think>Jawaban bersih.", false), "Jawaban bersih.");
+
+    process.env.NODE_ENV = "test";
+    globalThis.fetch = async (url, options) => {
+      assert.equal(String(url), "https://arxpay.my.id/v1/chat/completions");
+      const body = JSON.parse(String(options?.body));
+      assert.equal(body.model, "deepseek-v4.1-flash");
+      return new Response(JSON.stringify({ choices: [{ message: { content: `<think>hitung</think>\n\`\`\`json\n${JSON.stringify(estimate)}\n\`\`\`` } }] }), { status: 200 });
+    };
+    const allowed = await request(app).post("/api/assistant/photo").auth(token, { type: "bearer" }).send({ image: "data:image/jpeg;base64,YWJj" });
+    assert.equal(allowed.status, 200);
+    assert.deepEqual(allowed.body.estimate, estimate);
+  } finally {
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevNodeEnv;
+    if (prevBaseUrl === undefined) delete process.env.AI_BASE_URL; else process.env.AI_BASE_URL = prevBaseUrl;
+    if (prevAllow === undefined) delete process.env.AI_ALLOW_CUSTOM_BASE_URL; else process.env.AI_ALLOW_CUSTOM_BASE_URL = prevAllow;
+    if (prevModel === undefined) delete process.env.AI_VISION_MODEL; else process.env.AI_VISION_MODEL = prevModel;
+  }
 });
 
