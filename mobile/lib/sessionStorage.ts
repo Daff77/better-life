@@ -11,6 +11,7 @@ export interface StoredUser {
   photoUrl?: string;
   hasPassword?: boolean;
   googleLinked?: boolean;
+  isModerator?: boolean;
 }
 
 /**
@@ -25,6 +26,7 @@ export interface StoredAccountMeta {
   photoUrl?: string;
   hasPassword?: boolean;
   googleLinked?: boolean;
+  isModerator?: boolean;
   onboardingCompleted: boolean;
 }
 
@@ -75,6 +77,9 @@ export const sessionStorage = {
         : {}),
       ...(typeof session.user.googleLinked === "boolean"
         ? { googleLinked: session.user.googleLinked }
+        : {}),
+      ...(typeof session.user.isModerator === "boolean"
+        ? { isModerator: session.user.isModerator }
         : {}),
     };
     await setStorageItem(
@@ -152,6 +157,7 @@ export const sessionStorage = {
         photoUrl: typeof item.photoUrl === "string" ? item.photoUrl : undefined,
         hasPassword: typeof item.hasPassword === "boolean" ? item.hasPassword : undefined,
         googleLinked: typeof item.googleLinked === "boolean" ? item.googleLinked : undefined,
+        isModerator: typeof item.isModerator === "boolean" ? item.isModerator : undefined,
         onboardingCompleted: Boolean(item.onboardingCompleted),
       }));
     } catch {
@@ -176,6 +182,7 @@ export const sessionStorage = {
       ...(meta.photoUrl ? { photoUrl: meta.photoUrl } : {}),
       ...(typeof meta.hasPassword === "boolean" ? { hasPassword: meta.hasPassword } : {}),
       ...(typeof meta.googleLinked === "boolean" ? { googleLinked: meta.googleLinked } : {}),
+      ...(typeof meta.isModerator === "boolean" ? { isModerator: meta.isModerator } : {}),
       onboardingCompleted: Boolean(meta.onboardingCompleted),
     };
     const idx = list.findIndex((a) => a.email.toLowerCase() === normEmail);

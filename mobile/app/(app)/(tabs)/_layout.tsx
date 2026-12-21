@@ -22,6 +22,7 @@ import {
   isHorizontalScrollActive,
   subscribeHorizontalScroll,
 } from "@/lib/tabSwipeGuard";
+import { useTranslation } from "@/lib/i18n";
 
 const TAB_ROUTES = ["index", "meals", "recipes", "profile"] as const;
 const ROOT_CONTAINER_STYLE = { flex: 1, backgroundColor: "#edf1ee" } as const;
@@ -61,6 +62,7 @@ TabBarBridge.displayName = "TabBarBridge";
 
 export default function TabsLayout() {
   const router = useRouter();
+  const { t } = useTranslation();
   const reduceMotion = Boolean(useReducedMotion());
   const { width } = useWindowDimensions();
   const isDesktop = width >= NAV_DESKTOP_BREAKPOINT;
@@ -288,10 +290,10 @@ export default function TabsLayout() {
             tabBar={renderTabBar}
             screenOptions={screenOptions}
           >
-            <Tabs.Screen name="index" options={{ title: "Beranda" }} />
-            <Tabs.Screen name="meals" options={{ title: "Makan" }} />
-            <Tabs.Screen name="recipes" options={{ title: "Resep" }} />
-            <Tabs.Screen name="profile" options={{ title: "Profil" }} />
+            <Tabs.Screen name="index" options={{ title: t("tabs.home") }} />
+            <Tabs.Screen name="meals" options={{ title: t("tabs.meals") }} />
+            <Tabs.Screen name="recipes" options={{ title: t("tabs.recipes") }} />
+            <Tabs.Screen name="profile" options={{ title: t("tabs.profile") }} />
           </Tabs>
         </View>
       </GestureDetector>

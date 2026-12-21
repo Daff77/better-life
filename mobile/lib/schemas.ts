@@ -19,15 +19,20 @@ export const AuthUserSchema = z.object({
     .optional(),
   hasPassword: z.boolean().optional(),
   googleLinked: z.boolean().optional(),
+  isModerator: z.boolean().optional(),
   isAuthenticated: z.boolean().default(false),
 });
 
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
+export const AppLanguageSchema = z.enum(["id", "en"]);
+export type AppLanguage = z.infer<typeof AppLanguageSchema>;
+
 export const UserPreferencesSchema = z.object({
   notificationsEnabled: z.boolean().default(true),
   theme: z.enum(["light", "dark", "system"]).default("light"),
   unitSystem: z.enum(["metric", "imperial"]).default("metric"),
+  language: AppLanguageSchema.default("id"),
 });
 
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;

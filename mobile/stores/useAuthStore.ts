@@ -12,6 +12,7 @@ import {
   registerUnauthorizedSessionHandler,
 } from "@/lib/authToken";
 import { calculatePersonalizedPlan } from "@/lib/nutritionDomain";
+import { t } from "@/lib/i18n";
 
 export interface DeleteAccountResult {
   success: boolean;
@@ -33,6 +34,7 @@ function buildAuthUser(raw: any): AuthUser {
     photoUrl: typeof raw?.photoUrl === "string" && raw.photoUrl ? raw.photoUrl : undefined,
     hasPassword: typeof raw?.hasPassword === "boolean" ? raw.hasPassword : undefined,
     googleLinked: typeof raw?.googleLinked === "boolean" ? raw.googleLinked : undefined,
+    isModerator: typeof raw?.isModerator === "boolean" ? raw.isModerator : undefined,
     isAuthenticated: true,
   };
 }
@@ -197,7 +199,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isAuthenticated: false,
           onboardingCompleted: false,
           isLoading: false,
-          sessionNotice: "Sesi Anda telah kedaluwarsa. Silakan masuk kembali.",
+          sessionNotice: t("auth.err.sessionExpired"),
         });
         return;
       }
@@ -238,7 +240,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             const errBody: any = await res.json().catch(() => ({}));
             if (errBody?.error === "Unauthorized" || errBody?.error === "Not Found") {
               await get().logout({
-                reason: "Sesi Anda sudah berakhir atau tidak lagi valid. Silakan masuk kembali.",
+                reason: t("auth.err.sessionEnded"),
               });
             }
             return;
@@ -263,6 +265,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                   photoUrl: verifiedUser.photoUrl,
                   hasPassword: verifiedUser.hasPassword,
                   googleLinked: verifiedUser.googleLinked,
+                  isModerator: verifiedUser.isModerator,
                   onboardingCompleted: resolvedOnboarding,
                 }),
                 sessionStorage.saveSession({
@@ -298,10 +301,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (identifier: string, password?: string) => {
     const trimmed = identifier?.trim();
     if (!trimmed) {
-      return { success: false, error: "Masukkan email atau username Anda." };
+      return { success: false, error: t("auth.err.identifierRequired") };
     }
     if (!password) {
-      return { success: false, error: "Kata sandi wajib diisi." };
+      return { success: false, error: t("auth.err.passwordRequired") };
     }
 
     let authData: any;
@@ -321,12 +324,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (res.status === 401) {
           return {
             success: false,
-            error: "Email/username atau kata sandi tidak sesuai.",
+            error: t("auth.err.invalidCredentials"),
           };
         }
         return {
           success: false,
-          error: errBody?.message || "Login ditolak server. Periksa kembali isian Anda.",
+          error: errBody?.message || t("auth.err.loginRejected"),
         };
       }
 
@@ -334,13 +337,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!authData?.token || !AuthUserSchema.safeParse(authData?.user).success) {
         return {
           success: false,
-          error: "Respons server autentikasi tidak valid.",
+          error: t("auth.err.invalidAuthResponse"),
         };
       }
     } catch {
       return {
         success: false,
-        error: "Server login tidak dapat dihubungi. Periksa koneksi internet Anda.",
+        error: t("auth.err.loginNetwork"),
       };
     }
 
@@ -359,6 +362,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         photoUrl: sessionUser.photoUrl,
         hasPassword: sessionUser.hasPassword,
         googleLinked: sessionUser.googleLinked,
+        isModerator: sessionUser.isModerator,
         onboardingCompleted,
       }),
       sessionStorage.saveSession({
@@ -401,7 +405,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!data.idToken) {
       return {
         success: false,
-        error: "Token Google tidak tersedia. Silakan login ulang melalui Google.",
+        error: t("auth.err.googleNoToken"),
       };
     }
 
@@ -420,12 +424,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (response.status >= 500) {
           return {
             success: false,
-            error: "Layanan masuk sedang tidak tersedia. Coba lagi nanti.",
+            error: t("auth.err.googleUnavailable"),
           };
         }
         return {
           success: false,
-          error: "Identitas Google ditolak server. Silakan login ulang.",
+          error: t("auth.err.googleRejected"),
         };
       }
       verified = await response.json();
@@ -435,7 +439,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       return {
         success: false,
-        error: "Login Google belum dapat diverifikasi. Periksa koneksi lalu coba lagi.",
+        error: t("auth.err.googleVerifyFailed"),
       };
     }
 
@@ -455,6 +459,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         photoUrl: sessionUser.photoUrl,
         hasPassword: sessionUser.hasPassword,
         googleLinked: sessionUser.googleLinked,
+        isModerator: sessionUser.isModerator,
         onboardingCompleted,
       }),
       sessionStorage.saveSession({
@@ -497,7 +502,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       // Report the same recovery message for transport and delivery failures.
     }
-    return { success: false, error: "Kode belum dapat dikirim. Silakan coba lagi." };
+    return { success: false, error: t("auth.err.verificationSendFailed") };
   },
 
   signup: async (data: {
@@ -511,18 +516,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const trimmedName = data.name.trim();
 
     if (!trimmedName || trimmedName.length < 2) {
-      return { success: false, error: "Nama lengkap minimal 2 karakter." };
+      return { success: false, error: t("auth.err.nameMin") };
     }
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      return { success: false, error: "Format alamat email belum valid." };
+      return { success: false, error: t("auth.err.invalidEmail") };
     }
     if (!data.password || data.password.trim().length === 0 || data.password.length < 8) {
-      return { success: false, error: "Kata sandi minimal 8 karakter." };
+      return { success: false, error: t("auth.err.passwordMin") };
     }
 
     const trimmedPhone = data.phone?.trim() || "";
     if (trimmedPhone && trimmedPhone.length < 6) {
-      return { success: false, error: "Nomor telepon minimal 6 karakter bila diisi." };
+      return { success: false, error: t("auth.err.phoneMin") };
     }
 
     let resData: any;
@@ -544,12 +549,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (res.status === 409) {
           return {
             success: false,
-            error: "Email ini sudah terdaftar. Silakan masuk ke akun Anda.",
+            error: t("auth.err.emailExists"),
           };
         }
         return {
           success: false,
-          error: errBody?.message || "Pendaftaran ditolak server. Periksa kembali data Anda.",
+          error: errBody?.message || t("auth.err.signupRejected"),
         };
       }
 
@@ -557,13 +562,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!resData?.token || !AuthUserSchema.safeParse(resData?.user).success) {
         return {
           success: false,
-          error: "Respons pendaftaran dari server tidak valid.",
+          error: t("auth.err.invalidSignupResponse"),
         };
       }
     } catch {
       return {
         success: false,
-        error: "Server pendaftaran tidak dapat dihubungi. Periksa koneksi internet Anda.",
+        error: t("auth.err.signupNetwork"),
       };
     }
 
@@ -582,6 +587,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         photoUrl: sessionUser.photoUrl,
         hasPassword: sessionUser.hasPassword,
         googleLinked: sessionUser.googleLinked,
+        isModerator: sessionUser.isModerator,
         onboardingCompleted: false,
       }),
       sessionStorage.saveSession({
@@ -632,7 +638,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const session = await sessionStorage.getSession();
     const current = get().user;
     if (!session?.token || !current) {
-      return { success: false, error: "Masuk ke akun terlebih dahulu." };
+      return { success: false, error: t("auth.err.signInFirst") };
     }
 
     try {
@@ -649,11 +655,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!res.ok || !body?.user) {
         return {
           success: false,
-          error: body?.message || "Gagal memperbarui profil.",
+          error: body?.message || t("auth.err.profileUpdateFailed"),
         };
       }
       if (rev !== accountRevision()) {
-        return { success: false, error: "Akun berubah saat menyimpan." };
+        return { success: false, error: t("auth.err.accountChanged") };
       }
 
       const nextUser = buildAuthUser({
@@ -678,6 +684,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           photoUrl: nextUser.photoUrl,
           hasPassword: nextUser.hasPassword,
           googleLinked: nextUser.googleLinked,
+          isModerator: nextUser.isModerator,
           onboardingCompleted: get().onboardingCompleted || Boolean(existingMeta?.onboardingCompleted),
         }),
       ]);
@@ -689,7 +696,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       return {
         success: false,
-        error: "Tidak dapat terhubung ke server Better Life. Periksa koneksi Anda.",
+        error: t("auth.err.serverConnect"),
       };
     }
   },
@@ -699,7 +706,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const session = await sessionStorage.getSession();
     const current = get().user;
     if (!session?.token || !current) {
-      return { success: false, error: "Sesi akun tidak ditemukan. Masuk kembali lalu coba lagi." };
+      return { success: false, error: t("auth.err.noSessionForDelete") };
     }
 
     let res: Response;
@@ -718,7 +725,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       return {
         success: false,
-        error: "Server tidak dapat dihubungi. Pastikan perangkat terhubung ke internet untuk menghapus akun secara permanen.",
+        error: t("auth.err.deleteNetwork"),
       };
     }
 
@@ -726,7 +733,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return {
         success: false,
         code: typeof body?.code === "string" ? body.code : undefined,
-        error: body?.message || "Penghapusan akun tidak dapat diproses.",
+        error: body?.message || t("auth.err.deleteFailed"),
       };
     }
 
@@ -799,14 +806,14 @@ registerUnauthorizedSessionHandler(async (expectedRevision?: number) => {
   const session = await sessionStorage.getSession();
   if (!session?.token) {
     await current.logout({
-      reason: "Sesi login Anda telah kedaluwarsa. Silakan masuk kembali.",
+      reason: t("auth.err.loginExpired"),
     });
     return;
   }
 
   if (isJwtTokenExpired(session.token)) {
     await current.logout({
-      reason: "Sesi login Anda telah kedaluwarsa. Silakan masuk kembali.",
+      reason: t("auth.err.loginExpired"),
     });
     return;
   }
@@ -830,7 +837,7 @@ registerUnauthorizedSessionHandler(async (expectedRevision?: number) => {
       const body: any = await res.json().catch(() => ({}));
       if (body?.error === "Unauthorized" || body?.error === "Not Found") {
         await useAuthStore.getState().logout({
-          reason: "Sesi login Anda telah kedaluwarsa. Silakan masuk kembali.",
+          reason: t("auth.err.loginExpired"),
         });
       }
     }

@@ -18,6 +18,7 @@ import { AnimationEasings, MotionDurations } from "@/constants/AnimationTokens";
 import { BrandImages } from "@/constants/Assets";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useTranslation } from "@/lib/i18n";
 
 export interface ResponsiveTabBarProps {
   state: {
@@ -36,12 +37,12 @@ export interface ResponsiveTabBarProps {
   };
 }
 
-/** Route name to icon and Indonesian label. */
-const TAB_META: Record<string, { icon: LineIconName; label: string }> = {
-  index: { icon: "home", label: "Beranda" },
-  meals: { icon: "utensils", label: "Makan" },
-  recipes: { icon: "book", label: "Resep" },
-  profile: { icon: "user", label: "Profil" },
+/** Route name to icon and i18n label key. */
+const TAB_META: Record<string, { icon: LineIconName; labelKey: "tabs.home" | "tabs.meals" | "tabs.recipes" | "tabs.profile" }> = {
+  index: { icon: "home", labelKey: "tabs.home" },
+  meals: { icon: "utensils", labelKey: "tabs.meals" },
+  recipes: { icon: "book", labelKey: "tabs.recipes" },
+  profile: { icon: "user", labelKey: "tabs.profile" },
 };
 
 /** Layout constants shared with the tabs layout so scenes clear the chrome. */
@@ -49,10 +50,14 @@ export const NAV_DESKTOP_BREAKPOINT = 768;
 export const NAV_TOPBAR_HEIGHT = 76;
 export const NAV_DOCK_GUTTER = 92;
 
-const QUICK_ACTIONS: Array<{ icon: LineIconName; label: string; href: string }> = [
-  { icon: "calendar", label: "Rencana makan 7 hari", href: "/(app)/meal-planner" },
-  { icon: "chart", label: "Monitoring & statistik", href: "/(app)/analytics" },
-  { icon: "book", label: "Artikel & tips sehat", href: "/(app)/community" },
+const QUICK_ACTIONS: Array<{
+  icon: LineIconName;
+  labelKey: "nav.quick.planner" | "nav.quick.analytics" | "nav.quick.articles";
+  href: string;
+}> = [
+  { icon: "calendar", labelKey: "nav.quick.planner", href: "/(app)/meal-planner" },
+  { icon: "chart", labelKey: "nav.quick.analytics", href: "/(app)/analytics" },
+  { icon: "book", labelKey: "nav.quick.articles", href: "/(app)/community" },
 ];
 
 const web = Platform.OS === "web";
@@ -73,6 +78,7 @@ const DOCK_TIP_STYLE: ViewStyle = {
 export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
   ({ state, navigation, navigateToTab, insets }) => {
     const router = useRouter();
+    const { t } = useTranslation();
     const reduceMotion = Boolean(useReducedMotion());
     const { width } = useWindowDimensions();
     const isDesktop = width >= NAV_DESKTOP_BREAKPOINT;
@@ -197,7 +203,12 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
       [router]
     );
 
-    const meta = (name: string) => TAB_META[name] ?? { icon: "home" as LineIconName, label: name };
+    const meta = (name: string) => {
+      const entry = TAB_META[name];
+      return entry
+        ? { icon: entry.icon, label: t(entry.labelKey) }
+        : { icon: "home" as LineIconName, label: name };
+    };
 
     /* Tablet and desktop: top bar with a pill tab track, plus a vertical quick-action dock. */
     if (isDesktop) {
@@ -208,14 +219,14 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
             style={{ position: fixed, top: 0, left: 0, right: 0, height: NAV_TOPBAR_HEIGHT, zIndex: 50 }}
             className="bg-canvas flex-row items-center px-4 lg:px-6 gap-3 lg:gap-5"
             accessibilityRole="navigation"
-            accessibilityLabel="Navigasi utama"
+            accessibilityLabel={t("nav.main")}
           >
             <PressableScale
               onPress={() => handleTabPress(state.routes[0].key, state.routes[0].name, state.index === 0)}
               pressedScale={0.97}
               className="flex-row items-center gap-2 min-h-[44px] flex-shrink-0"
               accessibilityRole="link"
-              accessibilityLabel="Better Life, beranda"
+              accessibilityLabel={t("nav.homeLabel")}
             >
               <Image
                 source={BrandImages.logoPng}
@@ -284,7 +295,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                 }`}
                 style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
                 accessibilityRole="button"
-                accessibilityLabel={isPremium ? "Kelola langganan Premium" : "Lihat paket Premium"}
+                accessibilityLabel={isPremium ? t("nav.managePremium") : t("nav.viewPremium")}
               >
                 <View
                   className="w-2.5 h-2.5 rounded-full"
@@ -294,7 +305,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                   } as ViewStyle}
                 />
                 <AppText weight="semibold" className="text-[13px] lg:text-[13.5px] text-ink">
-                  {isCompactDesktop ? "Premium" : isPremium ? "Premium aktif" : "Lihat Premium"}
+                  {isCompactDesktop ? t("common.premium") : isPremium ? t("nav.premiumActive") : t("nav.viewPremiumShort")}
                 </AppText>
               </PressableScale>
               <PressableScale
@@ -306,7 +317,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                 className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                 style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
                 accessibilityRole="button"
-                accessibilityLabel="Buka profil"
+                accessibilityLabel={t("nav.openProfile")}
               >
                 <View className="w-[38px] h-[38px] rounded-full bg-primary-light items-center justify-center">
                   <AppText weight="bold" className="text-[12px] text-primary-text">
@@ -344,7 +355,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
           className="flex-row items-center bg-primary rounded-full p-1.5 gap-1"
           style={{ boxShadow: FLOAT_SHADOW } as ViewStyle}
           accessibilityRole="tablist"
-          accessibilityLabel="Navigasi utama"
+          accessibilityLabel={t("nav.main")}
         >
           {state.routes.map((route, index) => {
             const isFocused = state.index === index;
@@ -374,6 +385,7 @@ const DesktopQuickActionDock: React.FC<{
   reduceMotion: boolean;
   onNavigate: (href: string) => void;
 }> = React.memo(({ isCompactDesktop, isPremium, reduceMotion, onNavigate }) => {
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState<string | null>(null);
   const [instantTip, setInstantTip] = useState(false);
   const dockActiveRef = useRef(false);
@@ -421,7 +433,9 @@ const DesktopQuickActionDock: React.FC<{
       } as ViewStyle}
     >
       <View className="bg-primary rounded-full p-2 gap-1" style={{ boxShadow: FLOAT_SHADOW } as ViewStyle}>
-        {QUICK_ACTIONS.map((a) => (
+        {QUICK_ACTIONS.map((a) => {
+          const actionLabel = t(a.labelKey);
+          return (
           <View key={a.href}>
             <PressableScale
               onPress={() => onNavigate(a.href)}
@@ -432,15 +446,16 @@ const DesktopQuickActionDock: React.FC<{
                 web ? "hover:bg-white/15" : ""
               }`}
               accessibilityRole="link"
-              accessibilityLabel={a.label}
+              accessibilityLabel={actionLabel}
             >
               <LineIcon name={a.icon} size={20} color="#ffffff" />
             </PressableScale>
             {hovered === a.href ? (
-              <DockTip label={a.label} instant={instantTip || reduceMotion} />
+              <DockTip label={actionLabel} instant={instantTip || reduceMotion} />
             ) : null}
           </View>
-        ))}
+          );
+        })}
         <View className="h-px bg-white/20 mx-2.5 my-1" />
         <View>
           <PressableScale
@@ -450,7 +465,7 @@ const DesktopQuickActionDock: React.FC<{
             pressedScale={0.93}
             className={`w-11 h-11 rounded-full items-center justify-center ${web ? "hover:bg-white/15" : ""}`}
             accessibilityRole="link"
-            accessibilityLabel="Better Life Premium"
+            accessibilityLabel={t("nav.betterLifePremium")}
           >
             <LineIcon name="crown" size={20} color="#ffffff" />
             {!isPremium ? (
@@ -462,7 +477,7 @@ const DesktopQuickActionDock: React.FC<{
           </PressableScale>
           {hovered === "premium" ? (
             <DockTip
-              label={isPremium ? "Premium aktif" : "Better Life Premium"}
+              label={isPremium ? t("nav.premiumActive") : t("nav.betterLifePremium")}
               instant={instantTip || reduceMotion}
             />
           ) : null}

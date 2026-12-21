@@ -66,7 +66,9 @@ export type LineIconName =
   | "send"
   | "checkCircle"
   | "play"
-  | "pause";
+  | "pause"
+  | "globe"
+  | "info";
 
 export interface LineIconProps {
   name: LineIconName;
@@ -384,6 +386,20 @@ export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#1
           <>
             <Path {...p} d="M8.5 6.5v11" />
             <Path {...p} d="M15.5 6.5v11" />
+          </>
+        );
+      case "globe":
+        return (
+          <>
+            <Circle {...p} cx={12} cy={12} r={8.5} />
+            <Path {...p} d="M3.8 12h16.4M12 3.5a12 12 0 0 1 0 17M12 3.5a12 12 0 0 0 0 17" />
+          </>
+        );
+      case "info":
+        return (
+          <>
+            <Circle {...p} cx={12} cy={12} r={8.5} />
+            <Path {...p} d="M12 11v5M12 8h.01" />
           </>
         );
     }

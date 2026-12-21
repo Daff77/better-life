@@ -1,3 +1,5 @@
+import { getCurrentLanguage, type AppLanguage } from "@/lib/i18n";
+
 const SHORT_MONTHS_ID = [
   "Jan",
   "Feb",
@@ -11,6 +13,21 @@ const SHORT_MONTHS_ID = [
   "Okt",
   "Nov",
   "Des",
+] as const;
+
+const SHORT_MONTHS_EN = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ] as const;
 
 interface ParsedDateKey {
@@ -30,19 +47,24 @@ function parseDateKey(dateKey: string): ParsedDateKey | null {
 }
 
 /**
- * Formats two YYYY-MM-DD keys into a compact Indonesian range label.
+ * Formats two YYYY-MM-DD keys into a compact localized range label.
  * Examples:
- * - same month & year: "14–20 Des 2026"
+ * - same month & year: "14–20 Des 2026" / "14–20 Dec 2026"
  * - different month, same year: "28 Nov–4 Des 2026"
  * - different year: "28 Des 2026–3 Jan 2027"
  */
-export function formatShortDateRangeId(startKey: string, endKey: string): string {
+export function formatShortDateRange(
+  startKey: string,
+  endKey: string,
+  lang: AppLanguage = getCurrentLanguage()
+): string {
   const start = parseDateKey(startKey);
   const end = parseDateKey(endKey);
   if (!start || !end) return `${startKey}–${endKey}`;
 
-  const startMonth = SHORT_MONTHS_ID[start.month - 1];
-  const endMonth = SHORT_MONTHS_ID[end.month - 1];
+  const months = lang === "en" ? SHORT_MONTHS_EN : SHORT_MONTHS_ID;
+  const startMonth = months[start.month - 1];
+  const endMonth = months[end.month - 1];
 
   if (start.year === end.year && start.month === end.month) {
     if (start.day === end.day) {
@@ -56,4 +78,8 @@ export function formatShortDateRangeId(startKey: string, endKey: string): string
   }
 
   return `${start.day} ${startMonth} ${start.year}–${end.day} ${endMonth} ${end.year}`;
+}
+
+export function formatShortDateRangeId(startKey: string, endKey: string): string {
+  return formatShortDateRange(startKey, endKey, "id");
 }

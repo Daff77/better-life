@@ -1,4 +1,5 @@
 import { Alert, Platform } from "react-native";
+import { t } from "@/lib/i18n";
 
 /**
  * Destructive confirmation that works on every platform.
@@ -15,7 +16,7 @@ export function confirmDestructive(
     return;
   }
   Alert.alert(title, message, [
-    { text: "Batal", style: "cancel" },
+    { text: t("common.cancel"), style: "cancel" },
     { text: confirmLabel, style: "destructive", onPress: onConfirm },
   ]);
 }
