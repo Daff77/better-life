@@ -1,6 +1,6 @@
 import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo, useCallback, useEffect } from "react";
-import { View, ScrollView, FlatList, Image, Platform, RefreshControl, Alert, useWindowDimensions } from "react-native";
+import { View, ScrollView, FlatList, Image, Platform, RefreshControl, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
@@ -28,7 +28,7 @@ import { MealLogImages } from "@/constants/Assets";
 import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { FoodItem } from "@/data/mockRecipes";
-import { confirmDestructive, showAlert } from "@/lib/confirm";
+import { confirmDestructive, showAlert, showConfirm } from "@/lib/confirm";
 import { useTranslation } from "@/lib/i18n";
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
@@ -242,7 +242,10 @@ export default function RecipesScreen() {
         t("common.delete"),
         () => {
           void removeCustomRecipe(recipe.id).catch(() =>
-            showAlert(t("recipes.deleteErrorTitle"), t("recipes.deleteErrorBody"))
+            showAlert(t("recipes.deleteErrorTitle"), t("recipes.deleteErrorBody"), {
+              tone: "danger",
+              icon: "alert",
+            })
           );
         }
       );
@@ -253,18 +256,15 @@ export default function RecipesScreen() {
   const handlePressRecipe = useCallback(
     (recipe: FoodItem, isLocked: boolean) => {
       if (isLocked) {
-        if (Platform.OS === "web") {
-          router.push("/(app)/upgrade");
-          return;
-        }
-        Alert.alert(
-          t("recipes.premiumTitle"),
-          t("recipes.premiumBody", { title: recipe.title }),
-          [
-            { text: t("common.later"), style: "cancel" },
-            { text: t("recipes.viewPlans"), onPress: () => router.push("/(app)/upgrade") },
-          ]
-        );
+        showConfirm({
+          title: t("recipes.premiumTitle"),
+          message: t("recipes.premiumBody", { title: recipe.title }),
+          cancelLabel: t("common.later"),
+          confirmLabel: t("recipes.viewPlans"),
+          tone: "premium",
+          icon: "crown",
+          onConfirm: () => router.push("/(app)/upgrade"),
+        });
         return;
       }
 

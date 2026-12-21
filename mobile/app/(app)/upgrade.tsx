@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import {
   View,
   ScrollView,
-  Alert,
   Platform,
   Linking,
   RefreshControl,
@@ -32,6 +31,7 @@ import {
   SubscriptionStatus,
 } from "@/lib/subscriptionDomain";
 import { useTranslation } from "@/lib/i18n";
+import { showAlert } from "@/lib/confirm";
 
 export default function UpgradeScreen() {
   const router = useRouter();
@@ -171,7 +171,10 @@ export default function UpgradeScreen() {
       if (Platform.OS === "web") {
         setErrorMessage(result.message);
       } else {
-        Alert.alert(t("upgrade.restoreAlertTitle"), result.message);
+        showAlert(t("upgrade.restoreAlertTitle"), result.message, {
+          tone: "info",
+          icon: "info",
+        });
       }
     }
   };

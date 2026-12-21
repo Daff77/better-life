@@ -165,7 +165,7 @@ export const CardHead: React.FC<CardHeadProps> = ({
             <PressableScale
               accessibilityRole="button"
               accessibilityLabel={t("ui.infoA11y", { title })}
-              onPress={() => showAlert(title, info)}
+              onPress={() => showAlert(title, info, { tone: "info", icon: "info" })}
               className="min-w-[48px] min-h-[48px] items-center justify-center"
             >
               <View accessible={false} className="w-5 h-5 rounded-full border border-primary items-center justify-center">

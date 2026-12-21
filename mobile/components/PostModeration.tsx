@@ -39,7 +39,12 @@ export function PostModeration({ post }: { post: FoodPost }) {
       }
     },
     onError: (error, decision) => {
-      if (decision !== "report") showAlert(t("moderation.actionNotSaved"), error.message);
+      if (decision !== "report") {
+        showAlert(t("moderation.actionNotSaved"), error.message, {
+          tone: "danger",
+          icon: "alert",
+        });
+      }
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["food-posts", revision] }),
   });
@@ -48,10 +53,30 @@ export function PostModeration({ post }: { post: FoodPost }) {
   ) : null;
 
   if (post.review) {
-    const decide = (decision: PostDecision, label: string, message: string) => (
-      <PillButton label={label} size="sm" disabled={action.isPending}
-        onPress={() => confirmDestructive(t("moderation.confirmTitle", { action: label }), message, label, () => action.mutate(decision))} />
-    );
+    const decide = (decision: PostDecision, label: string, message: string) => {
+      const dialogMeta =
+        decision === "hide"
+          ? { tone: "danger" as const, icon: "eyeOff" as const, confirmStyle: "destructive" as const }
+          : decision === "restore"
+          ? { tone: "success" as const, icon: "refresh" as const, confirmStyle: "primary" as const }
+          : { tone: "warning" as const, icon: "shield" as const, confirmStyle: "primary" as const };
+      return (
+        <PillButton
+          label={label}
+          size="sm"
+          disabled={action.isPending}
+          onPress={() =>
+            confirmDestructive(
+              t("moderation.confirmTitle", { action: label }),
+              message,
+              label,
+              () => action.mutate(decision),
+              dialogMeta
+            )
+          }
+        />
+      );
+    };
     return (
       <View className="gap-2 pt-3 border-t border-line">
         <AppText weight="bold">{post.hidden ? t("moderation.reasonsPrev") : t("moderation.reasons")}</AppText>

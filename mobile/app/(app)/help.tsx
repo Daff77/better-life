@@ -41,7 +41,10 @@ export default function HelpScreen() {
     try {
       await Linking.openURL(mailto);
     } catch {
-      showAlert(t("help.emailFallbackTitle"), t("help.emailFallbackBody"));
+      showAlert(t("help.emailFallbackTitle"), t("help.emailFallbackBody"), {
+        tone: "info",
+        icon: "mail",
+      });
     }
   };
 
@@ -231,7 +234,10 @@ export default function HelpScreen() {
                   size="sm"
                   onPress={() =>
                     void Linking.openURL(publicDeletionUrl).catch(() =>
-                      showAlert(t("help.openLinkTitle"), publicDeletionUrl)
+                      showAlert(t("help.openLinkTitle"), publicDeletionUrl, {
+                        tone: "info",
+                        icon: "globe",
+                      })
                     )
                   }
                 />

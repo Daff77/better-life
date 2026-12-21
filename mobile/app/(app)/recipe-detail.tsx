@@ -420,9 +420,15 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     try {
       await addCustomRecipe(updatedCustomRecipe);
       setIngredientDraft(createIngredientDraftState(updatedCustomRecipe));
-      showAlert(t("cooking.detail.savedTitle"), t("cooking.detail.savedBody"));
+      showAlert(t("cooking.detail.savedTitle"), t("cooking.detail.savedBody"), {
+        tone: "success",
+        icon: "checkCircle",
+      });
     } catch {
-      showAlert(t("cooking.detail.saveErrorTitle"), t("cooking.detail.saveErrorBody"));
+      showAlert(t("cooking.detail.saveErrorTitle"), t("cooking.detail.saveErrorBody"), {
+        tone: "danger",
+        icon: "alert",
+      });
     } finally {
       setIsSavingCustom(false);
     }
@@ -586,7 +592,8 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                       } catch {
                         showAlert(
                           t("cooking.detail.deleteFailTitle"),
-                          t("cooking.detail.deleteFailBody")
+                          t("cooking.detail.deleteFailBody"),
+                          { tone: "danger", icon: "alert" }
                         );
                       }
                     }

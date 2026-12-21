@@ -247,7 +247,11 @@ export default function AnalyticsScreen() {
     const nextWeight = Math.max(30, Math.min(300, Math.round((currentWeight + deltaKg) * 10) / 10));
     const result = await savePersonalization({ weight: nextWeight });
     if (!result.success) {
-      showAlert(t("analytics.weightSaveErrorTitle"), result.error || t("analytics.weightSaveErrorBody"));
+      showAlert(
+        t("analytics.weightSaveErrorTitle"),
+        result.error || t("analytics.weightSaveErrorBody"),
+        { tone: "danger", icon: "alert" }
+      );
     }
   };
 

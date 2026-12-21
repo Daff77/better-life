@@ -230,7 +230,11 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
       client.removeQueries({ queryKey: ["food-post-comments", revision, id] });
       await client.invalidateQueries({ queryKey });
     },
-    onError: () => showAlert(t("community.deleteErrorTitle"), t("community.deleteErrorBody")),
+    onError: () =>
+      showAlert(t("community.deleteErrorTitle"), t("community.deleteErrorBody"), {
+        tone: "danger",
+        icon: "alert",
+      }),
   });
 
   const { mutate: setVerification, isPending: verifying, variables: verifyingVars } = useMutation({
@@ -251,7 +255,11 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
       }));
       await client.invalidateQueries({ queryKey });
     },
-    onError: error => showAlert(t("community.verifyErrorTitle"), error.message),
+    onError: error =>
+      showAlert(t("community.verifyErrorTitle"), error.message, {
+        tone: "danger",
+        icon: "alert",
+      }),
   });
 
   const confirmDelete = useCallback((post: FoodPost) => {
@@ -269,7 +277,8 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         t("community.revokeConfirmTitle"),
         t("community.revokeConfirmBody", { title: post.title }),
         t("community.revokeConfirmAction"),
-        () => setVerification({ id: post.id, verified: false })
+        () => setVerification({ id: post.id, verified: false }),
+        { tone: "warning", icon: "shield", confirmStyle: "primary" }
       );
       return;
     }

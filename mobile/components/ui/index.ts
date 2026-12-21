@@ -1,4 +1,5 @@
 export * from './AppText';
+export * from './AppDialog';
 export * from './Button';
 export * from './IconButton';
 export * from './Card';

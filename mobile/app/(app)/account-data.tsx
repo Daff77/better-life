@@ -192,7 +192,8 @@ export default function AccountDataScreen() {
     setDeleteModalVisible(false);
     showAlert(
       t("accountData.deletedTitle"),
-      res.message || t("accountData.deletedBody")
+      res.message || t("accountData.deletedBody"),
+      { tone: "success", icon: "checkCircle" }
     );
     router.replace("/(auth)/get-started");
   };

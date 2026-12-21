@@ -75,7 +75,11 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
     onSuccess: summary => {
       patchPostInFeed(item => ({ ...item, ...summary }));
     },
-    onError: error => showAlert(t("community.comments.ratingSaveError"), error.message),
+    onError: error =>
+      showAlert(t("community.comments.ratingSaveError"), error.message, {
+        tone: "danger",
+        icon: "alert",
+      }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: postsQueryKey });
     },
@@ -124,7 +128,11 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
       }));
       patchPostInFeed(item => ({ ...item, commentCount: Math.max(0, item.commentCount - 1) }));
     },
-    onError: error => showAlert(t("community.comments.deleteError"), error.message),
+    onError: error =>
+      showAlert(t("community.comments.deleteError"), error.message, {
+        tone: "danger",
+        icon: "alert",
+      }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: commentsQueryKey });
       void client.invalidateQueries({ queryKey: postsQueryKey });

@@ -128,7 +128,10 @@ export default function HomeScreen() {
 
   const fmt = (n: number) => formatNumber(n, language);
   const reportJournalError = () =>
-    showAlert(t("home.journalErrorTitle"), t("home.journalErrorBody"));
+    showAlert(t("home.journalErrorTitle"), t("home.journalErrorBody"), {
+      tone: "danger",
+      icon: "alert",
+    });
 
   const user = useAuthStore((state) => state.user);
   const personalization = useOnboardingStore((state) => state.personalization);
@@ -214,7 +217,10 @@ export default function HomeScreen() {
         .getState()
         .setTargetCalories(personalization.targetCalories, todayDate)
         .catch(() =>
-          showAlert(t("home.journalErrorTitle"), t("home.journalErrorBody"))
+          showAlert(t("home.journalErrorTitle"), t("home.journalErrorBody"), {
+            tone: "danger",
+            icon: "alert",
+          })
         );
     }
   }, [personalization.targetCalories, todayDate, currentTarget, storageError, t]);

@@ -10,6 +10,7 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { usePreferencesStore } from "@/stores/usePreferencesStore";
 import { CookingTimerEffects } from "@/components/CookingTimerEffects";
 import { LaunchTransition } from "@/components/ui/LaunchTransition";
+import { AppDialogHost } from "@/components/ui/AppDialog";
 import { SheetBackground } from "@/components/ui/SheetBackdrop";
 import "../styles/global.css";
 import "@/lib/nativewindInterop";
@@ -106,6 +107,7 @@ export default function RootLayout() {
             <Stack.Screen name="(app)" options={{ headerShown: false }} />
             <Stack.Screen name="+not-found" options={{ headerShown: false }} />
           </Stack>
+          <AppDialogHost />
         </SheetBackground>
         <CookingTimerEffects />
         {Platform.OS === "android" && <LaunchTransition onReady={hideSplash} />}
