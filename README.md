@@ -1,284 +1,315 @@
-# 🌱 Better Life — Nutrition & Healthy Living Ecosystem
+# Better Life
 
 [![CI / Production Readiness Checks](https://github.com/Daff77/better-life/actions/workflows/ci.yml/badge.svg)](https://github.com/Daff77/better-life/actions/workflows/ci.yml)
-[![Node.js](https://img.shields.io/badge/Node.js-v22-0e7a52.svg)](https://nodejs.org/)
-[![React Native](https://img.shields.io/badge/React%20Native-0.88-blue.svg)](https://reactnative.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-22-0e7a52.svg)](https://nodejs.org/)
+[![React Native](https://img.shields.io/badge/React%20Native-0.88.1-blue.svg)](https://reactnative.dev/)
 [![Expo](https://img.shields.io/badge/Expo%20SDK-58-black.svg)](https://expo.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x%20Strict-3178c6.svg)](https://www.typescriptlang.org/)
-[![Design System](https://img.shields.io/badge/Design%20System-Impeccable%20Craft-0e7a52.svg)](DESIGN.md)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.5%20API%20%7C%206.0%20Mobile-3178c6.svg)](https://www.typescriptlang.org/)
+[![Design System](https://img.shields.io/badge/Design%20System-DESIGN.md-0e7a52.svg)](DESIGN.md)
 
-**Better Life** adalah aplikasi pelacak nutrisi, kalori harian, hidrasi, langkah aktivitas, dan perencanaan menu sehat berbasis **React Native (Expo SDK 58 / Web & Mobile)**, **Express + TypeScript**, dan **PostgreSQL (Drizzle ORM)**.
+**Better Life** adalah aplikasi pelacak nutrisi, kalori harian, hidrasi, langkah aktivitas, resep, dan komunitas makan sehat berbasis **React Native (Expo SDK 58 / Android, iOS, dan Web)**, **Express + TypeScript**, serta **PostgreSQL (Drizzle ORM)**.
 
-Aplikasi ini dirancang agar mudah dipakai sehari-hari: perhitungan target kalori **Mifflin-St Jeor**, katalog resep & rencana makan yang menyesuaikan **anggaran pasar lokal (Rp)**, **Asisten AI nutrisi & scan foto makanan**, serta desain tenang berstandar [`DESIGN.md`](DESIGN.md).
+Aplikasi ini menggabungkan estimasi target kalori **Mifflin-St Jeor** di sisi klien, katalog resep dan perencana makan 7 hari dengan estimasi harga lokal (Rp), **Asisten AI nutrisi dan estimasi foto makanan**, penyimpanan jurnal lokal terenkripsi di perangkat native, tampilan **Terang / Gelap / Sistem**, serta dukungan **Bahasa Indonesia dan Inggris**.
 
 ---
 
-## 📱 Preview UI Aplikasi
+## Preview UI
 
-Seluruh tampilan di bawah diambil langsung dari build web **Better Life** (Expo Web) dengan tata letak mobile-first:
+Tangkapan layar di bawah ini berasal dari build **Expo Web (mode terang)** yang diambil pada **14 Desember 2026** (commit `e18f5c9`). Gambar ini **belum diambil ulang** setelah pembaruan tema Gelap/adaptif, maskot Tunas, rating dan ulasan resep, feed komunitas, serta penyederhanaan pengaturan profil pada merge PR #1 (`5073038`).
 
-| Mulai & Onboarding | Masuk (Email & Google) | Beranda Harian |
+| Mulai dan Onboarding | Masuk (Email dan Google) | Beranda Harian |
 | :---: | :---: | :---: |
 | <img src="docs/images/preview-get-started.png" alt="Get Started" width="240" /> | <img src="docs/images/preview-login.png" alt="Login" width="240" /> | <img src="docs/images/preview-dashboard.png" alt="Dashboard Beranda" width="240" /> |
-| *Pengenalan target kalori, catat cepat, & menu hemat* | *Login email/username & Google Sign-In* | *Kalori, makro, langkah, air minum, & pengingat adaptif* |
+| *Pengenalan aplikasi dan alur onboarding awal* | *Login email/username dan Google Sign-In* | *Kalori, makro, langkah, air minum, dan pengingat* |
 
-| Perencana Makan 7 Hari | Asisten AI Nutrisi & Foto | Pengingat Minum & Makan |
+| Perencana Makan 7 Hari | Asisten AI Nutrisi dan Foto | Pengingat Minum dan Makan |
 | :---: | :---: | :---: |
 | <img src="docs/images/preview-meal-planner.png" alt="Meal Planner" width="240" /> | <img src="docs/images/preview-assistant.png" alt="Asisten AI" width="240" /> | <img src="docs/images/preview-reminders.png" alt="Pengingat" width="240" /> |
-| *Jadwal makan sesuai kalori, alergi, & budget lokal* | *Konsultasi gizi & estimasi kalori foto makanan* | *Pengingat minum berkala, bangun tidur, & jam makan* |
+| *Jadwal makan sesuai kalori, alergi, dan anggaran* | *Chat gizi dan estimasi foto makanan* | *Pengingat minum berkala, bangun, dan jam makan* |
 
 ---
 
-## 📌 Daftar Isi
-- [Preview UI Aplikasi](#-preview-ui-aplikasi)
-- [Fitur Lengkap Better Life](#-fitur-lengkap-better-life)
-- [Mengapa Better Life?](#-mengapa-better-life)
-- [Arsitektur & Alur Data](#-arsitektur--alur-data)
-- [Design System & Craft](#-design-system--craft)
-- [Tech Stack](#-tech-stack)
-- [Struktur Repositori](#-struktur-repositori)
-- [Instalasi & Menjalankan Lokal](#-instalasi--menjalankan-lokal)
-- [Konfigurasi Environment](#-konfigurasi-environment)
-- [Migrasi Database](#-migrasi-database)
-- [Pengujian Otomatis & Type Safety](#-pengujian-otomatis--type-safety)
-- [Referensi API](#-referensi-api)
-- [Deployment & Audit](#-deployment--audit)
-- [Lisensi](#-lisensi)
+## Daftar Isi
+
+- [Preview UI](#preview-ui)
+- [Fitur Utama](#fitur-utama)
+- [Arsitektur dan Penyimpanan Lokal](#arsitektur-dan-penyimpanan-lokal)
+- [Tampilan dan Bahasa](#tampilan-dan-bahasa)
+- [Tech Stack](#tech-stack)
+- [Struktur Repositori](#struktur-repositori)
+- [Instalasi dan Menjalankan Lokal](#instalasi-dan-menjalankan-lokal)
+- [Konfigurasi Environment](#konfigurasi-environment)
+- [Migrasi Database](#migrasi-database)
+- [Pengujian CI dan Profiling](#pengujian-ci-dan-profiling)
+- [Referensi API](#referensi-api)
+- [Deployment dan Audit](#deployment-dan-audit)
+- [Lisensi](#lisensi)
 
 ---
 
-## ✨ Fitur Lengkap Better Life
+## Fitur Utama
 
-### 1. Personalisasi Kalori & Makro (Mifflin-St Jeor)
-- **Survei Onboarding Biometrik:** Menghitung **BMR** dan **TDEE** berdasarkan usia (tanggal lahir akurat), jenis kelamin, tinggi badan, berat badan saat ini, serta target tujuan (*Turunkan BB*, *Jaga Keseimbangan*, atau *Naikkan Massa Otot*).
-- **Batas Aman Klinis:** Menjaga target minimal kalori aman (**1.200 kcal** untuk wanita, **1.500 kcal** untuk pria) dengan pembagian target harian **Protein**, **Karbohidrat**, dan **Lemak** otomatis.
+### Personalisasi Kalori, Makro, dan Jurnal
+- **Target kalori dan makro.** Aplikasi menghitung estimasi target harian menggunakan Mifflin?St Jeor berdasarkan profil dan tujuan pengguna.
+- **Jurnal makanan.** Catat sarapan, makan siang, makan malam, camilan, dan minuman. Porsi dapat disesuaikan, menu dapat ditandai sebagai favorit, dan catatan memakai waktu pembaruan untuk rekonsiliasi lintas perangkat.
 
-### 2. Jurnal Makanan & Pelacakan Harian
-- **Pencatatan 4 Waktu Makan:** Sarapan, Makan Siang, Makan Malam, dan Camilan.
-- **Skala Porsi Fleksibel:** Mendukung porsi desimal (mis. `0,5x`, `1,25x`) serta konversi gram per-100g.
-- **Menu Favorit & Catat Ulang:** Simpan menu favorit per akun, cari menu cepat, dan ulangi catatan terakhir dalam satu ketukan.
-- **Sinkronisasi Aman Lintas Sesi:** Pembaruan jurnal memakai resolusi konflik `updatedAt` (Last-Write-Wins), pembersihan antrean hapus lintas sesi, serta pemulihan data yang konsisten.
+### Langkah, Health Connect, dan Hidrasi
+- **Pelacakan langkah.** Setelah izin diberikan, langkah diperbarui otomatis. Aplikasi memakai total harian tertinggi dari nilai tersimpan dan hasil sensor untuk menghindari penghitungan ganda.
+- **Dukungan Per Platform:**
+  - **Android (native dev/standalone build):** sensor langkah perangkat (`expo-sensors`) dan agregasi **Health Connect** (`READ_STEPS`). Aplikasi tidak menjalankan layanan hitung langkah latar belakang setelah ditutup; langkah yang terlewat dibaca dari riwayat Health Connect saat aplikasi dibuka kembali (memerlukan sumber/aplikasi lain yang menulis ke Health Connect).
+  - **iOS (native build):** membaca total **Core Motion** sejak tengah malam saat aplikasi aktif kembali.
+  - **Web:** tidak membaca sensor perangkat secara langsung; menampilkan langkah yang disinkronkan dari server dan melakukan polling tiap 1 menit saat tab aktif.
+- **Hidrasi.** Catat air per gelas dengan target harian. Server menerapkan penambahan atau pengurangan secara atomik. [Panduan pelacakan langkah](mobile/STEP_TRACKING.md)
 
-### 3. Langkah, Aktivitas & Hidrasi
-- **Pelacakan Langkah & Kalori Terbakar:** Mendukung sensor langkah perangkat (Android/iOS) maupun koreksi manual dengan penghitungan estimasi pembakaran kalori (`~0,04 kcal/langkah`) tanpa penjumlahan ganda.
-- **Pelacakan Air Minum:** Pencatatan per gelas (`250 ml`) dengan endpoint delta atomik (`POST /api/activity/water`) yang aman terhadap penulisan paralel antar-sesi.
+### Resep, Rating, Ulasan, Substitusi, dan Timer Memasak
+- **Katalog dan resep pribadi.** Jelajahi resep dengan foto, bahan, petunjuk memasak, dan estimasi harga lokal. Buat resep pribadi dan bagikan ke komunitas. Server memeriksa akses ke instruksi resep Premium.
+- **Rating dan ulasan.** Setiap akun dapat memberi satu rating 1?5 bintang yang bisa diperbarui, serta menulis komentar pada resep katalog atau komunitas. Tab Makan dan Resep dapat diurutkan berdasarkan terbaru, rating tertinggi, atau populer.
+- **Substitusi bahan dan foto.** Mengganti bahan memperbarui estimasi gizi per bahan dan total per porsi. Ilustrasi kategori tampil di navigasi kategori. Kartu resep dan postingan memakai foto masing-masing jika tersedia.
+- **Timer memasak.** Jalankan timer resep dan timer per langkah, dengan jeda, lanjut, dan reset. Timer menghitung sisa waktu dari tenggat saat aplikasi kembali aktif. Pengguna dapat menerima notifikasi selesai jika izin perangkat tersedia.
+- **Perencana makan 7 hari (Premium).** Susun menu berdasarkan target kalori, anggaran, pilihan diet, dan pengecualian alergen. Ganti menu per slot dan lihat rekomendasi hemat.
 
-### 4. Katalog Resep & Perencana Makan 7 Hari
-- **Katalog Resep Lokal & Internasional:** Lengkap dengan rincian kalori, makro, bahan, estimasi harga (Rp), waktu masak, dan instruksi langkah memasak (langkah chef eksklusif untuk akun Premium).
-- **Perencana Makan 7 Hari (Premium):** Menyusun jadwal makan mingguan secara otomatis sesuai target kalori, preferensi diet (*Omnivore, Vegetarian, Vegan, Halal*, dll.), pengecualian alergen, serta batas anggaran harian.
+### Komunitas, Artikel, dan Moderasi
+- **Artikel dan Tips Sehat:** Halaman komunitas (`mobile/app/(app)/community.tsx`) menampilkan 4 artikel edukasi kurasi dengan pencarian dan sampul editorial Tunas.
+- **Postingan makanan dan resep.** Publikasikan foto makanan atau resep, cari postingan, beri rating dan komentar, atau langsung catat satu porsi ke jurnal.
+- **Verifikasi dan moderasi.** Chef yang diberi akses dapat memverifikasi resep. Pengguna dapat melaporkan postingan. Moderator meninjau laporan dan dapat menyembunyikan atau memulihkan postingan melalui **Profil ? Pengaturan ? Moderasi**.
 
-### 5. Asisten AI Nutrisi & Scan Foto Makanan
-- **Chat Nutrisi Real-Time:** Tanya jawab singkat seputar gizi, ide sarapan tinggi protein, dan pilihan menu hemat (`POST /api/assistant/chat`).
-- **Estimasi Kalori dari Foto (Premium):** Unggah atau ambil foto makanan (JPEG, PNG, atau WebP hingga **4,5 MB**) untuk mendapatkan estimasi judul, porsi, rentang kalori, dan makro yang bisa dikoreksi sebelum masuk ke jurnal hari ini (`POST /api/assistant/photo`).
-- **Privasi & Riwayat Server:** Riwayat percakapan disimpan terisolasi per akun di PostgreSQL (`assistant_chats`) dengan opsi buat chat baru, muat ulang, dan hapus permanen. Foto makanan tidak disimpan ke riwayat chat.
+### Asisten AI, Analitik, dan Pengingat
+- **Asisten AI dan estimasi foto.** Chat nutrisi menyimpan riwayat per akun. Pengguna Premium dapat mengunggah foto makanan, meninjau hasil per item, dan mengoreksinya sebelum mencatat ke jurnal. Foto tidak dimasukkan ke riwayat chat.
+- **Analitik.** Lihat ringkasan tujuh hari di Beranda dan Analitik. Akun Premium dapat memilih rentang lanjutan dan mengekspor laporan CSV atau JSON.
+- **Pengingat.** Atur jadwal minum, waktu bangun, dan jam makan. Notifikasi memakai ikon Tunas dan membuka layar terkait saat diketuk. Pengingat web berjalan saat tab aktif.
 
-### 6. Analitik Nutrisi & Tren Kesehatan
-- **Ringkasan Mingguan (7 Hari):** Rata-rata kalori, makro, total langkah, konsumsi air, dan rentetan hari tercatat secara langsung di Beranda & Analitik.
-- **Analitik Lanjut & Ekspor (Premium):** Tren kalori, distribusi makro, pemantauan berat badan, metrik pengeluaran makan, jendela analitik multi-rentang (**7 hari, 30 hari, hingga custom 731 hari**), dan ekspor laporan JSON/CSV tersanitasi.
-
-### 7. Pengingat Pintar & Adaptif
-- **Jadwal Terstruktur:** Pengingat minum berkala (tiap 1, 2, atau 3 jam), bangun tidur, serta pengingat jam sarapan, makan siang, dan makan malam.
-- **Pengingat Adaptif:** Kartu pengingat kontekstual di Beranda ketika asupan harian belum tercatat.
-
-### 8. Keamanan Akun, Backup & Keanggotaan
-- **Autentikasi Modern:** Login email/username + kata sandi (`bcrypt`, batas aman panjang byte UTF-8), **Google Sign-In** (web same-tab redirect & Android native), dan verifikasi email 12 karakter via **Resend**.
-- **Sesi Terproteksi:** Sesi web memakai cookie **`HttpOnly; Secure; SameSite=Lax`** dengan pencabutan sesi di server; native mobile memakai **Expo SecureStore** terpecah (*chunked*).
-- **Backup & Restore JSON v1:** Ekspor dan impor cadangan data akun bertahap (*chunked batch*) dengan validasi kepemilikan akun (`403 ACCOUNT_MISMATCH`), kelanjutan batch saat koneksi putus, dan perlindungan data yang lebih baru (`STG-001`).
-- **Keanggotaan Premium:** Katalog paket (*Monthly*, *Annual*, *Lifetime*) dengan pengecekan hak akses (*entitlement*) sisi server dan integrasi **Stripe Checkout + Webhook** terverifikasi HMAC.
+### Profil, Keamanan Akun, dan Privasi
+- **Profil dan pengaturan.** Ubah foto profil, personalisasi target, cek BMI, serta atur preferensi pola makan, alergi, pengingat, tema, dan bahasa.
+- **Autentikasi dan sesi.** Masuk dengan email dan sandi atau Google. Sesi web memakai cookie HttpOnly, sedangkan aplikasi native memakai Expo SecureStore. Server dapat mencabut sesi.
+- **Cadangan dan penghapusan akun.** Ekspor atau pulihkan data dengan cadangan JSON yang diverifikasi per akun. Penghapusan akun tersedia di **Profil ? Pengaturan ? Akun dan data**, atau melalui halaman web `/hapus-akun`.
+- **Keanggotaan Premium.** Paket bulanan, tahunan, dan seumur hidup menggunakan Stripe Checkout dengan pemeriksaan hak akses di server.
 
 ---
 
-## 🎯 Mengapa Better Life?
-
-| Masalah Umum Pelacak Kalori | Solusi di Better Life |
-| :--- | :--- |
-| Target kalori statis tanpa memperhitungkan biometrik dan batas minimum aman | Kalkulasi otomatis **Mifflin-St Jeor** dengan batas aman **1.200 / 1.500 kcal** |
-| Rekomendasi bahan impor yang mahal & sulit dicari | Resep & *Meal Planner* dengan estimasi harga pasar lokal (**Rp**) |
-| Pencatatan berantakan antara per-100g vs per-porsi & konflik sinkronisasi | Skala porsi konsisten, `tabular-nums`, dan sinkronisasi LWW + delta atomik |
-
----
-
-## 🏗 Arsitektur & Alur Data
+## Arsitektur dan Penyimpanan Lokal
 
 ```mermaid
 graph TD
-    subgraph Client["Mobile & Web Client (React Native 0.88 / Expo SDK 58)"]
-        UI["UI Screens & Components (NativeWind / Reanimated)"]
-        ZStore["Zustand Stores (Auth, Journal, Onboarding, Activity, Subscription)"]
-        TQ["TanStack Query v5 (Caching, Invalidation & Optimistic Updates)"]
-        SecStore["SecureStore (Native) / HttpOnly Cookie (Web)"]
-        DomLogic["Nutrition Domain Engine (Mifflin-St Jeor / Per-100g / Scaling)"]
+    subgraph Client["Client (React Native 0.88.1 / Expo SDK 58)"]
+        UI["Screens & Components (NativeWind v4 / Reanimated 4)"]
+        Theme["ThemeProvider (Terang / Gelap / Sistem + Reduced Motion)"]
+        ZStore["Zustand Stores & Cooking Timer Loop"]
+        TQ["TanStack Query v5"]
+        LocalDB["Native: SQLCipher (expo-sqlite) · Web: localStorage"]
+        SecStore["Native: SecureStore · Web: HttpOnly Cookie"]
     end
 
-    subgraph Backend["REST API Service (Node.js / Express / TypeScript 5)"]
-        SecMiddle["Security Middleware (Helmet, COOP/CSP, CORS, Rate Limit)"]
-        AuthMiddle["Auth Middleware (JWT / Cookie Session & Revocation)"]
-        ZodVal["Zod Schema Validation"]
-        Routes["REST Controllers (Auth, Profile, Meals, Recipes, Activity, Analytics, AI, Billing)"]
-        Drizzle["Drizzle ORM & SQL Migrations"]
+    subgraph Backend["REST API (Node.js 22 / Express / TypeScript 5.5)"]
+        SecMiddle["Helmet, CSP/COOP, CORS, Rate Limit"]
+        AuthMiddle["JWT + auth_sessions Revocation"]
+        Routes["REST Routes & Web Account Deletion"]
+        Sharp["sharp (avatar 320px · post ≤960px JPEG)"]
+        Drizzle["Drizzle ORM & SQL Migrations (0000–0012)"]
     end
 
-    subgraph External["External Integrations & Database"]
+    subgraph External["Database & Layanan Eksternal"]
         DB[(PostgreSQL 14+ / PGlite Dev)]
-        Providers["Google OAuth · Resend · OpenAI · Stripe"]
+        Providers["Google OAuth · Resend · AI Provider · Stripe"]
     end
 
+    UI --> Theme
     UI --> ZStore
-    UI --> DomLogic
-    ZStore --> SecStore
     UI --> TQ
+    ZStore --> LocalDB
+    ZStore --> SecStore
     TQ -->|HTTPS JSON| SecMiddle
     SecMiddle --> AuthMiddle
-    AuthMiddle --> ZodVal
-    ZodVal --> Routes
+    AuthMiddle --> Routes
+    Routes --> Sharp
     Routes --> Drizzle
     Routes --> Providers
     Drizzle --> DB
 ```
 
----
-
-## 🎨 Design System & Craft
-
-Better Life mengikuti estetika kesehatan organik yang terdokumentasi di [`DESIGN.md`](DESIGN.md):
-- **Palet Warna:** Primary Emerald (`#0e7a52`), Deep Pine (`#0a6544`), Sage Mist (`#e0ede6`), Canvas Base (`#edf1ee`), Warm Card (`#fbfdfc`), Ink Block (`#141c18`), Amber Block (`#f3b23c`).
-- **Tipografi:** Keluarga font `Urbanist` (`Regular` hingga `ExtraBold`) dengan `fontVariant: ["tabular-nums"]` pada seluruh angka kalori, makro, langkah, timer, dan harga Rupiah.
-- **Animasi & Aksesibilitas:** Spring physics terkalibrasi (`damping: 22, stiffness: 300`), target sentuh minimal `44 x 44 px`, dan kepatuhan penuh terhadap aturan anti-slop (`zero em-dash`, bebas indikator sinkronisasi yang mengganggu).
+### Ringkasan Fase 1 sampai 3 (Jurnal, Penyimpanan, dan Performa)
+- **Fase 1 (Startup dan aktivitas):** Memisahkan identitas akun aktivitas dan jam tanggal lokal (`mobile/lib/activityDateClock.ts`), menambahkan `ActivityMetricsGrid`, serta membatasi penulisan sensor (tiap `10 detik` atau `25 langkah`; sinkronisasi rutin tiap `20 detik`; flush saat background/stop).
+- **Fase 2 (Jurnal lokal terenkripsi dan sinkronisasi):** Pada **Android/iOS**, jurnal disimpan di **`expo-sqlite` dengan SQLCipher** (`betterlife_journal_v2.db`, kunci acak 256-bit di `expo-secure-store`, `PRAGMA journal_mode = WAL`, `foreign_keys = ON`, hidrasi default `30` hari, migrasi transaksional dari SecureStore chunked lama). Pada **Web**, penyimpanan jatuh kembali ke `localStorage`/in-memory (`mobile/lib/sqlite/journalDb.web.ts`). Antrean `journal_sync_queue_v2` memakai timeout `8 detik`, backoff `1–30 detik`, dan rekonsiliasi LWW (`updatedAt`) dengan prioritas aksi lokal yang masih tertunda.
+- **Fase 3 (Build rilis, virtualisasi, dan profiling):** Konfigurasi rilis Android (`minSdkVersion: 26`, R8 minify/shrink, aturan ProGuard untuk SQLCipher, Google Sign-In, Health Connect, Worklets, dan Notifications), optimasi `metro.config.js` (`inlineRequires: false` untuk menekan ukuran Hermes `.hbc`, hapus log non-error), virtualisasi `FlatList` di `meals`, `recipes`, dan `FoodPostFeed`, serta skrip profiling di `mobile/scripts/`.
 
 ---
 
-## 🛠 Tech Stack
+## Tampilan dan Bahasa
+
+- **Tema.** Pilih **Terang**, **Gelap**, atau **Sistem** di **Profil ? Pengaturan ? Tampilan**. Pilihan disimpan otomatis. Web menerapkannya sebelum render pertama. [Panduan desain](DESIGN.md) ? [Token warna](mobile/constants/Theme.ts)
+- **Animasi Peluncuran dan Transisi Tema:**
+  - `LaunchTransition.tsx` berjalan **khusus Android** (`1300 ms`, dapat dilewati dengan ketukan, pengaman splash `2000 ms`).
+  - `WelcomeSplash.tsx` menampilkan sapaan sesuai waktu sekali per cold start atau login baru.
+  - Perpindahan tema memakai animasi reveal melingkar `250 ms` (View Transitions API di web; `react-native-view-shot` + SVG mask di native).
+- **Pengurangan gerakan.** Transisi tema berganti seketika saat pengaturan kurangi gerakan aktif. Browser tanpa View Transitions API juga menerapkan tema seketika.
+- **Bahasa.** Bahasa Indonesia dan Inggris tersedia melalui **Profil ? Pengaturan ? Bahasa**. Pilihan disimpan dan digunakan untuk teks antarmuka serta notifikasi.
+- **Maskot Tunas.** Ilustrasi Tunas digunakan untuk keadaan kosong, artikel, pengingat, dan ikon notifikasi.
+
+---
+
+## Tech Stack
 
 | Layer | Teknologi |
 | :--- | :--- |
-| **Client Web & Mobile** | React Native `0.88`, Expo SDK `58`, Expo Router, NativeWind v4, Zustand v5, TanStack Query v5, Reanimated v4 |
-| **Backend API** | Node.js `22`, Express, TypeScript `5.x` (Strict), Helmet, Express Rate Limit, Zod, Bcrypt.js, JWT |
-| **Database & ORM** | PostgreSQL `14+` (produksi/staging) & PGlite (lokal dev/test), Drizzle ORM, migrasi SQL bertahap |
-| **Integrasi Eksternal** | Google Auth Library (OAuth2), Resend (email verifikasi), OpenAI API (chat & vision), Stripe (checkout & webhook) |
-| **Testing & CI** | Node Native Test Runner (`node:test`) via `tsx`, Supertest, ESLint, GitHub Actions |
+| **Client Mobile dan Web** | React Native `0.88.1`, Expo SDK `58` (`~58.0.23`), Expo Router `~58.0.32`, React `19.3.0`, NativeWind v4, Zustand v5, TanStack Query v5, Reanimated `4.7.1`, SQLCipher (`expo-sqlite`), `react-native-health-connect`, `react-native-view-shot`, TypeScript `~6.0.3` |
+| **Backend API** | Node.js `22`, Express `4`, TypeScript `^5.5.3` (Strict), Helmet, Express Rate Limit, Zod `4`, Bcrypt.js, JWT, `sharp` `0.35`, Drizzle ORM |
+| **Database** | PostgreSQL `14+` (produksi/staging; Blueprint staging memakai PG 17) dan PGlite `0.5` (lokal dev/test) |
+| **Integrasi Eksternal** | Google Sign-In / `google-auth-library`, Resend (email verifikasi), OpenAI atau endpoint `/v1` kompatibel, Stripe Checkout + Webhook |
+| **Testing dan CI** | Node Test Runner (`node:test`) via `tsx`, Supertest, ESLint `10` (flat config di `mobile/`), GitHub Actions |
 
 ---
 
-## 📁 Struktur Repositori
+## Struktur Repositori
 
 ```text
 better-life/
-├── .github/workflows/ci.yml   # Pipeline CI (backend + mobile)
-├── backend/                   # Express + TypeScript REST API
+├── .github/workflows/ci.yml       # Pipeline CI (backend-checks + mobile-checks, Node 22)
+├── .easignore                     # Filter arsip build EAS
+├── backend/                       # Express + TypeScript REST API
 │   ├── src/
-│   │   ├── __tests__/         # 96 tes integrasi & keamanan backend
-│   │   ├── config/            # Validasi env & CORS/redirect allowlist
-│   │   ├── db/                # Schema Drizzle, migrasi SQL & seedData
-│   │   ├── middleware/        # Auth, entitlement gating & error handler
-│   │   ├── repositories/      # Lapisan akses data PostgreSQL
-│   │   ├── routes/            # auth, profile, meals, recipes, activity, analytics, mealPlans, assistant, subscription
-│   │   ├── schemas/           # Validasi Zod
-│   │   ├── services/          # Google identity, Resend email, subscription/Stripe
-│   │   └── index.ts           # Entry point & static web router (SERVE_EXPO_WEB)
+│   │   ├── __tests__/             # Tes integrasi dan keamanan backend
+│   │   ├── config/                # Validasi env, CORS, dan allowlist peran moderasi/chef
+│   │   ├── data/                  # 19 resep katalog seed (seedData.ts)
+│   │   ├── db/                    # Schema Drizzle, 13 migrasi SQL (0000–0012), seed
+│   │   ├── middleware/            # Auth sesi/cookie, entitlement, error handler
+│   │   ├── repositories/          # Lapisan akses database
+│   │   ├── routes/                # Rute auth, profil, jurnal, resep, dan komunitas
+│   │   ├── schemas/               # Validasi Zod
+│   │   ├── services/              # Google, email, meal planner engine, langganan/Stripe
+│   │   └── index.ts               # Entry point, static web (SERVE_EXPO_WEB), probe /live & /health
 │   └── .env.example
-├── mobile/                    # Aplikasi Expo (Web, Android, iOS)
-│   ├── app/                   # File-based routes ((auth), (onboarding), (app), callback)
-│   ├── components/            # Komponen UI & Asisten AI
-│   ├── hooks/                 # React Query hooks (activity, weeklySummary, dll.)
-│   ├── lib/                   # Domain engine, sync queue, backup, Google Auth & 61 unit tes
-│   ├── stores/                # Zustand stores
+├── mobile/                        # Aplikasi Expo (Android, iOS, Web)
+│   ├── app/                       # File-based routes: (auth), (onboarding), (app), (tabs), callbacks
+│   ├── assets/                    # Ikon, font, maskot Tunas, 5 foto kategori, foto bahan
+│   ├── components/                # UI bertema, ThemeProvider, Timer, FoodPost, Review, AppDialog
+│   ├── constants/                 # Theme.ts, DesignTokens.ts, Assets.tsx, TunasCovers.ts
+│   ├── hooks/                     # React Query & sensor/aktivitas hooks
+│   ├── lib/                       # Domain engine, i18n, sqlite/, sync, cadangan, dan tes domain
+│   ├── public/                    # index.html & appearance.js (web pre-paint theme)
+│   ├── scripts/                   # measure-export.mjs, analyze-android-archive.mjs, adb-profile.mjs
+│   ├── stores/                    # Zustand stores (auth, journal, preferences, timer, dll.)
+│   ├── app.json                   # Konfigurasi Expo, izin Health Connect & SQLCipher
+│   ├── eas.json                   # Profil build: development, preview, production, production-apk
+│   ├── LICENSE                    # Lisensi MIT template Expo
+│   ├── RELEASE_PROFILING.md       # Panduan pengukuran bundel & profiling ADB
+│   ├── STEP_TRACKING.md           # Arsitektur sensor langkah & Health Connect
 │   └── .env.example
-├── shared/                    # Konstanta, validasi & helper bersama mobile-backend
+├── shared/                        # Aturan diet/alergen, penjelasan menu, tanggal lokal
+├── scripts/
+│   └── check_mobile_layout.py     # Skrip bantu pemeriksaan layout mobile
 ├── docs/
-│   ├── images/                # Screenshot preview UI untuk README
-│   ├── audit/                 # Laporan audit, remediasi & verifikasi staging terbaru
-│   ├── audits/                # Catatan audit historis
-│   └── reports/               # Laporan proyek
-├── DEPLOYMENT.md              # Panduan deployment Railway & Render
-├── DESIGN.md                  # Panduan desain & motion system
-├── PRODUCT.md                 # Definisi produk
-├── render.staging.yaml        # Blueprint Render khusus staging
-└── package.json               # Skrip orkestrasi monorepo
+│   ├── images/                    # Screenshot preview & aset referensi
+│   ├── audit/                     # Laporan audit dan staging (baseline 14 Desember 2026)
+│   ├── audits/                    # Audit lanjutan (termasuk 20–21 Desember 2026)
+│   ├── preview/                   # Preview HTML statis
+│   └── reports/                   # Laporan proyek
+├── DEPLOYMENT.md                  # Panduan deploy Railway & Render
+├── DESIGN.md                      # Panduan desain & token warna
+├── PRODUCT.md                     # Definisi produk
+├── render.yaml                    # Blueprint Render produksi (API)
+├── render.staging.yaml            # Blueprint Render staging (API + web satu origin)
+└── package.json                   # Skrip orkestrasi root
 ```
 
 ---
 
-## ⚙️ Instalasi & Menjalankan Lokal
+## Instalasi dan Menjalankan Lokal
 
 ### Prasyarat
-- **Node.js** `22.13+` & **npm** `10+`
-- **PostgreSQL 14+** *(opsional di lokal karena development mendukung PGlite tersemat di disk)*
-- **Expo Go** atau browser modern untuk mode web
+- **Node.js 22.13 atau versi 22 yang lebih baru** dan **npm 10+**. CI memakai Node 22.
+- **PostgreSQL `14+`** (opsional di lokal; development mendukung **PGlite** tersemat di disk)
+- **Browser modern** untuk mode web, atau **toolchain native** (Android Studio/SDK + perangkat/emulator untuk Android; macOS/Xcode atau EAS untuk iOS)
+
+### Web dan build native
+
+| Target | Perintah / Profil | Cakupan Fitur |
+| :--- | :--- | :--- |
+| **Web (Expo Web)** | `npm run dev:mobile:web` | Cepat untuk UI, API, AI, komunitas, dan alur akun. **Tidak** memiliki SQLCipher, sensor langkah perangkat, atau pengiriman notifikasi saat tab ditutup. |
+| **Native Dev Build / Standalone** | Dari `mobile/`: `npx expo run:android`, atau EAS (`development`, `preview`, `production`, `production-apk` di [`mobile/eas.json`](mobile/eas.json)) | Mengaktifkan modul **Health Connect**, **SQLCipher**, **Google Sign-In native Android**, dan notifikasi perangkat. |
+
+> **Catatan iOS:** `mobile/app.json` belum menetapkan `ios.bundleIdentifier`, dan Google Sign-In native iOS saat ini belum tersedia di kode. Build iOS memerlukan macOS/Xcode atau layanan build EAS.
 
 ### Langkah Menjalankan
+
 ```bash
 # 1. Clone repositori
 git clone https://github.com/Daff77/better-life.git
 cd better-life
 
-# 2. Pasang seluruh dependensi workspace, backend, dan mobile
-npm install
-npm install --prefix backend
-npm install --prefix mobile
+# 2. Pasang dependensi root, backend, dan mobile
+npm ci
+npm ci --prefix backend
+npm ci --prefix mobile
 
 # 3. Salin template environment
 cp backend/.env.example backend/.env
 cp mobile/.env.example mobile/.env
 
-# 4. Jalankan backend (port 4000) dan Expo dev server (port 8081) bersamaan
-npm run dev
+# 4. Jalankan backend di terminal pertama
+npm run dev:backend
+
+# 5. Buka Expo Web dari terminal kedua
+npm run dev:mobile:web
 ```
 
-Skrip terpisah:
+Di PowerShell, gunakan `Copy-Item backend/.env.example backend/.env` dan `Copy-Item mobile/.env.example mobile/.env` untuk menyalin template. Buka alamat yang dicetak Expo. Backend lokal menggunakan port `4000`.
+
+Untuk membangun dan membuka aplikasi Android di emulator atau HP, jalankan dari root dengan Android SDK dan perangkat yang siap. Gunakan development build untuk menguji fitur yang memerlukan modul native.
+
 ```bash
-npm run dev:backend       # Jalankan API backend saja
-npm run dev:mobile        # Jalankan Metro / Expo Go
-npm run dev:mobile:web    # Jalankan versi Web di browser
+cd mobile
+npx expo run:android
+```
+
+Skrip lain yang tersedia dari root.
+
+```bash
+npm run dev:mobile        # Jalankan Metro (expo start --tunnel ngrok)
+npm run lan --prefix mobile   # Jalankan Metro via LAN lokal
+npm start                 # Alias untuk npm run dev
 ```
 
 ---
 
-## 🔑 Konfigurasi Environment
+## Konfigurasi Environment
 
 ### Backend ([`backend/.env.example`](backend/.env.example))
-```env
-PORT=4000
-NODE_ENV=development
-DATABASE_URL=pglite://./data/postgres
-JWT_SECRET=replace_with_random_secret_at_least_32_characters_long
-CORS_ORIGIN=http://localhost:8085,http://localhost:8081,http://localhost:8082,http://localhost:3000
 
-# Verifikasi email pendaftaran (Resend)
-RESEND_API_KEY=
-EMAIL_VERIFICATION_FROM=
+Variabel utama:
+- `PORT=4000`, `NODE_ENV=development`
+- `DATABASE_URL=pglite://./data/postgres` (lokal) atau URL `postgresql://...` (produksi/staging)
+- `JWT_SECRET` (minimal 32 karakter acak; bukan placeholder)
+- `CORS_ORIGIN` (daftar origin dipisahkan koma; wajib eksplisit tanpa `*` di produksi)
+- `RESEND_API_KEY`, `EMAIL_VERIFICATION_FROM` (verifikasi email pendaftaran via Resend)
+- `GOOGLE_CLIENT_IDS` (daftar OAuth Client ID dipisahkan koma)
+- `AI_BASE_URL` (default `https://api.openai.com/v1`), `AI_MODEL` (di `.env.example` tercantum `deepseek-v4-pro`, fallback kode `gpt-4.1-mini`), `AI_API_KEY`, `AI_VISION_MODEL`, serta fallback `OPENAI_API_KEY` / `OPENAI_MODEL` (khusus server, jangan memakai prefix `EXPO_PUBLIC_`)
+- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_ANNUAL`, `STRIPE_PRICE_LIFETIME`, `STRIPE_CHECKOUT_RETURN_URL` (opsional untuk pembayaran Premium; `ENABLE_PAYMENT_SANDBOX=false`)
+- `BETTER_LIFE_CHEF_IDS` (ID `users.id` untuk template chef dan verifikasi resep/postingan)
+- `BETTER_LIFE_MODERATOR_IDS` (ID `users.id` untuk akses moderasi; independen dari chef)
 
-# Google OAuth Client IDs (comma-separated)
-GOOGLE_CLIENT_IDS=340702974194-mqp84cjopen5b8rh4jaqt06g8o2t1c0g.apps.googleusercontent.com
+Variabel tambahan yang didukung kode (tidak ada di `.env.example`):
+- `SERVE_EXPO_WEB=true` (menyajikan bundel statis `mobile/dist` dari origin API)
+- `TRUST_PROXY_HOPS` (default `0`; set `1` di balik proxy Railway/Render)
+- `AI_ALLOW_CUSTOM_BASE_URL=true` (opt-in di produksi untuk mengizinkan endpoint AI HTTPS `/v1` non-OpenAI; host lokal/internal tetap diblokir)
+- `BETTER_LIFE_PREMIUM_TEST_IDS` (daftar `users.id` untuk QA Premium virtual di staging)
+- `ENABLE_DEV_DEMO_USERS`, `DEV_DEMO_USER_PASSWORD` (khusus development)
 
-# Asisten AI (khusus server, jangan pernah memakai prefix EXPO_PUBLIC_)
-OPENAI_API_KEY=
-OPENAI_MODEL=gpt-4.1-mini
-
-# Stripe (opsional untuk checkout Premium)
-# STRIPE_SECRET_KEY=
-# STRIPE_WEBHOOK_SECRET=
-# STRIPE_PRICE_MONTHLY=
-# STRIPE_PRICE_ANNUAL=
-# STRIPE_PRICE_LIFETIME=
-# STRIPE_CHECKOUT_RETURN_URL=https://app.example.invalid/checkout-return
-```
-
-> **Aturan Keamanan Produksi (`NODE_ENV=production`):** Server menolak start jika `DATABASE_URL` bukan PostgreSQL, `JWT_SECRET` < 32 karakter/placeholder, atau `CORS_ORIGIN` kosong / berisi `*`. Endpoint AI di produksi dibatasi khusus ke `https://api.openai.com/v1`.
+> **Aturan keamanan `NODE_ENV=production`:** Server menolak start bila `DATABASE_URL` bukan `postgres://`/`postgresql://`, `JWT_SECRET` < 32 karakter atau memakai placeholder, atau `CORS_ORIGIN` kosong / mengandung `*`. Di produksi, `ENABLE_PAYMENT_SANDBOX` dipaksa `false`, Stripe mensyaratkan `livemode === true` serta `STRIPE_CHECKOUT_RETURN_URL` HTTPS pada origin allowlist, dan `AI_BASE_URL` dibatasi ke `https://api.openai.com/v1` kecuali `AI_ALLOW_CUSTOM_BASE_URL=true`.
 
 ### Mobile ([`mobile/.env.example`](mobile/.env.example))
+
 ```env
 EXPO_PUBLIC_GOOGLE_CLIENT_ID=your-google-oauth-client-id.apps.googleusercontent.com
 EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=
 EXPO_PUBLIC_API_URL=http://localhost:4000
 ```
 
-> Untuk pengujian via **Expo Go / perangkat fisik**, ganti `localhost` dengan IP LAN komputer Anda (mis. `http://192.168.1.15:4000`).
+> `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` tercantum di template tetapi **belum dibaca** oleh kode TS/TSX saat ini; Google Sign-In native Android menggunakan `EXPO_PUBLIC_GOOGLE_CLIENT_ID` sebagai `webClientId`. Untuk pengujian perangkat fisik ke backend lokal, ganti `localhost` dengan IP LAN komputer Anda (mis. `http://192.168.1.15:4000`).
 
 ---
 
-## 🗄 Migrasi Database
+## Migrasi Database
 
-Migrasi SQL non-destruktif (`0000_base_schema.sql` hingga `0007_assistant_history_paging.sql`) dicatat di `_schema_migrations` dan dijalankan otomatis saat startup backend dengan *advisory lock*, atau secara manual melalui:
+Tersedia **13 migrasi SQL** non-destruktif (`0000_base_schema.sql` hingga `0012_recipe_ratings_comments_and_verification.sql`) di `backend/src/db/migrations/`, dicatat di `_schema_migrations` dan dijalankan otomatis dalam transaksi saat startup backend (memakai `pg_advisory_xact_lock` di PostgreSQL). Untuk menjalankan secara manual:
 
 ```bash
 npm run db:migrate
@@ -286,47 +317,78 @@ npm run db:migrate
 
 ---
 
-## 🧪 Pengujian Otomatis & Type Safety
+## Pengujian CI dan Profiling
+
+Jalankan dari root untuk memeriksa kode dan membangun versi web.
 
 ```bash
-# Jalankan seluruh tes (96 tes backend + 61 tes mobile = 157 tes)
+# Jalankan seluruh tes backend dan mobile
 npm test
 
 # Jalankan tes per paket
 npm run test:backend
 npm run test:mobile
 
-# Pemeriksaan TypeScript strict seluruh monorepo
+# Pemeriksaan TypeScript strict (backend, mobile, dan tsconfig tes mobile)
 npm run typecheck
 
-# Analisis statis ESLint pada mobile
+# Build backend dan ekspor web Expo
+npm run build
+
+# ESLint mobile (termasuk berkas .ts/.tsx)
 npm run lint --prefix mobile
 ```
 
+### Profiling mobile
+
+Jalankan dari root. Untuk argumen dan contoh tambahan, lihat [panduan profiling](mobile/RELEASE_PROFILING.md).
+
+```bash
+npm run measure:export --prefix mobile -- --export
+npm run analyze:android --prefix mobile -- /path/to/better-life.apk
+npm run profile:adb --prefix mobile
+```
+
+### Pipeline CI
+Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) menjalankan dua job di Node `22`:
+1. **`backend-checks`:** `npm ci`, `npm run build` (TypeScript + kompilasi), dan `npm test`.
+2. **`mobile-checks`:** `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, dan `npm run build` (`expo export -p web`).
+
+Pemeriksaan backend dan mobile lulus setelah merge PR #1 (`5073038`) ke `main`. [Hasil GitHub Actions](https://github.com/Daff77/better-life/actions/runs/50973479887)
+
 ---
 
-## 🔌 Referensi API
+## Referensi API
 
-Seluruh rute API berada di bawah prefix `/api` (plus probe `/live` dan `/health`):
+Seluruh rute API berada di bawah prefix `/api` (dengan header `Cache-Control: no-store`). Di root server tersedia probe **`GET /live`** (status proses) dan **`GET /health`** (cek koneksi DB dengan batas waktu), serta halaman web penghapusan akun **`GET /hapus-akun`** dan **`GET /delete-account`**.
 
-- **Auth (`/api/auth`):** `POST /email-verification`, `POST /check-email`, `POST /register`, `POST /login`, `POST /google`, `POST /logout`, `GET /me`
-- **Profil & Cadangan (`/api/profile`):** `GET /me`, `PUT /personalization`, `GET|PUT /reminders`, `GET|POST|DELETE /favorites`, `GET /backup`, `POST /restore`
-- **Jurnal Makanan (`/api/meals`):** `GET /`, `POST /`, `PUT /:id`, `DELETE /:id`, `POST /reset`, `POST /reset-all`
-- **Aktivitas (`/api/activity`):** `GET /`, `PUT /`, `POST /steps`, `POST /water`
-- **Resep & Meal Planner (`/api/recipes`, `/api/meal-plans`):** `GET /recipes`, `GET /recipes/:id`, `GET /meal-plans/preview`, `POST /meal-plans/generate`, `POST /meal-plans/save`, `GET /meal-plans/active`
-- **Analitik (`/api/analytics`):** `GET /weekly-summary`, `GET /advanced`, `GET /reports`, `GET /export`
-- **Asisten AI (`/api/assistant`):** `POST /chat`, `POST /photo`, `GET /history`, `POST /history`, `PUT /history/:id`, `DELETE /history/:id`
+- **Auth (`/api/auth`):** `POST /email-verification`, `POST /check-email`, `POST /register`, `POST /login`, `POST /google`, `POST /logout`, `GET /me`, `GET /account/deletion-info`, `DELETE /account`, `POST /account/delete`
+- **Profil dan Cadangan (`/api/profile`):** `GET /` (`GET /me`), `PATCH /me` (nama, telepon, `photoUrl`), `PUT /personalization`, `GET|PUT /reminders`, `GET|POST /favorites`, `DELETE /favorites/:itemId`, `GET /backup`, `POST /restore`
+- **Jurnal Makanan (`/api/meals`):** `GET /` (`/logged`), `POST /` (`/log`), `PUT /:id`, `DELETE /:id`, `POST /reset`, `POST /reset-all`
+- **Aktivitas (`/api/activity`):** `GET /` (`/stats`), `PUT /`, `POST /steps`, `POST /water`
+- **Resep (`/api/recipes`):** `GET /` (`?sort=newest|highest_rated|popular`), `GET /premium-collections`, `GET /:id`, `PUT|DELETE /:id/rating`, `GET|POST /:id/comments`, `DELETE /:id/comments/:commentId`, `POST /:id/verify` (chef)
+- **Komunitas (`/api/food-posts`):** `POST /`, `GET /` (`?view=all|meals|recipes|chef|verified|mine|reports|hidden`, `?q=`, `?cursor=`), `GET /:id/photo`, `DELETE /:id`, `POST /:id/reports`, `POST /:id/review` (moderator), `POST /:id/verify` (chef), `GET|POST /:id/comments`, `DELETE /:id/comments/:commentId`, `PUT|DELETE /:id/rating`
+- **Perencana Makan (`/api/meal-plans`):** `GET /preview`, `GET /personalized`, `POST /generate`, `GET /saved`, `POST /save`, `POST /substitute`, `POST /replace-meal`, `GET /budget-recommendations`
+- **Analitik (`/api/analytics`):** `GET /weekly-summary`, `GET /advanced`, `GET /reports`, `GET /export` (`?format=csv|json`)
+- **Asisten AI (`/api/assistant`):** `POST /chat`, `POST /photo`, `GET /history`, `PUT /history/:id`, `DELETE /history/:id`
 - **Langganan (`/api/subscription`):** `GET /plans`, `GET /status`, `POST /checkout`, `POST /verify`, `POST /cancel`, `POST /restore`, `POST /webhook`
 
 ---
 
-## 🚢 Deployment & Audit
+## Deployment dan Audit
 
-- Panduan hosting HTTPS satu origin (`SERVE_EXPO_WEB=true`) di Railway dan Render tersedia di [`DEPLOYMENT.md`](DEPLOYMENT.md).
-- Laporan audit, remediasi, dan status verifikasi staging terbaru tersedia di [`docs/audit/BETTERAPA_AUDIT_AND_STAGING_REPORT.md`](docs/audit/BETTERAPA_AUDIT_AND_STAGING_REPORT.md).
+- **Panduan Deploy:** [`DEPLOYMENT.md`](DEPLOYMENT.md) mencakup hosting satu origin (`SERVE_EXPO_WEB=true`) di Railway dan Render, termasuk [`render.yaml`](render.yaml) (API produksi) dan [`render.staging.yaml`](render.staging.yaml) (staging API + web).
+  - *Catatan:* Bagian moderasi di `DEPLOYMENT.md` masih menyebut jalur lama "Komunitas -> Tinjau laporan"; pada aplikasi saat ini antrean moderasi berada di **Pengaturan -> Moderasi** (`/moderation`).
+- **Dokumen Audit dan Verifikasi:**
+  - Baseline staging 14 Desember 2026: [`docs/audit/BETTERAPA_AUDIT_AND_STAGING_REPORT.md`](docs/audit/BETTERAPA_AUDIT_AND_STAGING_REPORT.md)
+  - Audit alur, fitur, dan UI (21 Desember 2026): [`docs/audits/AUDIT_ALUR_FITUR_DAN_UI_2026-12-21.md`](docs/audits/AUDIT_ALUR_FITUR_DAN_UI_2026-12-21.md)
+  - Audit alur memasak dan logika (21 Desember 2026): [`docs/audits/ALUR_MEMASAK_DAN_LOGIKA_BETTER_LIFE_2026-12-21.md`](docs/audits/ALUR_MEMASAK_DAN_LOGIKA_BETTER_LIFE_2026-12-21.md)
+  - Audit pengaturan profil (21 Desember 2026): [`docs/audits/PENGATURAN_PROFIL.md`](docs/audits/PENGATURAN_PROFIL.md)
 
 ---
 
-## 📄 Lisensi
+## Lisensi
 
-Root workspace menggunakan lisensi **ISC** (`package.json`), sedangkan direktori `mobile/` mempertahankan [lisensi template Expo](mobile/LICENSE).
+- Root workspace (`package.json`): **ISC**.
+- Direktori `mobile/`: **MIT** (template Expo, lihat [`mobile/LICENSE`](mobile/LICENSE)).
+- `backend/package.json` dan `shared/package.json` belum mencantumkan field `license` tersendiri.
