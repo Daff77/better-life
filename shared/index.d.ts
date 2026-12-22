@@ -159,3 +159,35 @@ export type FoodPostVerificationResult = {
   verified: boolean;
   verifiedAt: string | null;
 };
+
+export type RecipeSortOption = "newest" | "highest_rated" | "popular";
+
+export type RecipeRatingSummary = {
+  recipeId: string;
+  ratingAverage: number | null;
+  ratingCount: number;
+  myRating: number | null;
+  commentCount: number;
+};
+
+export type RecipeComment = {
+  id: string;
+  recipeId: string;
+  author: string;
+  authorPhotoUrl: string | null;
+  rating: number | null;
+  body: string;
+  mine: boolean;
+  canDelete: boolean;
+  createdAt: string;
+};
+
+export type RecipeCommentPage = {
+  comments: RecipeComment[];
+  next: string | null;
+};
+
+export type RecipeVerificationResult = {
+  verified: boolean;
+  verifiedAt: string | null;
+};

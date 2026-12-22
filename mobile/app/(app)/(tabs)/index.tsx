@@ -1176,6 +1176,9 @@ export default function HomeScreen() {
               prepTimeMinutes={meal.prepTimeMinutes}
               estimatedCostIdr={meal.estimatedCostIdr}
               imageUrl={meal.imageUrl}
+              communityPostId={meal.communityPostId}
+              ratingAverage={meal.ratingAverage}
+              ratingCount={meal.ratingCount}
               isFavorite={favoriteIdSet.has(meal.id)}
               onToggleFavorite={() => void toggleFavorite(meal)}
               showLogButton

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
-  TouchableOpacityProps,
   ImageSourcePropType,
   Image,
   Platform,
@@ -9,105 +8,134 @@ import {
 } from "react-native";
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
+import { AnimatedHeart } from "./AnimatedHeart";
 import { LineIcon } from "./LineIcon";
 import { Mascot } from "./Mascot";
-import { SURFACE_SHADOW, StatusPill, RingButton } from "./Surface";
+import { FoodPostPhoto } from "@/components/FoodPostPhoto";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { SURFACE_SHADOW, StatusPill } from "./Surface";
 import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
-import { useTranslation } from "@/lib/i18n";
+import { formatRatingAverage } from "@/lib/recipeSort";
+import { formatCurrencyIdr, useTranslation } from "@/lib/i18n";
 
-export interface RecipeCardProps extends Omit<TouchableOpacityProps, "children"> {
+export interface RecipeCardProps {
   title: string;
   category: "Breakfast" | "Lunch" | "Dinner" | "Snack" | "Drink";
   calories: number;
   prepTimeMinutes: number;
   difficulty?: "Easy" | "Medium" | "Hard";
-  description?: string;
-  proteinGrams?: number;
-  carbsGrams?: number;
-  fatGrams?: number;
+  estimatedCostIdr?: number;
+  ratingAverage?: number | null;
+  ratingCount?: number;
+  authorName?: string | null;
+  authorPhotoUrl?: string | null;
+  verified?: boolean;
+  communityPostId?: string;
   imageUrl?: string;
   imageSource?: ImageSourcePropType;
   isPremium?: boolean;
   isLocked?: boolean;
   isCustom?: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   onDelete?: () => void;
   onPress?: () => void;
   className?: string;
 }
 
+const tnum = { fontVariant: ["tabular-nums" as const] };
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
-/**
- * Recipe tile. Uses the shared surface elevation and a clean status pill for Premium recipes.
- */
 export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   title,
   category,
   calories,
   prepTimeMinutes,
   difficulty = "Easy",
-  description,
-  proteinGrams,
-  carbsGrams,
-  fatGrams,
+  estimatedCostIdr,
+  ratingAverage,
+  ratingCount = 0,
+  authorName,
+  authorPhotoUrl,
+  verified = false,
+  communityPostId,
   imageUrl,
   imageSource,
   isPremium,
   isLocked,
   isCustom,
+  isFavorite = false,
+  onToggleFavorite,
   onDelete,
   onPress,
   className,
 }) => {
-  const { language, t } = useTranslation();
+  const { language, localeTag, t } = useTranslation();
   const [imgFailed, setImgFailed] = useState(false);
+  const [authorImgFailed, setAuthorImgFailed] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
-  }, [imageUrl, imageSource]);
+  }, [imageUrl, imageSource, communityPostId]);
+
+  useEffect(() => {
+    setAuthorImgFailed(false);
+  }, [authorPhotoUrl]);
 
   const effectiveImageSource = useMemo(
-    () => imgFailed ? null : imageSource ?? (imageUrl ? { uri: imageUrl } : null),
+    () => (imgFailed ? null : imageSource ?? (imageUrl ? { uri: imageUrl } : null)),
     [imageSource, imageUrl, imgFailed]
   );
 
-  const hasMacros =
-    proteinGrams !== undefined && carbsGrams !== undefined && fatGrams !== undefined;
+  const hasRating = ratingAverage !== null && ratingAverage !== undefined && ratingCount > 0;
+  const formattedAvg = hasRating ? formatRatingAverage(ratingAverage, localeTag) : null;
+  const hasPrice = estimatedCostIdr !== undefined && estimatedCostIdr > 0;
+  const hasAuthor = Boolean(authorName && authorName.trim().length > 0);
+  const authorInitial = hasAuthor ? authorName!.trim().charAt(0).toUpperCase() : "";
+
+  const metaLine =
+    prepTimeMinutes > 0
+      ? `${prepTimeMinutes} ${t("ui.minUnit")} · ${difficultyLabel(difficulty, language)}`
+      : communityPostId ? t("recipes.communityBadge") : mealLabel(category, language);
 
   return (
-    <PressableScale
-      onPress={onPress}
-      pressedScale={0.985}
+    <View
       className={`grow shrink-0 bg-card rounded-[20px] border border-line overflow-hidden ${className || ""}`}
       style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
-      accessibilityRole="button"
-      accessibilityLabel={t("ui.recipeCardA11y", {
-        title,
-        verified: isCustom === false ? t("ui.verifiedTag") : "",
-        calories,
-        minutes: prepTimeMinutes,
-        locked: isLocked ? t("ui.premiumLockedTag") : "",
-      })}
     >
-      <View className="h-[154px] w-full bg-card-2 items-center justify-center flex-shrink-0">
-        {effectiveImageSource ? (
-          <Image
-            source={effectiveImageSource}
-            style={FULL_IMAGE_STYLE}
-            resizeMode="cover"
-            fadeDuration={ANDROID_ZERO_FADE}
-            onError={() => setImgFailed(true)}
-          />
-        ) : <Mascot pose="bowl" size={72} />}
-
-        {isCustom === false && (
-          <View className="absolute top-3 right-3 w-6 h-6 rounded-full bg-primary border border-white items-center justify-center">
-            <LineIcon name="check" size={15} color="#ffffff" strokeWidth={2.5} />
+      <View className="relative">
+        <PressableScale
+          onPress={onPress}
+          pressedScale={0.985}
+          accessibilityRole="button"
+          accessibilityLabel={t("ui.recipeCardA11y", {
+            title,
+            verified: verified ? t("ui.verifiedTag") : "",
+            calories,
+            minutes: prepTimeMinutes,
+            locked: isLocked ? t("ui.premiumLockedTag") : "",
+          })}
+        >
+          <View className="h-[188px] w-full bg-card-2 items-center justify-center flex-shrink-0 overflow-hidden">
+            {communityPostId && !effectiveImageSource ? (
+              <FoodPostPhoto id={communityPostId} title={title} />
+            ) : effectiveImageSource ? (
+              <Image
+                source={effectiveImageSource}
+                style={FULL_IMAGE_STYLE}
+                resizeMode="cover"
+                fadeDuration={ANDROID_ZERO_FADE}
+                onError={() => setImgFailed(true)}
+              />
+            ) : (
+              <Mascot pose="bowl" size={72} />
+            )}
           </View>
-        )}
+        </PressableScale>
+
         {(isCustom || isPremium) && (
-          <View className="absolute top-3 left-3 flex-row items-center gap-1.5">
+          <View className="absolute top-3 left-3 flex-row items-center gap-1.5" pointerEvents="none">
             {isCustom ? (
               <StatusPill label={t("recipes.myRecipeBadge")} tone="accent" />
             ) : isPremium ? (
@@ -119,72 +147,147 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
           </View>
         )}
 
-        {isCustom && onDelete && (
-          <View className="absolute top-2.5 right-2.5">
-            <RingButton
-              icon="trash"
-              size="sm"
-              variant="solid"
-              accessibilityLabel={t("ui.deleteTitleA11y", { title })}
-              onPress={onDelete}
-            />
+        {(isCustom && onDelete) || onToggleFavorite ? (
+          <View className="absolute top-2.5 right-2.5 z-10 flex-row items-center gap-1.5">
+            {isCustom && onDelete ? (
+              <PressableScale
+                onPress={onDelete}
+                className="w-11 h-11 rounded-full items-center justify-center border border-line"
+                style={{ backgroundColor: "rgba(251, 253, 252, 0.94)" }}
+                accessibilityRole="button"
+                accessibilityLabel={t("ui.deleteTitleA11y", { title })}
+              >
+                <LineIcon name="trash" size={16} color="#b92d26" />
+              </PressableScale>
+            ) : null}
+            {onToggleFavorite ? (
+              <PressableScale
+                onPress={onToggleFavorite}
+                className="w-11 h-11 rounded-full items-center justify-center border border-line"
+                style={{
+                  backgroundColor: isFavorite
+                    ? "rgba(253, 233, 231, 0.96)"
+                    : "rgba(251, 253, 252, 0.94)",
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isFavorite }}
+                accessibilityLabel={
+                  isFavorite
+                    ? t("ui.removeFavoriteA11y", { title })
+                    : t("ui.addFavoriteA11y", { title })
+                }
+              >
+                <AnimatedHeart
+                  filled={isFavorite}
+                  size={17}
+                  activeColor="#b92d26"
+                  inactiveColor="#20382e"
+                />
+              </PressableScale>
+            ) : null}
           </View>
-        )}
+        ) : null}
       </View>
 
-      <View className="grow shrink-0 justify-between px-4 pt-3 pb-3.5">
-        <View>
-          <AppText weight="semibold" numberOfLines={1} className="text-[12px] text-muted">
-            {mealLabel(category, language)} · {prepTimeMinutes} {t("ui.minUnit")} ·{" "}
-            {difficultyLabel(difficulty, language)}
-          </AppText>
-          <AppText
-            weight="semibold"
-            numberOfLines={2}
-            className="text-[16px] text-ink leading-5 mt-1"
-          >
-            {title}
-          </AppText>
-          {Boolean(description) && (
+      <PressableScale
+        onPress={onPress}
+        pressedScale={0.985}
+        className="grow shrink-0 justify-between px-4 pt-3 pb-3.5 gap-2"
+        accessibilityRole="button"
+        accessibilityLabel={t("ui.recipeCardA11y", {
+          title,
+          verified: verified ? t("ui.verifiedTag") : "",
+          calories,
+          minutes: prepTimeMinutes,
+          locked: isLocked ? t("ui.premiumLockedTag") : "",
+        })}
+      >
+        <View className="gap-1.5">
+          <View className="gap-1">
             <AppText
-              weight="regular"
-              numberOfLines={1}
-              className="text-[12.5px] text-muted mt-0.5"
+              weight="semibold"
+              numberOfLines={2}
+              className="text-[16.5px] text-ink leading-[22px]"
             >
-              {description}
+              {title}
             </AppText>
-          )}
-        </View>
-        <View className="flex-row items-center justify-between mt-2.5 pt-2 border-t border-line">
-          <View className="flex-row items-center gap-2 flex-1 min-w-0 mr-2">
-            <AppText
-              weight="bold"
-              className="text-[14px] text-primary-text"
-              style={{ fontVariant: ["tabular-nums"] }}
+            {verified && <VerifiedBadge />}
+          </View>
+
+          <View className="flex-row items-center gap-3 flex-wrap">
+            <View
+              className="flex-row items-center gap-1"
+              accessibilityLabel={
+                hasRating
+                  ? t("recipes.ratingA11y", { avg: formattedAvg!, count: ratingCount })
+                  : t("recipes.unrated")
+              }
             >
-              {calories} kcal
-            </AppText>
-            <AppText
-              weight="medium"
-              numberOfLines={1}
-              className="text-[12px] text-muted"
-              style={{ fontVariant: ["tabular-nums"] }}
-            >
-              {hasMacros
-                ? t("ui.macroSummary", {
-                    p: proteinGrams,
-                    c: carbsGrams,
-                    f: fatGrams,
-                  })
-                : t("ui.perServing")}
+              <LineIcon
+                name={hasRating ? "starFilled" : "star"}
+                size={13}
+                color={hasRating ? "#c47a08" : "#7d8781"}
+              />
+              <AppText
+                weight={hasRating ? "semibold" : "medium"}
+                className={`text-[12.5px] ${hasRating ? "text-ink-2" : "text-muted"}`}
+                style={tnum}
+              >
+                {hasRating
+                  ? `${formattedAvg} (${ratingCount})`
+                  : t("recipes.unrated")}
+              </AppText>
+            </View>
+
+            <AppText weight="medium" numberOfLines={1} className="text-[12.5px] text-muted" style={tnum}>
+              {metaLine}
             </AppText>
           </View>
-          <View className="w-7 h-7 rounded-full border border-line-2 items-center justify-center flex-shrink-0">
-            <LineIcon name={isLocked ? "lock" : "arrowUpRight"} size={14} color="#2e3a33" />
+        </View>
+
+        <View className="flex-row items-end justify-between gap-2 pt-0.5">
+          <View className="flex-1 min-w-0 gap-1.5">
+            <View className="flex-row items-center flex-wrap gap-x-1.5">
+              <AppText weight="bold" className="text-[14.5px] text-primary-text" style={tnum}>
+                {calories} kcal
+              </AppText>
+              {hasPrice && (
+                <AppText weight="medium" numberOfLines={1} className="text-[12.5px] text-muted" style={tnum}>
+                  · {t("recipes.costPerPortion", { cost: formatCurrencyIdr(estimatedCostIdr!, language) })}
+                </AppText>
+              )}
+            </View>
+
+            {hasAuthor && (
+              <View className="flex-row items-center gap-1.5">
+                {authorPhotoUrl && !authorImgFailed ? (
+                  <Image
+                    source={{ uri: authorPhotoUrl }}
+                    style={{ width: 20, height: 20, borderRadius: 10 }}
+                    resizeMode="cover"
+                    fadeDuration={ANDROID_ZERO_FADE}
+                    onError={() => setAuthorImgFailed(true)}
+                  />
+                ) : (
+                  <View className="w-5 h-5 rounded-full bg-primary-light items-center justify-center">
+                    <AppText weight="bold" className="text-[10px] text-primary-dark">
+                      {authorInitial}
+                    </AppText>
+                  </View>
+                )}
+                <AppText weight="medium" numberOfLines={1} className="text-[12px] text-muted flex-1 min-w-0">
+                  {t("recipes.byAuthor", { author: authorName!.trim() })}
+                </AppText>
+              </View>
+            )}
+          </View>
+
+          <View className="w-8 h-8 rounded-full border border-line-2 items-center justify-center flex-shrink-0">
+            <LineIcon name={isLocked ? "lock" : "arrowUpRight"} size={14} color="#20382e" />
           </View>
         </View>
-      </View>
-    </PressableScale>
+      </PressableScale>
+    </View>
   );
 });
 

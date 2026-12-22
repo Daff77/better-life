@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef, type ComponentRef } from "react";
 import {
   View,
   Image,
@@ -34,6 +34,9 @@ import {
   SURFACE_SHADOW,
 } from "@/components/ui";
 import { Mascot } from "@/components/ui/Mascot";
+import { FoodPostPhoto } from "@/components/FoodPostPhoto";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { RecipeReviewsSection } from "@/components/RecipeReviewsSection";
 import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
 import { useRecipe } from "@/hooks/useRecipesQuery";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -72,6 +75,7 @@ import {
   type IngredientItem,
 } from "@/data/ingredientsDatabase";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
+import { formatRatingAverage } from "@/lib/recipeSort";
 import { formatCurrencyIdr, useTranslation, type AppLanguage } from "@/lib/i18n";
 import { explainRecipeSelection } from "@better-life/shared";
 
@@ -116,7 +120,10 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compactTimer = width < 380;
-  const { language, t } = useTranslation();
+  const { language, localeTag, t } = useTranslation();
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const rightColYRef = useRef<number>(0);
+  const reviewsYRef = useRef<number>(0);
   const { data: recipe, isCustomRecipe, isLoading } = useRecipe(recipeId);
 
   const tier = useSubscriptionStore((state) => state.tier);
@@ -144,6 +151,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
   const clearRecipeTimers = useCookingTimerStore((state) => state.clearRecipeTimers);
 
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [authorImgFailed, setAuthorImgFailed] = useState(false);
   const [activeTab, setActiveTab] = useState<"instructions" | "ingredients">("instructions");
   const [isLogModalVisible, setIsLogModalVisible] = useState(false);
   const [ingredientDraft, setIngredientDraft] = useState<CookingIngredientDraftState | null>(null);
@@ -172,7 +180,8 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
   useEffect(() => {
     setHeroImgFailed(false);
-  }, [recipe?.id, recipe?.imageUrl]);
+    setAuthorImgFailed(false);
+  }, [recipe?.id, recipe?.imageUrl, recipe?.authorPhotoUrl]);
 
   // Keep timer lifecycle strictly bound to access rights and recipe identity.
   useEffect(() => {
@@ -477,6 +486,20 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
   const diffLabel = difficultyLabel(recipe.difficulty, language);
   const minUnit = t("ui.minUnit");
+  const headerSubtitle = [
+    recipe.communityPostId ? t("recipes.communityBadge") : mealLabel(recipe.category, language),
+    recipe.prepTimeMinutes > 0 ? `${recipe.prepTimeMinutes} ${minUnit}` : null,
+    recipe.prepTimeMinutes > 0 ? diffLabel : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const hasRating =
+    recipe.ratingAverage !== null &&
+    recipe.ratingAverage !== undefined &&
+    (recipe.ratingCount ?? 0) > 0;
+  const formattedRatingAvg = hasRating ? formatRatingAverage(recipe.ratingAverage!, localeTag) : null;
+  const hasAuthor = Boolean(recipe.authorName && recipe.authorName.trim().length > 0);
+  const authorInitial = hasAuthor ? recipe.authorName!.trim().charAt(0).toUpperCase() : "";
   const isFavorited = favorites.some((f) => f.itemId === recipe.id);
   const isLivePartial =
     nutritionSummary.mode === "live_ingredients" &&
@@ -550,7 +573,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
       <Header
         onBack={() => (router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/recipes"))}
         title={recipe.title}
-        subtitle={`${mealLabel(recipe.category, language)} · ${recipe.prepTimeMinutes} ${minUnit} · ${diffLabel}`}
+        subtitle={headerSubtitle}
         rightComponent={
           <View className="flex-row items-center gap-2">
             <PressableScale
@@ -606,6 +629,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
       />
 
       <ScrollView
+        ref={scrollViewRef}
         className="flex-1 pt-1"
         contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 96 : 120 }}
         showsVerticalScrollIndicator={false}
@@ -627,7 +651,9 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
             )}
             <Surface noPadding className="overflow-hidden">
               <View className="w-full h-56 sm:h-64 lg:h-72 bg-[#f0f4f1] items-center justify-center relative overflow-hidden">
-                {heroImageSource ? (
+                {recipe.communityPostId && !heroImageSource ? (
+                  <FoodPostPhoto id={recipe.communityPostId} title={recipe.title} />
+                ) : heroImageSource ? (
                   <Image
                     source={heroImageSource}
                     style={HERO_IMAGE_STYLE}
@@ -638,14 +664,11 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                 ) : <Mascot pose="bowl" size={92} />}
 
                 <View className="absolute top-3.5 left-3.5 right-3.5 flex-row items-center gap-1.5 flex-wrap">
-                  <StatusPill
-                    tone="good"
-                    label={
-                      isCustomRecipe
-                        ? t("cooking.detail.badgeCustom")
-                        : t("cooking.detail.badgeVerified")
-                    }
-                  />
+                  {isCustomRecipe ? (
+                    <StatusPill tone="good" label={t("cooking.detail.badgeCustom")} />
+                  ) : recipe.verified ? (
+                    <VerifiedBadge />
+                  ) : null}
                   {isLivePartial || isLiveUnavailable ? (
                     <StatusPill tone="warn" label={t("cooking.detail.badgeIncomplete")} />
                   ) : isLiveComplete ? (
@@ -660,18 +683,79 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                       {displayPerServing.calories} kcal
                     </AppText>
                   </View>
-                  <View className="px-2.5 py-1 rounded-full bg-[#fbfdfc]/92 border border-[#e6eae7] flex-row items-center gap-1">
-                    <LineIcon name="clock" size={12} color="#121a16" />
-                    <AppText
-                      weight="semibold"
-                      className="text-[11px] text-[#121a16]"
-                      style={TABULAR_NUMS}
-                    >
-                      {recipe.prepTimeMinutes} {minUnit}
-                    </AppText>
-                  </View>
+                  {recipe.prepTimeMinutes > 0 ? (
+                    <View className="px-2.5 py-1 rounded-full bg-[#fbfdfc]/92 border border-[#e6eae7] flex-row items-center gap-1">
+                      <LineIcon name="clock" size={12} color="#121a16" />
+                      <AppText
+                        weight="semibold"
+                        className="text-[11px] text-[#121a16]"
+                        style={TABULAR_NUMS}
+                      >
+                        {recipe.prepTimeMinutes} {minUnit}
+                      </AppText>
+                    </View>
+                  ) : null}
                 </View>
               </View>
+
+              {/* Rating summary, author & quick jump to reviews */}
+              <PressableScale
+                onPress={() => {
+                  scrollViewRef.current?.scrollTo({
+                    y: Math.max(0, rightColYRef.current + reviewsYRef.current - 16),
+                    animated: true,
+                  });
+                }}
+                className="px-4 py-3 flex-row items-center justify-between gap-3 border-t border-[#e6eae7] bg-[#fbfdfc] min-h-[44px]"
+                accessibilityRole="button"
+                accessibilityLabel={t("recipes.reviews.jumpA11y")}
+              >
+                <View className="flex-row items-center gap-2 flex-1 min-w-0 flex-wrap">
+                  <View className="flex-row items-center gap-1">
+                    <LineIcon
+                      name={hasRating ? "starFilled" : "star"}
+                      size={15}
+                      color={hasRating ? "#c47a08" : "#7d8781"}
+                    />
+                    <AppText
+                      weight="semibold"
+                      className={`text-[13.5px] ${hasRating ? "text-ink" : "text-muted"}`}
+                      style={TABULAR_NUMS}
+                    >
+                      {hasRating
+                        ? `${formattedRatingAvg} (${recipe.ratingCount})`
+                        : t("recipes.unrated")}
+                    </AppText>
+                  </View>
+                  <AppText weight="medium" className="text-[12.5px] text-muted" style={TABULAR_NUMS}>
+                    · {t("recipes.reviews.commentCount", { count: recipe.commentCount ?? 0 })}
+                  </AppText>
+                </View>
+                {hasAuthor ? (
+                  <View className="flex-row items-center gap-1.5 flex-shrink-0 max-w-[46%]">
+                    {recipe.authorPhotoUrl && !authorImgFailed ? (
+                      <Image
+                        source={{ uri: recipe.authorPhotoUrl }}
+                        style={{ width: 22, height: 22, borderRadius: 11 }}
+                        resizeMode="cover"
+                        fadeDuration={ANDROID_ZERO_FADE}
+                        onError={() => setAuthorImgFailed(true)}
+                      />
+                    ) : (
+                      <View className="w-[22px] h-[22px] rounded-full bg-primary-light items-center justify-center">
+                        <AppText weight="bold" className="text-[10px] text-primary-dark">
+                          {authorInitial}
+                        </AppText>
+                      </View>
+                    )}
+                    <AppText weight="medium" numberOfLines={1} className="text-[12px] text-muted">
+                      {recipe.authorName!.trim()}
+                    </AppText>
+                  </View>
+                ) : (
+                  <LineIcon name="chevronRight" size={16} color="#7d8781" />
+                )}
+              </PressableScale>
 
               {/* Quick recipe metadata strip */}
               <View className="p-4 flex-row items-center justify-between border-t border-[#e6eae7] bg-[#fbfdfc] gap-2">
@@ -825,7 +909,13 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
           </FadeInView>
 
           {/* Right Column: Cooking Tabs, Steps, Ingredients */}
-          <FadeInView index={1} className="w-full lg:w-7/12 gap-4">
+          <FadeInView
+            index={1}
+            className="w-full lg:w-7/12 gap-4"
+            onLayout={(event) => {
+              rightColYRef.current = event.nativeEvent.layout.y;
+            }}
+          >
             {requiresConnection && (
               <ColorBlock tone="mist">
                 <View className="flex-row items-start gap-2.5">
@@ -1375,6 +1465,14 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                 </FadeInView>
               )}
             </Surface>
+
+            <View
+              onLayout={(event) => {
+                reviewsYRef.current = event.nativeEvent.layout.y;
+              }}
+            >
+              <RecipeReviewsSection recipe={recipe} isCustomRecipe={isCustomRecipe} />
+            </View>
           </FadeInView>
         </View>
       </ScrollView>
@@ -1399,7 +1497,9 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     matched: nutritionSummary.matchedCount,
                     total: nutritionSummary.totalCount,
                   })
-                : `${recipe.prepTimeMinutes} ${minUnit} · ${diffLabel}`}
+                : recipe.prepTimeMinutes > 0
+                ? `${recipe.prepTimeMinutes} ${minUnit} · ${diffLabel}`
+                : recipe.communityPostId ? t("recipes.communityBadge") : mealLabel(recipe.category, language)}
             </AppText>
           </View>
           <PillButton

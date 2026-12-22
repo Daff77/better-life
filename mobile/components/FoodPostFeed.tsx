@@ -228,6 +228,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
       client.removeQueries({ queryKey: ["food-post-photo", revision, id] });
       client.removeQueries({ queryKey: ["food-post-comments", revision, id] });
       await client.invalidateQueries({ queryKey });
+      await client.invalidateQueries({ queryKey: ["recipes"] });
     },
     onError: () =>
       showAlert(t("community.deleteErrorTitle"), t("community.deleteErrorBody"), {
@@ -253,6 +254,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         })),
       }));
       await client.invalidateQueries({ queryKey });
+      await client.invalidateQueries({ queryKey: ["recipes"] });
     },
     onError: error =>
       showAlert(t("community.verifyErrorTitle"), error.message, {

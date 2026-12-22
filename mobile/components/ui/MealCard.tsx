@@ -5,15 +5,16 @@ import {
   ImageSourcePropType,
   ActivityIndicator,
   Platform,
-  useWindowDimensions,
 } from "react-native";
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
 import { AnimatedHeart } from "./AnimatedHeart";
 import { LineIcon } from "./LineIcon";
+import { FoodPostPhoto } from "@/components/FoodPostPhoto";
 import { PlusIconSvg, getMealLogImage } from "@/constants/Assets";
 import { SURFACE_SHADOW } from "./Surface";
 import { mealLabel } from "@/constants/MealLabels";
+import { formatRatingAverage } from "@/lib/recipeSort";
 import { formatCurrencyIdr, useTranslation } from "@/lib/i18n";
 
 export interface MealCardProps {
@@ -23,6 +24,9 @@ export interface MealCardProps {
   description: string;
   prepTimeMinutes?: number;
   estimatedCostIdr?: number;
+  ratingAverage?: number | null;
+  ratingCount?: number;
+  communityPostId?: string;
   imageUrl?: string;
   imageSource?: ImageSourcePropType;
   svgElement?: React.ReactNode;
@@ -32,7 +36,7 @@ export interface MealCardProps {
   showLogButton?: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
-  /** "stack": compact vertical card (carousels/grids). "row": horizontal list tile (mobile lists). */
+  /** "stack": vertical card (carousels/desktop grids). "row": compact horizontal tile (~96x96 photo). */
   layout?: "stack" | "row";
   className?: string;
 }
@@ -48,6 +52,9 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   description,
   prepTimeMinutes,
   estimatedCostIdr,
+  ratingAverage,
+  ratingCount = 0,
+  communityPostId,
   imageUrl,
   imageSource,
   svgElement,
@@ -60,15 +67,13 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   layout = "stack",
   className,
 }) => {
-  const { language, t } = useTranslation();
+  const { language, localeTag, t } = useTranslation();
   const displayTitle = title || mealType;
-  const { width } = useWindowDimensions();
-  const stackRowMeta = layout === "row" && width < 420;
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
-  }, [imageUrl, imageSource, mealType]);
+  }, [imageUrl, imageSource, mealType, communityPostId]);
 
   const effectiveImageSource = useMemo(
     () =>
@@ -77,15 +82,21 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
     [imageSource, imageUrl, imgFailed, mealType]
   );
 
+  const hasRating = ratingAverage !== null && ratingAverage !== undefined && ratingCount > 0;
+  const formattedAvg = hasRating ? formatRatingAverage(ratingAverage, localeTag) : null;
+  const hasPrice = estimatedCostIdr !== undefined && estimatedCostIdr > 0;
+
   const meta = [
-    mealLabel(mealType, language),
-    prepTimeMinutes ? `${prepTimeMinutes} ${t("ui.minUnit")}` : null,
+    communityPostId ? t("recipes.communityBadge") : mealLabel(mealType, language),
+    prepTimeMinutes && prepTimeMinutes > 0 ? `${prepTimeMinutes} ${t("ui.minUnit")}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
 
   const artwork = svgElement ? (
     <View className="w-full h-full items-center justify-center">{svgElement}</View>
+  ) : communityPostId && !imageUrl && !imageSource ? (
+    <FoodPostPhoto id={communityPostId} title={displayTitle} />
   ) : (
     <Image
       source={effectiveImageSource}
@@ -98,6 +109,31 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
         }
       }}
     />
+  );
+
+  const ratingRow = (
+    <View
+      className="flex-row items-center gap-1"
+      accessibilityLabel={
+        hasRating
+          ? t("recipes.ratingA11y", { avg: formattedAvg!, count: ratingCount })
+          : t("recipes.unrated")
+      }
+    >
+      <LineIcon
+        name={hasRating ? "starFilled" : "star"}
+        size={12}
+        color={hasRating ? "#c47a08" : "#7d8781"}
+      />
+      <AppText
+        weight={hasRating ? "semibold" : "medium"}
+        numberOfLines={1}
+        className={`text-[11.5px] ${hasRating ? "text-ink-2" : "text-muted"}`}
+        style={tnum}
+      >
+        {hasRating ? `${formattedAvg} (${ratingCount})` : t("recipes.unrated")}
+      </AppText>
+    </View>
   );
 
   const favoriteButton = onToggleFavorite ? (
@@ -118,7 +154,31 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
         filled={isFavorite}
         size={16}
         activeColor="#b92d26"
-        inactiveColor="#6c7670"
+        inactiveColor="#56605a"
+      />
+    </PressableScale>
+  ) : null;
+
+  const overlayFavoriteButton = onToggleFavorite ? (
+    <PressableScale
+      onPress={onToggleFavorite}
+      className="w-11 h-11 rounded-full items-center justify-center flex-shrink-0 border border-line"
+      style={{
+        backgroundColor: isFavorite ? "rgba(253, 233, 231, 0.96)" : "rgba(251, 253, 252, 0.94)",
+      }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isFavorite }}
+      accessibilityLabel={
+        isFavorite
+          ? t("ui.removeFavoriteA11y", { title: displayTitle })
+          : t("ui.addFavoriteA11y", { title: displayTitle })
+      }
+    >
+      <AnimatedHeart
+        filled={isFavorite}
+        size={16}
+        activeColor="#b92d26"
+        inactiveColor="#20382e"
       />
     </PressableScale>
   ) : null;
@@ -140,90 +200,47 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   ) : null;
 
   if (layout === "row") {
-    if (stackRowMeta) {
-      return (
-        <View
-          className={`w-full bg-card rounded-[18px] border border-line p-2.5 gap-2.5 ${className || ""}`}
-          style={{ boxShadow: SURFACE_SHADOW } as any}
-        >
-          <PressableScale
-            onPress={onPress}
-            pressedScale={0.985}
-            className="w-full flex-row items-center min-w-0"
-            accessibilityRole="button"
-            accessibilityLabel={t("ui.mealCaloriesA11y", { title: displayTitle, calories })}
-          >
-            <View className="w-16 h-16 rounded-[13px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
-              {artwork}
-            </View>
-            <View className="flex-1 min-w-0 ml-3">
-              <AppText weight="medium" numberOfLines={1} className="text-[11.5px] text-muted">
-                {meta}
-              </AppText>
-              <AppText weight="semibold" numberOfLines={2} className="text-[14.5px] text-ink leading-[19px] mt-0.5">
-                {displayTitle}
-              </AppText>
-            </View>
-          </PressableScale>
-
-          <View className="flex-row items-center justify-between gap-2 pt-2 border-t border-line">
-            <View className="flex-1 min-w-0">
-              <AppText weight="bold" className="text-[13px] text-primary-text" style={tnum}>
-                {calories} kcal
-              </AppText>
-              {estimatedCostIdr !== undefined && (
-                <AppText weight="medium" className="text-[12px] text-muted" style={tnum}>
-                  {formatCurrencyIdr(estimatedCostIdr, language)}
-                </AppText>
-              )}
-            </View>
-            <View className="flex-row items-center gap-2 flex-shrink-0">
-              {favoriteButton}
-              {logButton}
-            </View>
-          </View>
-        </View>
-      );
-    }
-
     return (
       <View
-        className={`w-full flex-row items-center bg-card rounded-[18px] border border-line p-2.5 pr-3 ${className || ""}`}
+        className={`w-full flex-row items-stretch bg-card rounded-[18px] border border-line p-2.5 ${className || ""}`}
         style={{ boxShadow: SURFACE_SHADOW } as any}
       >
         <PressableScale
           onPress={onPress}
           pressedScale={0.985}
-          className="flex-1 flex-row items-center min-w-0 mr-2.5"
+          className="flex-1 flex-row items-center min-w-0"
           accessibilityRole="button"
           accessibilityLabel={t("ui.mealCaloriesA11y", { title: displayTitle, calories })}
         >
-          <View className="w-16 h-16 rounded-[13px] overflow-hidden bg-card-2 flex-shrink-0 border border-line">
+          <View className="w-24 h-24 rounded-[14px] overflow-hidden bg-card-2 flex-shrink-0">
             {artwork}
           </View>
-          <View className="flex-1 min-w-0 ml-3">
+          <View className="flex-1 min-w-0 ml-3 self-stretch justify-between py-0.5">
+            <AppText weight="semibold" numberOfLines={2} className="text-[14.5px] text-ink leading-[19px]">
+              {displayTitle}
+            </AppText>
+            {ratingRow}
             <AppText weight="medium" numberOfLines={1} className="text-[11.5px] text-muted">
               {meta}
             </AppText>
-            <AppText weight="semibold" numberOfLines={2} className="text-[14.5px] text-ink leading-[19px] mt-0.5">
-              {displayTitle}
-            </AppText>
-            <View className="flex-row items-center flex-wrap gap-x-2 gap-y-0.5 mt-1">
+            <View className="flex-row items-center flex-wrap gap-x-1.5">
               <AppText weight="bold" className="text-[13px] text-primary-text" style={tnum}>
                 {calories} kcal
               </AppText>
-              {estimatedCostIdr !== undefined && (
-                <AppText weight="medium" className="text-[12px] text-muted" style={tnum}>
-                  · {formatCurrencyIdr(estimatedCostIdr, language)}
+              {hasPrice && (
+                <AppText weight="medium" numberOfLines={1} className="text-[12px] text-muted" style={tnum}>
+                  · {formatCurrencyIdr(estimatedCostIdr!, language)}
                 </AppText>
               )}
             </View>
           </View>
         </PressableScale>
-        <View className="flex-row items-center gap-2 flex-shrink-0">
-          {favoriteButton}
-          {logButton}
-        </View>
+        {(favoriteButton || logButton) && (
+          <View className="ml-2 items-center justify-between flex-shrink-0 gap-2">
+            {favoriteButton ?? <View className="w-11 h-11" />}
+            {logButton ?? <View className="w-11 h-11" />}
+          </View>
+        )}
       </View>
     );
   }
@@ -233,54 +250,55 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       className={`w-full flex-1 justify-between bg-card rounded-[18px] overflow-hidden border border-line ${className || ""}`}
       style={{ boxShadow: SURFACE_SHADOW } as any}
     >
+      <View className="relative">
+        <PressableScale
+          onPress={onPress}
+          pressedScale={0.985}
+          accessibilityRole="button"
+          accessibilityLabel={t("ui.mealCaloriesA11y", { title: displayTitle, calories })}
+        >
+          <View className="h-[124px] w-full bg-card-2 relative">
+            {artwork}
+            <View
+              className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
+            >
+              <AppText weight="bold" className="text-[11px] text-primary-dark" style={tnum}>
+                {calories} kcal
+              </AppText>
+            </View>
+          </View>
+        </PressableScale>
+        {overlayFavoriteButton && (
+          <View className="absolute top-2 right-2 z-10">
+            {overlayFavoriteButton}
+          </View>
+        )}
+      </View>
       <PressableScale
         onPress={onPress}
         pressedScale={0.985}
-        className="flex-1"
+        className="flex-1 px-3 pt-2.5 gap-1"
         accessibilityRole="button"
         accessibilityLabel={t("ui.mealCaloriesA11y", { title: displayTitle, calories })}
       >
-        <View className="h-[104px] w-full bg-card-2 relative">
-          {artwork}
-          <View
-            className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full"
-            style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
-          >
-            <AppText weight="bold" className="text-[11px] text-primary-dark" style={tnum}>
-              {calories} kcal
-            </AppText>
-          </View>
-        </View>
-        <View className="px-3 pt-2.5">
-          <AppText weight="medium" numberOfLines={1} className="text-[11.5px] text-muted">
-            {meta}
-          </AppText>
-          <AppText
-            weight="semibold"
-            numberOfLines={2}
-            className="text-[14.5px] text-ink leading-[19px] mt-0.5"
-          >
-            {displayTitle}
-          </AppText>
-          {Boolean(description) && (
-            <AppText
-              weight="regular"
-              numberOfLines={1}
-              className="text-[11.5px] text-muted mt-0.5"
-            >
-              {description}
-            </AppText>
-          )}
-        </View>
+        <AppText
+          weight="semibold"
+          numberOfLines={2}
+          className="text-[14.5px] text-ink leading-[19px]"
+        >
+          {displayTitle}
+        </AppText>
+        {ratingRow}
+        <AppText weight="medium" numberOfLines={1} className="text-[11.5px] text-muted">
+          {meta}
+        </AppText>
       </PressableScale>
       <View className="px-3 pb-2.5 pt-2 flex-row items-center justify-between gap-2">
-        <AppText weight="semibold" numberOfLines={2} className="text-[12px] text-muted flex-1 min-w-0" style={tnum}>
-          {estimatedCostIdr !== undefined ? formatCurrencyIdr(estimatedCostIdr, language) : `${calories} kcal`}
+        <AppText weight="semibold" numberOfLines={1} className="text-[12.5px] text-muted flex-1 min-w-0" style={tnum}>
+          {hasPrice ? formatCurrencyIdr(estimatedCostIdr!, language) : description ? description : `${calories} kcal`}
         </AppText>
-        <View className="flex-row items-center gap-2 flex-shrink-0">
-          {favoriteButton}
-          {logButton}
-        </View>
+        {logButton}
       </View>
     </View>
   );

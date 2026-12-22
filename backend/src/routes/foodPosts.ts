@@ -14,7 +14,7 @@ import type {
 import { ensureDbReady } from "../db/index.js";
 import { foodPosts, postComments, postRatings, postReports, users } from "../db/schema.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
-import { isModerator } from "../config/moderation.js";
+import { chefIds, isModerator } from "../config/moderation.js";
 import { authMiddleware } from "../middleware/auth.js";
 
 export const foodPostsRouter = Router();
@@ -37,9 +37,6 @@ const publication = z.object({
 }).strict().refine(v => v.kind === "recipe"
   ? Boolean(v.ingredients && v.steps)
   : !v.chefTemplate && !v.ingredients && !v.steps);
-
-const chefIds = () => (process.env.BETTER_LIFE_CHEF_IDS ?? "")
-  .split(",").map(id => id.trim()).filter(Boolean);
 
 async function preparePhoto(data: string) {
   const parts = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);

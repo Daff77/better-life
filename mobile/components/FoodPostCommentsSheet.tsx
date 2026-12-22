@@ -82,6 +82,8 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
       }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: postsQueryKey });
+      void client.invalidateQueries({ queryKey: ["recipes"] });
+      void client.invalidateQueries({ queryKey: ["recipe-comments", revision, `post-${post.id}`] });
     },
   });
 
@@ -110,6 +112,8 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
     onSettled: () => {
       void client.invalidateQueries({ queryKey: commentsQueryKey });
       void client.invalidateQueries({ queryKey: postsQueryKey });
+      void client.invalidateQueries({ queryKey: ["recipes"] });
+      void client.invalidateQueries({ queryKey: ["recipe-comments", revision, `post-${post.id}`] });
     },
   });
 
@@ -136,6 +140,8 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
     onSettled: () => {
       void client.invalidateQueries({ queryKey: commentsQueryKey });
       void client.invalidateQueries({ queryKey: postsQueryKey });
+      void client.invalidateQueries({ queryKey: ["recipes"] });
+      void client.invalidateQueries({ queryKey: ["recipe-comments", revision, `post-${post.id}`] });
     },
   });
 

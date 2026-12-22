@@ -76,6 +76,9 @@ export const recipes = pgTable("recipes", {
   instructions: jsonb("instructions").notNull(), // [{ step, text, timerMinutes? }]
   dietaryTags: jsonb("dietary_tags"), // string[]
   allergens: jsonb("allergens"), // string[]
+  verified: boolean("verified").notNull().default(false),
+  verifiedBy: text("verified_by").references(() => users.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -248,4 +251,22 @@ export const postRatings = pgTable("food_post_ratings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({
   pk: primaryKey({ columns: [table.postId, table.userId] }),
+}));
+
+export const recipeComments = pgTable("recipe_comments", {
+  id: text("id").primaryKey(),
+  recipeId: text("recipe_id").notNull().references(() => recipes.id, { onDelete: "cascade" }),
+  authorId: text("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const recipeRatings = pgTable("recipe_ratings", {
+  recipeId: text("recipe_id").notNull().references(() => recipes.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.recipeId, table.userId] }),
 }));

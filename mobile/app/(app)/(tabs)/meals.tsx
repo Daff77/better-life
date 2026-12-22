@@ -1,3 +1,4 @@
+import type { RecipeSortOption } from "@better-life/shared";
 import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { View, ScrollView, FlatList, Image, Platform, RefreshControl, useWindowDimensions } from "react-native";
@@ -36,7 +37,8 @@ import { mealLabel } from "@/constants/MealLabels";
 import { MealCategoryIllustrations } from "@/constants/Assets";
 import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
-import { FoodItem } from "@/data/mockRecipes";
+import { sortRecipes } from "@/lib/recipeSort";
+import type { FoodItem } from "@/lib/schemas";
 import { INGREDIENTS_DATABASE, calculateIngredientNutrition } from "@/data/ingredientsDatabase";
 import { formatNumber, useTranslation } from "@/lib/i18n";
 
@@ -85,6 +87,9 @@ const MealListItem: React.FC<{
             description={meal.description}
             prepTimeMinutes={meal.prepTimeMinutes}
             estimatedCostIdr={meal.estimatedCostIdr}
+            ratingAverage={meal.ratingAverage}
+            ratingCount={meal.ratingCount}
+            communityPostId={meal.communityPostId}
             imageUrl={meal.imageUrl}
             isFavorite={isFavorite}
             onToggleFavorite={handleToggle}
@@ -106,6 +111,9 @@ const MealListItem: React.FC<{
           description={meal.description}
           prepTimeMinutes={meal.prepTimeMinutes}
           estimatedCostIdr={meal.estimatedCostIdr}
+          ratingAverage={meal.ratingAverage}
+          ratingCount={meal.ratingCount}
+          communityPostId={meal.communityPostId}
           imageUrl={meal.imageUrl}
           isFavorite={isFavorite}
           onToggleFavorite={handleToggle}
@@ -128,7 +136,8 @@ export default function MealsScreen() {
   const useRowCards = width < 640;
   const numColumns = useRowCards ? 1 : width >= 1280 ? 4 : width >= 1024 ? 3 : 2;
   const isPremium = useSubscriptionStore((state) => state.isPremium);
-  const { data: recipes = [], isLoading, isRefetching, isError, refetch } = useRecipes();
+  const [sortBy, setSortBy] = useState<RecipeSortOption>("newest");
+  const { data: recipes = [], isLoading, isRefetching, isError, refetch } = useRecipes(sortBy);
   const { slot: slotParam } = useLocalSearchParams<{ slot?: string }>();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<string>("Semua");
@@ -190,6 +199,15 @@ export default function MealsScreen() {
     [language, t]
   );
 
+  const sortOptions = useMemo(
+    () => [
+      { id: "newest" as const, label: t("recipes.sort.newest") },
+      { id: "highest_rated" as const, label: t("recipes.sort.highestRated") },
+      { id: "popular" as const, label: t("recipes.sort.popular") },
+    ],
+    [t]
+  );
+
   const budgets = useMemo(
     () => [
       { id: "all" as const, label: t("meals.budgetAll"), max: BUDGET_MAX.all },
@@ -246,7 +264,7 @@ export default function MealsScreen() {
 
     const matchesFilters = (m: FoodItem) => {
       if (favoritesOnly && !favoriteIdSet.has(m.id)) return false;
-      if (selectedSlot !== "Semua" && m.category !== selectedSlot) return false;
+      if (selectedSlot !== "Semua" && (m.communityPostId || m.category !== selectedSlot)) return false;
       return (m.estimatedCostIdr ?? 0) <= maxBudget;
     };
     const baseMatches = combinedCatalog.filter((m) => {
@@ -260,7 +278,8 @@ export default function MealsScreen() {
 
     const filteredIngredients = ingredientAsMeals.filter(matchesFilters);
 
-    return [...baseMatches, ...filteredIngredients];
+    const combined = [...baseMatches, ...filteredIngredients];
+    return sortBy === "newest" ? combined : sortRecipes(combined, sortBy);
   }, [
     recipes,
     recipeIds,
@@ -272,6 +291,7 @@ export default function MealsScreen() {
     budgetId,
     ingredientAsMeals,
     language,
+    sortBy,
   ]);
 
   const resetFilters = useCallback(() => {
@@ -496,6 +516,23 @@ export default function MealsScreen() {
             <FilterChip key={b.id} label={b.label} selected={budgetId === b.id} onPress={() => setBudgetId(b.id)} />
           ))}
         </ScrollView>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingRight: 16, alignItems: "center", marginTop: 8 }}
+          accessibilityLabel={t("recipes.sort.groupA11y")}
+          {...horizontalScrollTouchProps}
+        >
+          {sortOptions.map((opt) => (
+            <FilterChip
+              key={opt.id}
+              label={opt.label}
+              selected={sortBy === opt.id}
+              onPress={() => setSortBy(opt.id)}
+            />
+          ))}
+        </ScrollView>
       </View>
 
       {!searchQuery && recentLoggedMeals.length > 0 && (
@@ -593,6 +630,8 @@ export default function MealsScreen() {
     searchQuery,
     illustratedSlots,
     budgets,
+    sortOptions,
+    sortBy,
     selectedSlot,
     favoritesOnly,
     favorites.length,
@@ -612,12 +651,13 @@ export default function MealsScreen() {
     useRowCards ? (
       <View className="gap-2.5">
         {[0, 1, 2, 3].map((idx) => (
-          <Surface key={idx} dense className="flex-row items-center gap-3 p-3">
-            <SkeletonPulse width={64} height={64} borderRadius={13} />
+          <Surface key={idx} dense className="flex-row items-center gap-3 p-2.5">
+            <SkeletonPulse width={96} height={96} borderRadius={14} />
             <View className="flex-1 gap-2">
-              <SkeletonPulse width="38%" height={11} borderRadius={6} />
               <SkeletonPulse width="76%" height={15} borderRadius={7} />
-              <SkeletonPulse width="48%" height={12} borderRadius={6} />
+              <SkeletonPulse width="42%" height={12} borderRadius={6} />
+              <SkeletonPulse width="52%" height={12} borderRadius={6} />
+              <SkeletonPulse width="48%" height={13} borderRadius={6} />
             </View>
           </Surface>
         ))}

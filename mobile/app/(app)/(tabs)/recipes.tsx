@@ -1,3 +1,4 @@
+import type { RecipeSortOption } from "@better-life/shared";
 import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { View, ScrollView, FlatList, Image, Platform, RefreshControl, useWindowDimensions } from "react-native";
@@ -27,7 +28,8 @@ import { mealLabel } from "@/constants/MealLabels";
 import { MealCategoryIllustrations } from "@/constants/Assets";
 import { Mascot } from "@/components/ui/Mascot";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
-import { FoodItem } from "@/data/mockRecipes";
+import { sortRecipes } from "@/lib/recipeSort";
+import type { FoodItem } from "@/lib/schemas";
 import { confirmDestructive, showAlert, showConfirm } from "@/lib/confirm";
 import { useTranslation } from "@/lib/i18n";
 
@@ -42,6 +44,8 @@ const RecipeListItem: React.FC<{
   numColumns: number;
   isLocked: boolean;
   isCustom: boolean;
+  isFavorite: boolean;
+  onToggleFavorite: (recipe: FoodItem) => void;
   onPressRecipe: (recipe: FoodItem, isLocked: boolean) => void;
   onDeleteRecipe: (recipe: FoodItem) => void;
 }> = React.memo(
@@ -51,13 +55,19 @@ const RecipeListItem: React.FC<{
     numColumns,
     isLocked,
     isCustom,
+    isFavorite,
+    onToggleFavorite,
     onPressRecipe,
     onDeleteRecipe,
   }) => {
-    const isPremiumRecipe = Boolean((recipe as any).isPremium);
+    const isPremiumRecipe = Boolean(recipe.isPremium);
     const handlePress = useCallback(
       () => onPressRecipe(recipe, isLocked),
       [onPressRecipe, recipe, isLocked]
+    );
+    const handleToggleFav = useCallback(
+      () => onToggleFavorite(recipe),
+      [onToggleFavorite, recipe]
     );
     const handleDelete = useCallback(
       () => onDeleteRecipe(recipe),
@@ -75,14 +85,19 @@ const RecipeListItem: React.FC<{
           calories={recipe.calories}
           prepTimeMinutes={recipe.prepTimeMinutes}
           difficulty={recipe.difficulty}
-          description={recipe.description}
-          proteinGrams={recipe.nutrition?.proteinGrams}
-          carbsGrams={recipe.nutrition?.carbsGrams}
-          fatGrams={recipe.nutrition?.fatGrams}
+          estimatedCostIdr={recipe.estimatedCostIdr}
+          ratingAverage={recipe.ratingAverage}
+          ratingCount={recipe.ratingCount}
+          authorName={recipe.authorName}
+          authorPhotoUrl={recipe.authorPhotoUrl}
+          verified={recipe.verified}
+          communityPostId={recipe.communityPostId}
           imageUrl={recipe.imageUrl}
           isPremium={isPremiumRecipe}
           isLocked={isLocked}
           isCustom={isCustom}
+          isFavorite={isFavorite}
+          onToggleFavorite={handleToggleFav}
           onDelete={isCustom ? handleDelete : undefined}
           onPress={handlePress}
         />
@@ -102,9 +117,11 @@ export default function RecipesScreen() {
   const isMobileStack = width < 640;
   const numColumns = isMobileStack ? 1 : width >= 1280 ? 4 : width >= 1024 ? 3 : 2;
 
-  const { data: recipes = [], customIds, isLoading, isRefetching, isError, refetch } = useRecipes();
+  const [sortBy, setSortBy] = useState<RecipeSortOption>("newest");
+  const { data: recipes = [], customIds, isLoading, isRefetching, isError, refetch } = useRecipes(sortBy);
   const removeCustomRecipe = useCustomRecipesStore((state) => state.removeCustomRecipe);
   const favorites = useFavoritesStore((state) => state.favorites);
+  const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
   const personalization = useOnboardingStore((state) => state.personalization);
   const tier = useSubscriptionStore((state) => state.tier);
   const subStatus = useSubscriptionStore((state) => state.status);
@@ -187,9 +204,18 @@ export default function RecipesScreen() {
     [language, t]
   );
 
+  const sortOptions = useMemo(
+    () => [
+      { id: "newest" as const, label: t("recipes.sort.newest") },
+      { id: "highest_rated" as const, label: t("recipes.sort.highestRated") },
+      { id: "popular" as const, label: t("recipes.sort.popular") },
+    ],
+    [t]
+  );
+
   const filteredRecipes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return recipes.filter((r) => {
+    const matched = recipes.filter((r) => {
       if (onlyMine && !customIds.has(r.id) && !favoriteIds.has(r.id)) {
         return false;
       }
@@ -204,15 +230,18 @@ export default function RecipesScreen() {
         return false;
       }
       const matchCat =
-        selectedCategory === "Semua" || r.category.toLowerCase() === selectedCategory.toLowerCase();
+        selectedCategory === "Semua" ||
+        (!r.communityPostId && r.category.toLowerCase() === selectedCategory.toLowerCase());
       const matchSearch =
         !q ||
         r.title.toLowerCase().includes(q) ||
         mealLabel(r.category, language).toLowerCase().includes(q) ||
         r.category.toLowerCase().includes(q) ||
+        (r.authorName?.toLowerCase().includes(q) ?? false) ||
         r.ingredients?.some((ing) => ing.name.toLowerCase().includes(q));
       return matchCat && matchSearch;
     });
+    return sortBy === "newest" ? matched : sortRecipes(matched, sortBy);
   }, [
     recipes,
     onlyMine,
@@ -225,6 +254,7 @@ export default function RecipesScreen() {
     selectedCategory,
     searchQuery,
     language,
+    sortBy,
   ]);
 
   const resetFilters = useCallback(() => {
@@ -232,6 +262,7 @@ export default function RecipesScreen() {
     setOnlySuitable(false);
     setSearchQuery("");
     setSelectedCategory("Semua");
+    setSortBy("newest");
   }, []);
 
   const handleDeleteCustomRecipe = useCallback(
@@ -276,10 +307,17 @@ export default function RecipesScreen() {
     [router, t]
   );
 
+  const handleToggleFavorite = useCallback(
+    (recipe: FoodItem) => {
+      void toggleFavorite(recipe);
+    },
+    [toggleFavorite]
+  );
+
   const renderRecipeItem = useCallback(
     ({ item: recipe }: { item: FoodItem }) => {
       const isCustom = customIds.has(recipe.id);
-      const isPremiumRecipe = Boolean((recipe as any).isPremium);
+      const isPremiumRecipe = Boolean(recipe.isPremium);
       const isLocked = isPremiumRecipe && !canAccessPremiumRecipes;
 
       return (
@@ -289,12 +327,14 @@ export default function RecipesScreen() {
           numColumns={numColumns}
           isLocked={isLocked}
           isCustom={isCustom}
+          isFavorite={favoriteIds.has(recipe.id)}
+          onToggleFavorite={handleToggleFavorite}
           onPressRecipe={handlePressRecipe}
           onDeleteRecipe={handleDeleteCustomRecipe}
         />
       );
     },
-    [customIds, canAccessPremiumRecipes, isMobileStack, numColumns, handlePressRecipe, handleDeleteCustomRecipe]
+    [customIds, favoriteIds, canAccessPremiumRecipes, isMobileStack, numColumns, handleToggleFavorite, handlePressRecipe, handleDeleteCustomRecipe]
   );
 
   const listHeader = useMemo(() => (
@@ -353,6 +393,23 @@ export default function RecipesScreen() {
         placeholder={t("recipes.searchPlaceholder")}
         accessibilityLabel={t("recipes.searchA11y")}
       />
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8, paddingRight: 16, alignItems: "center", marginTop: 10 }}
+        accessibilityLabel={t("recipes.sort.groupA11y")}
+        {...horizontalScrollTouchProps}
+      >
+        {sortOptions.map((opt) => (
+          <FilterChip
+            key={opt.id}
+            label={opt.label}
+            selected={sortBy === opt.id}
+            onPress={() => setSortBy(opt.id)}
+          />
+        ))}
+      </ScrollView>
 
       <View className="mt-3.5 mb-5">
         <ScrollView
@@ -427,6 +484,8 @@ export default function RecipesScreen() {
     onlyMine,
     onlySuitable,
     hasFoodFilterPrefs,
+    sortOptions,
+    sortBy,
     illustratedCategories,
     language,
     t,
