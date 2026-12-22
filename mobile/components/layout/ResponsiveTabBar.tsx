@@ -13,7 +13,7 @@ import { AppText } from "@/components/ui/AppText";
 import { FadeInView } from "@/components/ui/FadeInView";
 import { LineIcon, LineIconName } from "@/components/ui/LineIcon";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { FLOAT_SHADOW, SURFACE_SHADOW } from "@/components/ui/Surface";
+import { useTheme } from "@/components/ThemeProvider";
 import { AnimationEasings, MotionDurations } from "@/constants/AnimationTokens";
 import { BrandImages } from "@/constants/Assets";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
@@ -68,17 +68,13 @@ const DESKTOP_THUMB_BASE_STYLE: ViewStyle = {
   bottom: 4,
   left: 0,
   borderRadius: 999,
-  backgroundColor: "#d9f2e6",
 };
-const DOCK_TIP_STYLE: ViewStyle = {
-  pointerEvents: "none",
-  boxShadow: "0px 2px 6px rgba(16,22,40,0.08), 0px 24px 50px -26px rgba(16,22,40,0.42)",
-} as ViewStyle;
 
 export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
   ({ state, navigation, navigateToTab, insets }) => {
     const router = useRouter();
     const { t } = useTranslation();
+    const { colors } = useTheme();
     const reduceMotion = Boolean(useReducedMotion());
     const { width } = useWindowDimensions();
     const isDesktop = width >= NAV_DESKTOP_BREAKPOINT;
@@ -247,13 +243,17 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
             <View className="flex-1 min-w-0 items-center">
               <View
                 className="relative flex-row bg-card border border-line rounded-full p-1 gap-0.5"
-                style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
+                style={{ boxShadow: colors.surfaceShadow } as ViewStyle}
                 accessibilityRole="tablist"
               >
                 {hasMeasuredTab ? (
                   <Animated.View
                     pointerEvents="none"
-                    style={[DESKTOP_THUMB_BASE_STYLE, desktopThumbStyle]}
+                    style={[
+                      DESKTOP_THUMB_BASE_STYLE,
+                      { backgroundColor: colors.selected },
+                      desktopThumbStyle,
+                    ]}
                   />
                 ) : null}
                 {state.routes.map((route, index) => {
@@ -276,8 +276,8 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                       accessibilityState={{ selected: isFocused }}
                       accessibilityLabel={m.label}
                     >
-                      <LineIcon name={m.icon} size={17} color={isFocused ? "#0a6544" : "#2e3a33"} />
-                      <AppText weight="semibold" className={`text-[13.5px] lg:text-[14px] ${isFocused ? "text-primary-dark" : "text-ink-2"}`}>
+                      <LineIcon name={m.icon} size={17} color={isFocused ? colors.primaryText : colors.iconDefault} />
+                      <AppText weight="semibold" className={`text-[13.5px] lg:text-[14px] ${isFocused ? "text-primary-text" : "text-ink-2"}`}>
                         {m.label}
                       </AppText>
                     </PressableScale>
@@ -293,15 +293,15 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                 className={`h-11 px-3 lg:pl-3 lg:pr-4 rounded-full bg-card border border-line flex-row items-center gap-2 ${
                   web ? "hover:bg-card-2" : ""
                 }`}
-                style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
+                style={{ boxShadow: colors.surfaceShadow } as ViewStyle}
                 accessibilityRole="button"
                 accessibilityLabel={isPremium ? t("nav.managePremium") : t("nav.viewPremium")}
               >
                 <View
                   className="w-2.5 h-2.5 rounded-full"
                   style={{
-                    backgroundColor: isPremium ? "#0e7a52" : "#f3b23c",
-                    boxShadow: `0px 0px 0px 3px ${isPremium ? "rgba(14,122,82,0.2)" : "rgba(243,178,60,0.3)"}`,
+                    backgroundColor: isPremium ? colors.primary : colors.blockAmberSolid,
+                    boxShadow: `0px 0px 0px 3px ${isPremium ? colors.primaryGlow : "rgba(243,178,60,0.3)"}`,
                   } as ViewStyle}
                 />
                 <AppText weight="semibold" className="text-[13px] lg:text-[13.5px] text-ink">
@@ -315,7 +315,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
                 }
                 pressedScale={0.95}
                 className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
-                style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
+                style={{ boxShadow: colors.surfaceShadow } as ViewStyle}
                 accessibilityRole="button"
                 accessibilityLabel={t("nav.openProfile")}
               >
@@ -353,7 +353,7 @@ export const ResponsiveTabBar: React.FC<ResponsiveTabBarProps> = React.memo(
       >
         <View
           className="flex-row items-center bg-primary rounded-full p-1.5 gap-1"
-          style={{ boxShadow: FLOAT_SHADOW } as ViewStyle}
+          style={{ boxShadow: colors.floatShadow } as ViewStyle}
           accessibilityRole="tablist"
           accessibilityLabel={t("nav.main")}
         >
@@ -386,6 +386,7 @@ const DesktopQuickActionDock: React.FC<{
   onNavigate: (href: string) => void;
 }> = React.memo(({ isCompactDesktop, isPremium, reduceMotion, onNavigate }) => {
   const { t } = useTranslation();
+  const { colors, isDark } = useTheme();
   const [hovered, setHovered] = useState<string | null>(null);
   const [instantTip, setInstantTip] = useState(false);
   const dockActiveRef = useRef(false);
@@ -432,7 +433,7 @@ const DesktopQuickActionDock: React.FC<{
         pointerEvents: "box-none",
       } as ViewStyle}
     >
-      <View className="bg-primary rounded-full p-2 gap-1" style={{ boxShadow: FLOAT_SHADOW } as ViewStyle}>
+      <View className="bg-primary rounded-full p-2 gap-1" style={{ boxShadow: colors.floatShadow } as ViewStyle}>
         {QUICK_ACTIONS.map((a) => {
           const actionLabel = t(a.labelKey);
           return (
@@ -443,12 +444,12 @@ const DesktopQuickActionDock: React.FC<{
               onHoverOut={() => handleDockHoverOut(a.href)}
               pressedScale={0.93}
               className={`w-11 h-11 rounded-full items-center justify-center ${
-                web ? "hover:bg-white/15" : ""
+                web ? (isDark ? "hover:bg-black/15" : "hover:bg-white/15") : ""
               }`}
               accessibilityRole="link"
               accessibilityLabel={actionLabel}
             >
-              <LineIcon name={a.icon} size={20} color="#ffffff" />
+              <LineIcon name={a.icon} size={20} color={colors.onPrimary} />
             </PressableScale>
             {hovered === a.href ? (
               <DockTip label={actionLabel} instant={instantTip || reduceMotion} />
@@ -456,22 +457,27 @@ const DesktopQuickActionDock: React.FC<{
           </View>
           );
         })}
-        <View className="h-px bg-white/20 mx-2.5 my-1" />
+        <View
+          className="h-px mx-2.5 my-1"
+          style={{ backgroundColor: isDark ? "rgba(11,25,20,0.22)" : "rgba(255,255,255,0.2)" }}
+        />
         <View>
           <PressableScale
             onPress={() => onNavigate("/(app)/upgrade")}
             onHoverIn={() => handleDockHoverIn("premium")}
             onHoverOut={() => handleDockHoverOut("premium")}
             pressedScale={0.93}
-            className={`w-11 h-11 rounded-full items-center justify-center ${web ? "hover:bg-white/15" : ""}`}
+            className={`w-11 h-11 rounded-full items-center justify-center ${
+              web ? (isDark ? "hover:bg-black/15" : "hover:bg-white/15") : ""
+            }`}
             accessibilityRole="link"
             accessibilityLabel={t("nav.betterLifePremium")}
           >
-            <LineIcon name="crown" size={20} color="#ffffff" />
+            <LineIcon name="crown" size={20} color={colors.onPrimary} />
             {!isPremium ? (
               <View
                 className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-block-amber"
-                style={{ boxShadow: "0px 0px 0px 2px #0e7a52" } as ViewStyle}
+                style={{ boxShadow: `0px 0px 0px 2px ${colors.primary}` } as ViewStyle}
               />
             ) : null}
           </PressableScale>
@@ -495,6 +501,7 @@ const PhoneTabItem: React.FC<{
   label: string;
   onPress: () => void;
 }> = React.memo(({ isFocused, icon, label, onPress }) => {
+  const { colors } = useTheme();
   const reduceMotion = Boolean(useReducedMotion());
   const focusProgress = useSharedValue(isFocused ? 1 : 0);
   const prevFocusedRef = useRef(isFocused);
@@ -541,17 +548,17 @@ const PhoneTabItem: React.FC<{
       onPress={onPress}
       pressedScale={0.94}
       className={`h-12 rounded-full flex-row items-center justify-center ${
-        isFocused ? "bg-white pl-3.5 pr-4 gap-2" : "w-12"
+        isFocused ? "bg-card pl-3.5 pr-4 gap-2" : "w-12"
       }`}
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       accessibilityLabel={label}
     >
-      <Animated.View style={iconAnimatedStyle}>
+      <Animated.View style={[iconAnimatedStyle, !isFocused ? { opacity: 0.82 } : undefined]}>
         <LineIcon
           name={icon}
           size={20}
-          color={isFocused ? "#0e7a52" : "rgba(255,255,255,0.86)"}
+          color={isFocused ? colors.primaryText : colors.onPrimary}
           strokeWidth={isFocused ? 2 : 1.7}
         />
       </Animated.View>
@@ -569,11 +576,17 @@ const PhoneTabItem: React.FC<{
 PhoneTabItem.displayName = "PhoneTabItem";
 
 const DockTip: React.FC<{ label: string; instant?: boolean }> = React.memo(({ label, instant }) => {
+  const { colors } = useTheme();
+  const tipStyle: ViewStyle = {
+    pointerEvents: "none",
+    boxShadow: colors.elevatedShadow,
+  } as ViewStyle;
+
   if (instant) {
     return (
       <View
         className="absolute left-[58px] top-[7px] bg-card border border-line rounded-[10px] px-2.5 py-1.5"
-        style={DOCK_TIP_STYLE}
+        style={tipStyle}
       >
         <AppText weight="semibold" className="text-[12.5px] text-ink" numberOfLines={1} style={{ width: 170 } as any}>
           {label}
@@ -587,7 +600,7 @@ const DockTip: React.FC<{ label: string; instant?: boolean }> = React.memo(({ la
       duration={MotionDurations.micro}
       translateY={2}
       className="absolute left-[58px] top-[7px] bg-card border border-line rounded-[10px] px-2.5 py-1.5"
-      style={DOCK_TIP_STYLE}
+      style={tipStyle}
     >
       <AppText weight="semibold" className="text-[12.5px] text-ink" numberOfLines={1} style={{ width: 170 } as any}>
         {label}

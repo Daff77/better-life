@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Image, ImageSourcePropType, Platform } from "react-native";
 import { AppText } from "./AppText";
 import { LineIcon } from "./LineIcon";
+import { useTheme } from "@/components/ThemeProvider";
 
 export interface AvatarProps {
   name: string;
@@ -20,6 +21,7 @@ export const Avatar: React.FC<AvatarProps> = React.memo(({
   showBadge = false,
   editBadge = false,
 }) => {
+  const { colors } = useTheme();
   const pixelSize = typeof size === "number" ? size : size === "sm" ? 44 : size === "lg" ? 80 : 60;
   const initial = name?.trim() ? name.trim().charAt(0).toUpperCase() : "U";
   const [imageFailed, setImageFailed] = useState(false);
@@ -81,11 +83,11 @@ export const Avatar: React.FC<AvatarProps> = React.memo(({
 
       {showBadge && (
         <View
-          className={`absolute bottom-0 right-0 rounded-full border-2 border-white items-center justify-center ${
+          className={`absolute bottom-0 right-0 rounded-full border-2 border-card items-center justify-center ${
             editBadge ? "w-6 h-6 bg-primary" : "w-5 h-5 bg-primary"
           }`}
         >
-          {editBadge && <LineIcon name="camera" size={12} color="#ffffff" strokeWidth={2.2} />}
+          {editBadge && <LineIcon name="camera" size={12} color={colors.onPrimary} strokeWidth={2.2} />}
         </View>
       )}
     </View>

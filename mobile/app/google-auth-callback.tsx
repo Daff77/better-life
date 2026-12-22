@@ -5,6 +5,7 @@ import { AppText, Button, FlowScreen, FlowTitle, TextField } from "@/components/
 import { CloseIconSvg } from "@/constants/Assets";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 function decodeJwtPayload(token: string): Record<string, any> | null {
   try {
@@ -24,6 +25,7 @@ function decodeJwtPayload(token: string): Record<string, any> | null {
 export default function GoogleAuthCallback() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const tRef = useRef(t);
   tRef.current = t;
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
@@ -204,9 +206,9 @@ export default function GoogleAuthCallback() {
       <View className="items-center justify-center py-6">
         <View className="w-16 h-16 rounded-full bg-primary-light items-center justify-center mb-4">
           {errorMessage ? (
-            <CloseIconSvg size={28} color="#b3301b" strokeWidth={2.6} />
+            <CloseIconSvg size={28} color={colors.bad} strokeWidth={2.6} />
           ) : (
-            <ActivityIndicator size="large" color="#0e7a52" />
+            <ActivityIndicator size="large" color={colors.primary} />
           )}
         </View>
 

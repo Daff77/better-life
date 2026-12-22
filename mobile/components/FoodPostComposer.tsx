@@ -11,6 +11,7 @@ import { accountRevision } from "@/lib/accountScope";
 import { parseLegacyIngredientName } from "@/lib/recipeIngredients";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 interface FoodPostComposerProps {
   initialKind: FoodPostContent["kind"];
@@ -44,6 +45,7 @@ function photoData(asset: ImagePicker.ImagePickerAsset, t: (key: TranslationKey)
 
 export function FoodPostComposer({ initialKind, canPublishTemplate, sourceRecipe, onCancel, onPublished }: FoodPostComposerProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const kinds = [
     { value: "meal", label: t("community.composer.kindMeal") },
     { value: "recipe", label: t("community.composer.kindRecipe") },
@@ -198,29 +200,29 @@ export function FoodPostComposer({ initialKind, canPublishTemplate, sourceRecipe
           </View>
           {!!photoError && <AppText accessibilityRole="alert" className="text-bad">{photoError}</AppText>}
         </View>
-        <Input label={t("community.composer.foodName")} value={title} onChangeText={setTitle} maxLength={MAX_TITLE_LENGTH} editable={!publishing} />
+        <Input label={t("community.composer.foodName")} value={title} onChangeText={setTitle} maxLength={MAX_TITLE_LENGTH} editable={!publishing} keyboardAppearance={colors.keyboardAppearance} />
         <Input label={t("community.composer.caption")} value={caption} onChangeText={setCaption} maxLength={1200}
-          multiline textAlignVertical="top" editable={!publishing} />
+          multiline textAlignVertical="top" editable={!publishing} keyboardAppearance={colors.keyboardAppearance} />
         {recipe && (
           <>
             <Input label={t("community.composer.ingredients")} value={ingredients} onChangeText={setIngredients} maxLength={MAX_INGREDIENTS_LENGTH}
               multiline textAlignVertical="top" style={{ minHeight: 88 }} editable={!publishing}
-              placeholder={t("community.composer.ingredientsPlaceholder")} />
+              placeholder={t("community.composer.ingredientsPlaceholder")} keyboardAppearance={colors.keyboardAppearance} />
             <Input label={t("community.composer.steps")} value={steps} onChangeText={setSteps} maxLength={MAX_STEPS_LENGTH}
               multiline textAlignVertical="top" style={{ minHeight: 108 }} editable={!publishing}
-              placeholder={t("community.composer.stepsPlaceholder")} />
+              placeholder={t("community.composer.stepsPlaceholder")} keyboardAppearance={colors.keyboardAppearance} />
           </>
         )}
         <AppText weight="bold" className="text-lg text-ink mt-2 mb-2">{t("community.composer.nutritionTitle")}</AppText>
         <Input label={t("community.composer.serving")} value={serving} onChangeText={setServing} maxLength={80}
-          placeholder={t("community.composer.servingPlaceholder")} editable={!publishing} />
+          placeholder={t("community.composer.servingPlaceholder")} editable={!publishing} keyboardAppearance={colors.keyboardAppearance} />
         <Input label={t("community.composer.calories")} value={calories} onChangeText={setCalories} keyboardType="number-pad"
-          editable={!publishing} />
+          editable={!publishing} keyboardAppearance={colors.keyboardAppearance} />
         <View className="flex-row flex-wrap justify-between">
           {nutrients.map(([key, label]) => (
             <View key={key} style={{ width: "48.5%" }}>
               <Input label={label} keyboardType="decimal-pad" value={values[key]}
-                editable={!publishing} onChangeText={text => setValues(prev => ({ ...prev, [key]: text }))} />
+                editable={!publishing} onChangeText={text => setValues(prev => ({ ...prev, [key]: text }))} keyboardAppearance={colors.keyboardAppearance} />
             </View>
           ))}
         </View>

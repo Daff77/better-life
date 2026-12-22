@@ -423,6 +423,17 @@ test("SkeletonPulse shares one Reanimated repeat driver across all mounted insta
       if (name === "@/lib/nativewindInterop" || name.endsWith("nativewindInterop.ts")) {
         return { AnimatedView: () => null };
       }
+      if (name === "@/components/ThemeProvider" || name.endsWith("ThemeProvider.tsx")) {
+        return {
+          useTheme: () => ({
+            preference: "light",
+            scheme: "light",
+            isDark: false,
+            colors: { skeleton: "#dfe6e1" },
+            setTheme: () => {},
+          }),
+        };
+      }
       return originalLoad.apply(this, [name, ...args]);
     }
   );

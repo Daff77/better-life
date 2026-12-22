@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { AppText } from "./AppText";
 import { RingButton, StatusPill } from "./Surface";
 import { LineIcon } from "./LineIcon";
+import { useTheme } from "@/components/ThemeProvider";
 import { useTranslation } from "@/lib/i18n";
 
 export interface HeaderProps {
@@ -30,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
   showLogo = false,
 }) => {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const resolvedRight = rightElement ?? rightComponent;
   const rightNode = step ? (
     <StatusPill
@@ -57,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({
           ) : showLogo ? (
             <View className="flex-row items-center gap-2.5">
               <View className="w-9 h-9 rounded-[11px] bg-primary items-center justify-center">
-                <LineIcon name="leaf" size={18} color="#ffffff" strokeWidth={2} />
+                <LineIcon name="leaf" size={18} color={colors.onPrimary} strokeWidth={2} />
               </View>
               <AppText weight="bold" className="text-[18px] text-ink" style={{ letterSpacing: -0.3 }}>
                 {title || "Better Life"}

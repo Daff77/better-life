@@ -18,6 +18,7 @@ import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { useMealPlannerStore } from "@/stores/useMealPlannerStore";
 import { RECIPES_QUERY_KEY } from "@/hooks/useRecipesQuery";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 const DIET_OPTIONS = [
   { id: "Omnivore", titleKey: "foodPref.diet.omnivore.title", captionKey: "foodPref.diet.omnivore.caption" },
@@ -46,6 +47,7 @@ const STANDARD_IDS = new Set<string>(STANDARD_ALLERGENS.map((item) => item.id.to
 export default function FoodPreferencesScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const personalization = useOnboardingStore((state) => state.personalization);
   const savePersonalization = useOnboardingStore((state) => state.savePersonalization);
@@ -258,7 +260,8 @@ export default function FoodPreferencesScreen() {
                     if (inputError) setInputError(null);
                   }}
                   placeholder={t("foodPref.avoidedPlaceholder")}
-                  placeholderTextColor="#8c9690"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
                   returnKeyType="done"
                   onSubmitEditing={handleAddAvoidedIngredient}
                   className="flex-1 h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-sm"
@@ -293,7 +296,7 @@ export default function FoodPreferencesScreen() {
                       <AppText weight="semibold" className="text-xs text-primary-dark">
                         {item}
                       </AppText>
-                      <LineIcon name="close" size={14} color="#0b6b47" strokeWidth={2.2} />
+                      <LineIcon name="close" size={14} color={colors.blockMintFg} strokeWidth={2.2} />
                     </PressableScale>
                   ))}
                 </View>
@@ -332,8 +335,8 @@ export default function FoodPreferencesScreen() {
             <View
               className={`p-3.5 rounded-[18px] border ${
                 saveStatus.tone === "ok"
-                  ? "bg-primary-light border-[#bfe0d2]"
-                  : "bg-bad-soft border-[#f5c2be]"
+                  ? "bg-primary-light border-selected-line"
+                  : "bg-bad-soft border-bad/30"
               }`}
             >
               <AppText

@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { AppText } from "./AppText";
 import { ModalSheet } from "./ModalSheet";
 import { Surface, CardHead, MixBar, ListRow, RingButton, PillButton, StatusPill } from "./Surface";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import { formatNumber, useTranslation } from "@/lib/i18n";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 
@@ -20,7 +20,6 @@ export interface NutritionCardProps extends ViewProps {
   className?: string;
 }
 
-const MACRO = Colors.macros;
 const tnum = { fontVariant: ["tabular-nums" as const] };
 
 /**
@@ -42,6 +41,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
 }) => {
   const router = useRouter();
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
 
   const profile = useOnboardingStore((state) => state.personalization);
@@ -66,7 +66,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
       caption: t("ui.macroEnergyCaption", { kcal: proteinCalories, pct: proteinPct }),
       grams: proteinGrams,
       target: activeTargetProtein,
-      color: MACRO.protein,
+      color: colors.macroProtein,
     },
     {
       key: "carbs",
@@ -74,7 +74,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
       caption: t("ui.macroEnergyCaption", { kcal: carbsCalories, pct: carbsPct }),
       grams: carbsGrams,
       target: activeTargetCarbs,
-      color: MACRO.carbs,
+      color: colors.macroCarbs,
     },
     {
       key: "fat",
@@ -82,7 +82,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
       caption: t("ui.macroEnergyCaption", { kcal: fatCalories, pct: fatPct }),
       grams: fatGrams,
       target: activeTargetFat,
-      color: MACRO.fat,
+      color: colors.macroFat,
     },
     ...(fiberGrams !== undefined
       ? [
@@ -92,7 +92,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
             caption: t("ui.fiberCaption"),
             grams: fiberGrams,
             target: 25,
-            color: MACRO.fiber,
+            color: colors.macroFiber,
           },
         ]
       : []),
@@ -133,9 +133,9 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
           f: fatCalories,
         })}
         segments={[
-          { key: "p", value: Math.max(1, proteinCalories), color: MACRO.protein },
-          { key: "c", value: Math.max(1, carbsCalories), color: MACRO.carbs },
-          { key: "f", value: Math.max(1, fatCalories), color: MACRO.fat },
+          { key: "p", value: Math.max(1, proteinCalories), color: colors.macroProtein },
+          { key: "c", value: Math.max(1, carbsCalories), color: colors.macroCarbs },
+          { key: "f", value: Math.max(1, fatCalories), color: colors.macroFat },
         ]}
       />
 

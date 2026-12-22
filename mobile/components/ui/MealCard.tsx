@@ -12,7 +12,7 @@ import { AnimatedHeart } from "./AnimatedHeart";
 import { LineIcon } from "./LineIcon";
 import { FoodPostPhoto } from "@/components/FoodPostPhoto";
 import { PlusIconSvg, getMealLogImage } from "@/constants/Assets";
-import { SURFACE_SHADOW } from "./Surface";
+import { useTheme } from "@/components/ThemeProvider";
 import { mealLabel } from "@/constants/MealLabels";
 import { formatRatingAverage } from "@/lib/recipeSort";
 import { formatCurrencyIdr, useTranslation } from "@/lib/i18n";
@@ -68,6 +68,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   className,
 }) => {
   const { language, localeTag, t } = useTranslation();
+  const { colors, isDark } = useTheme();
   const displayTitle = title || mealType;
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -123,7 +124,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       <LineIcon
         name={hasRating ? "starFilled" : "star"}
         size={12}
-        color={hasRating ? "#c47a08" : "#7d8781"}
+        color={hasRating ? colors.warn : colors.iconMuted}
       />
       <AppText
         weight={hasRating ? "semibold" : "medium"}
@@ -140,7 +141,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
     <PressableScale
       onPress={onToggleFavorite}
       className={`w-11 h-11 rounded-full items-center justify-center flex-shrink-0 border ${
-        isFavorite ? "bg-[#fde9e7] border-[#f5c2be]" : "bg-card-2 border-line"
+        isFavorite ? "bg-bad-soft border-bad/40" : "bg-card-2 border-line"
       }`}
       accessibilityRole="button"
       accessibilityState={{ selected: isFavorite }}
@@ -153,18 +154,26 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       <AnimatedHeart
         filled={isFavorite}
         size={16}
-        activeColor="#b92d26"
-        inactiveColor="#56605a"
+        activeColor={colors.bad}
+        inactiveColor={colors.muted}
       />
     </PressableScale>
   ) : null;
+
+  const overlayBg = isDark ? "rgba(29, 36, 33, 0.92)" : "rgba(251, 253, 252, 0.94)";
+  const overlayPillBg = isDark ? "rgba(29, 36, 33, 0.94)" : "rgba(251, 253, 252, 0.96)";
+  const overlayFavoriteBg = isFavorite
+    ? isDark
+      ? "rgba(54, 29, 26, 0.95)"
+      : "rgba(253, 233, 231, 0.96)"
+    : overlayBg;
 
   const overlayFavoriteButton = onToggleFavorite ? (
     <PressableScale
       onPress={onToggleFavorite}
       className="w-11 h-11 rounded-full items-center justify-center flex-shrink-0 border border-line"
       style={{
-        backgroundColor: isFavorite ? "rgba(253, 233, 231, 0.96)" : "rgba(251, 253, 252, 0.94)",
+        backgroundColor: overlayFavoriteBg,
       }}
       accessibilityRole="button"
       accessibilityState={{ selected: isFavorite }}
@@ -177,8 +186,8 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       <AnimatedHeart
         filled={isFavorite}
         size={16}
-        activeColor="#b92d26"
-        inactiveColor="#20382e"
+        activeColor={colors.bad}
+        inactiveColor={colors.ink}
       />
     </PressableScale>
   ) : null;
@@ -192,9 +201,9 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
       accessibilityLabel={t("ui.logMealA11y", { title: displayTitle })}
     >
       {isLogging ? (
-        <ActivityIndicator size="small" color="#ffffff" />
+        <ActivityIndicator size="small" color={colors.onPrimary} />
       ) : (
-        <PlusIconSvg size={15} color="#ffffff" strokeWidth={2.5} />
+        <PlusIconSvg size={15} color={colors.onPrimary} strokeWidth={2.5} />
       )}
     </PressableScale>
   ) : null;
@@ -203,7 +212,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
     return (
       <View
         className={`w-full flex-row items-stretch bg-card rounded-[18px] border border-line p-2.5 ${className || ""}`}
-        style={{ boxShadow: SURFACE_SHADOW } as any}
+        style={{ boxShadow: colors.surfaceShadow } as any}
       >
         <PressableScale
           onPress={onPress}
@@ -248,7 +257,7 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
   return (
     <View
       className={`w-full flex-1 justify-between bg-card rounded-[18px] overflow-hidden border border-line ${className || ""}`}
-      style={{ boxShadow: SURFACE_SHADOW } as any}
+      style={{ boxShadow: colors.surfaceShadow } as any}
     >
       <View className="relative">
         <PressableScale
@@ -261,9 +270,9 @@ export const MealCard: React.FC<MealCardProps> = React.memo(({
             {artwork}
             <View
               className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full"
-              style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
+              style={{ backgroundColor: overlayPillBg }}
             >
-              <AppText weight="bold" className="text-[11px] text-primary-dark" style={tnum}>
+              <AppText weight="bold" className="text-[11px] text-primary-text" style={tnum}>
                 {calories} kcal
               </AppText>
             </View>

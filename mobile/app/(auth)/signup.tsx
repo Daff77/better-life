@@ -18,7 +18,7 @@ import {
 import { supportsGoogleSignIn } from "@/lib/googleAuth";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { BrandImages, IconRenderer } from "@/constants/Assets";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import { useTranslation } from "@/lib/i18n";
 
 const TOTAL_SIGNUP_STEPS = 3;
@@ -27,6 +27,7 @@ const WORDMARK_STYLE = { width: 122, height: 38 } as const;
 
 export default function SignupScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { t } = useTranslation();
   const { height } = useWindowDimensions();
   const shortScreen = height < 640;
@@ -272,9 +273,9 @@ export default function SignupScreen() {
                 onPress={() => setShowGoogleModal(true)}
                 pressedScale={0.98}
                 style={{
-                  backgroundColor: "#fbfdfc",
+                  backgroundColor: colors.card,
                   borderWidth: 1,
-                  borderColor: "#d5dbd7",
+                  borderColor: colors.line2,
                 }}
                 className={`w-full ${shortScreen ? "h-[48px]" : "h-[52px]"} flex-row items-center justify-center rounded-full gap-x-3`}
                 accessibilityRole="button"
@@ -418,13 +419,13 @@ export default function SignupScreen() {
                 <View
                   className="w-5 h-5 rounded-full items-center justify-center"
                   style={{
-                    backgroundColor: rule.ok ? Colors.primary.DEFAULT : "#e6eae7",
+                    backgroundColor: rule.ok ? colors.primary : colors.line,
                   }}
                 >
                   <LineIcon
                     name="check"
                     size={12}
-                    color={rule.ok ? "#ffffff" : "#8a938d"}
+                    color={rule.ok ? colors.onPrimary : colors.iconMuted}
                     strokeWidth={2.5}
                   />
                 </View>

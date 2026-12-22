@@ -18,6 +18,7 @@ import {
 import { useActivityStats } from "@/hooks/useActivityQuery";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
 import { formatNumber, useTranslation, type TranslationKey } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 function trackingDescription(
   status: TrackingStatus,
@@ -48,6 +49,7 @@ function trackingDescription(
 export default function StepsScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
+  const { colors } = useTheme();
   const activity = useActivityStats();
   const { status, enabled, historyAvailable, error, requestTracking, stopTracking } =
     useStepTrackerStore();
@@ -238,7 +240,7 @@ export default function StepsScreen() {
                 accessibilityLabel={t("steps.systemSettingsA11y")}
                 leading={<RowIcon icon="settings" tone="plain" />}
                 title={t("steps.systemSettingsTitle")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
             </>
           )}

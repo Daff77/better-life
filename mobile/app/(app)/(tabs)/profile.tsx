@@ -1,4 +1,4 @@
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import React, { useMemo, useState } from "react";
 import { calculateBmi, bmiCategory } from "@/lib/bmi";
 import { ageOn } from "@better-life/shared";
@@ -64,6 +64,7 @@ const tnum = { fontVariant: ["tabular-nums" as const] };
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { t, language } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width, height: windowHeight } = useWindowDimensions();
@@ -442,9 +443,9 @@ export default function ProfileScreen() {
                 </AppText>
                 <View className="flex-row flex-wrap gap-2">
                   {[
-                    { label: t("macro.protein"), val: `${targetP}g`, color: "#0e7a52" },
-                    { label: t("macro.carbs"), val: `${targetK}g`, color: "#f3b23c" },
-                    { label: t("macro.fat"), val: `${targetL}g`, color: Colors.macros.fat },
+                    { label: t("macro.protein"), val: `${targetP}g`, color: colors.macroProtein },
+                    { label: t("macro.carbs"), val: `${targetK}g`, color: colors.macroCarbs },
+                    { label: t("macro.fat"), val: `${targetL}g`, color: colors.macroFat },
                   ].map((m) => (
                     <View
                       key={m.label}
@@ -481,7 +482,7 @@ export default function ProfileScreen() {
                       label={isPremium ? t("common.active") : t("common.free")}
                       tone={isPremium ? "good" : "plain"}
                     />
-                    <LineIcon name="chevronRight" size={18} color="#7d8781" />
+                    <LineIcon name="chevronRight" size={18} color={colors.iconMuted} />
                   </View>
                 }
               />
@@ -491,7 +492,7 @@ export default function ProfileScreen() {
                 accessibilityLabel={t("profile.checkBmi")}
                 leading={<RowIcon icon="scale" tone="soft" />}
                 title={t("profile.checkBmi")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -499,7 +500,7 @@ export default function ProfileScreen() {
                 accessibilityLabel={t("profile.nutritionAnalytics")}
                 leading={<RowIcon icon="chart" tone="green" />}
                 title={t("profile.nutritionAnalytics")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -507,7 +508,7 @@ export default function ProfileScreen() {
                 accessibilityLabel={t("profile.myRecipes")}
                 leading={<RowIcon icon="utensils" tone="soft" />}
                 title={t("profile.myRecipes")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -515,7 +516,7 @@ export default function ProfileScreen() {
                 accessibilityLabel={t("profile.myPosts")}
                 leading={<RowIcon icon="image" tone="plain" />}
                 title={t("profile.myPosts")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -524,7 +525,7 @@ export default function ProfileScreen() {
                 accessibilityLabel={t("profile.articlesAndTips")}
                 leading={<RowIcon icon="book" tone="accent" />}
                 title={t("profile.articlesAndTips")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
             </Surface>
           </FadeInView>
@@ -611,7 +612,7 @@ export default function ProfileScreen() {
               accessibilityLabel={t("profile.photoPickGallery")}
               leading={<RowIcon icon="image" tone="soft" />}
               title={photoBusy ? t("profile.photoProcessing") : t("profile.photoPickGallery")}
-              trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+              trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
             />
             <ListRow
               last={!user?.photoUrl}
@@ -619,7 +620,7 @@ export default function ProfileScreen() {
               accessibilityLabel={t("profile.photoTakeCamera")}
               leading={<RowIcon icon="camera" tone="accent" />}
               title={t("profile.photoTakeCamera")}
-              trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+              trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
             />
             {user?.photoUrl && (
               <ListRow
@@ -628,7 +629,7 @@ export default function ProfileScreen() {
                 accessibilityLabel={t("profile.photoRemove")}
                 leading={<RowIcon icon="trash" tone="plain" />}
                 title={t("profile.photoRemove")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
             )}
           </Surface>
@@ -685,7 +686,7 @@ export default function ProfileScreen() {
 
             {saveSuccess && (
               <View className="p-3 mb-4 bg-primary-light rounded-2xl items-center flex-row justify-center gap-x-2">
-                <LineIcon name="check" size={16} color="#0e7a52" strokeWidth={2.4} />
+                <LineIcon name="check" size={16} color={colors.primary} strokeWidth={2.4} />
                 <AppText weight="bold" className="text-xs text-primary-text">
                   {t("profile.editSuccessBanner")}
                 </AppText>
@@ -701,6 +702,8 @@ export default function ProfileScreen() {
                 value={editName}
                 onChangeText={setEditName}
                 placeholder={t("profile.fullName")}
+                placeholderTextColor={colors.placeholder}
+                keyboardAppearance={colors.keyboardAppearance}
                 editable={!isSaving}
                 className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                 style={{ fontFamily: "Urbanist-SemiBold", fontSize: 15, includeFontPadding: false }}
@@ -781,6 +784,8 @@ export default function ProfileScreen() {
                   onChangeText={setEditWeight}
                   keyboardType="numeric"
                   placeholder="65"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
                   editable={!isSaving}
                   className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                   style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
@@ -797,6 +802,8 @@ export default function ProfileScreen() {
                   onChangeText={setEditTargetWeight}
                   keyboardType="numeric"
                   placeholder="60"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
                   editable={!isSaving}
                   className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                   style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
@@ -813,6 +820,8 @@ export default function ProfileScreen() {
                   onChangeText={setEditHeight}
                   keyboardType="numeric"
                   placeholder="170"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
                   editable={!isSaving}
                   className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3 text-ink text-base"
                   style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
@@ -851,6 +860,8 @@ export default function ProfileScreen() {
                     keyboardType="number-pad"
                     maxLength={2}
                     placeholder="15"
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
                     editable={!isSaving}
                     className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                     style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
@@ -868,6 +879,8 @@ export default function ProfileScreen() {
                     keyboardType="number-pad"
                     maxLength={4}
                     placeholder="2000"
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
                     editable={!isSaving}
                     className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
                     style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
@@ -920,7 +933,7 @@ export default function ProfileScreen() {
                     {formatNumber(currentKcal, language)} kcal
                   </AppText>
                 </View>
-                <LineIcon name="chevronRight" size={16} color="#52635a" />
+                <LineIcon name="chevronRight" size={16} color={colors.muted} />
                 <View className="flex-1 items-end">
                   <AppText weight="medium" className="text-[11.5px] text-muted">
                     {t("profile.targetNew")}

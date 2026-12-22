@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
@@ -81,7 +81,10 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#edf1ee"
+          "backgroundColor": "#edf1ee",
+          "dark": {
+            "backgroundColor": "#121615"
+          }
         }
       ],
       "react-native-health-connect",

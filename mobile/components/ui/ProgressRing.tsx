@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { AppText } from "./AppText";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import {
   AnimationEasings,
   MotionCurves,
@@ -42,14 +42,17 @@ export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
   progress,
   size = 124,
   strokeWidth = 10,
-  color = Colors.primary.DEFAULT,
-  backgroundColor = Colors.secondary.DEFAULT,
+  color,
+  backgroundColor,
   label = "Progress",
   showPercent = true,
   textColor,
   labelColor,
   children,
 }) => {
+  const { colors } = useTheme();
+  const resolvedColor = color ?? colors.primary;
+  const resolvedBg = backgroundColor ?? colors.macroTrack;
   const reduceMotion = Boolean(useReducedMotion());
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -136,7 +139,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={backgroundColor}
+            stroke={resolvedBg}
             strokeWidth={strokeWidth}
             fill="none"
           />
@@ -145,7 +148,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={color}
+            stroke={resolvedColor}
             strokeWidth={strokeWidth}
             strokeDasharray={`${circumference} ${circumference}`}
             animatedProps={animatedProps}
@@ -164,7 +167,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
             {showPercent && (
               <AppText
                 weight="black"
-                className={isCompact ? "text-base sm:text-lg" : "text-2xl"}
+                className={isCompact ? "text-base sm:text-lg text-ink" : "text-2xl text-ink"}
                 style={[
                   { fontVariant: ["tabular-nums"] },
                   textColor ? { color: textColor } : undefined,
@@ -176,7 +179,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
             {Boolean(label) && (
               <AppText
                 weight="medium"
-                className={isCompact ? "text-[9px]" : "text-xs mt-0.5"}
+                className={isCompact ? "text-[9px] text-muted" : "text-xs mt-0.5 text-muted"}
                 style={labelColor ? { color: labelColor } : undefined}
               >
                 {label}

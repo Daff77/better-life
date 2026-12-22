@@ -12,6 +12,7 @@ import {
   AnimationEasings,
   AnimationScales,
 } from "@/constants/AnimationTokens";
+import { useTheme } from "@/components/ThemeProvider";
 
 export type TabIconType = "Home" | "Meals" | "Recipes" | "Profile";
 
@@ -30,6 +31,7 @@ export const AnimatedTabIcon: React.FC<AnimatedTabIconProps> = React.memo(({
   color,
   size = 22,
 }) => {
+  const { colors } = useTheme();
   const reduceMotion = Boolean(useReducedMotion());
   const scale = useSharedValue(
     reduceMotion ? 1 : focused ? AnimationScales.activeTab : 1
@@ -73,7 +75,7 @@ export const AnimatedTabIcon: React.FC<AnimatedTabIconProps> = React.memo(({
     [reduceMotion]
   );
 
-  const iconColor = typeof color === "string" ? color : focused ? "#0e7a52" : "#94a3b8";
+  const iconColor = typeof color === "string" ? color : focused ? colors.primaryText : colors.iconMuted;
 
   const renderIconSvg = () => {
     switch (name) {

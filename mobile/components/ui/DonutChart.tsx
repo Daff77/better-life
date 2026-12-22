@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
+import { useTheme } from "@/components/ThemeProvider";
 import { MotionCurves, MotionDurations } from "@/constants/AnimationTokens";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -136,11 +137,13 @@ export const DonutChart: React.FC<DonutChartProps> = React.memo(({
   total,
   size = 132,
   strokeWidth = 14,
-  trackColor = "#dfe6e1",
+  trackColor,
   gap = 2.5,
   children,
   accessibilityLabel,
 }) => {
+  const { colors } = useTheme();
+  const resolvedTrackColor = trackColor ?? colors.macroTrack;
   const reduceMotion = Boolean(useReducedMotion());
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -208,7 +211,7 @@ export const DonutChart: React.FC<DonutChartProps> = React.memo(({
       accessibilityLabel={accessibilityLabel}
     >
       <Svg width={size} height={size} style={SVG_ROTATE_STYLE}>
-        <Circle cx={center} cy={center} r={radius} stroke={trackColor} strokeWidth={strokeWidth} fill="none" />
+        <Circle cx={center} cy={center} r={radius} stroke={resolvedTrackColor} strokeWidth={strokeWidth} fill="none" />
         {arcs.map((arc) => (
           <DonutArc
             key={arc.key}

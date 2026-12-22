@@ -111,10 +111,10 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
       variant="dialog"
       showHandle={false}
       accessibilityLabel={t("googleAuth.title")}
-      contentClassName="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl border border-neutral-border"
+      contentClassName="bg-card rounded-3xl p-6 w-full max-w-md shadow-2xl border border-neutral-border"
     >
       <View className="items-center mb-4">
-        <View className="w-14 h-14 rounded-full bg-white shadow-sm border border-neutral-border items-center justify-center mb-2.5">
+        <View className="w-14 h-14 rounded-full bg-card-2 shadow-sm border border-neutral-border items-center justify-center mb-2.5">
           <IconRenderer name="Google" size={28} />
         </View>
         <AppText weight="bold" className="text-xl text-neutral-dark text-center">

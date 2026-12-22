@@ -1,4 +1,3 @@
-import { Colors } from "@/constants/DesignTokens";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -39,6 +38,7 @@ import {
   LineIcon,
   SkeletonPulse,
 } from "@/components/ui";
+import { useTheme } from "@/components/ThemeProvider";
 import { MotionCurves, MotionDurations } from "@/constants/AnimationTokens";
 import { Mascot } from "@/components/ui/Mascot";
 import { useAnalyticsStore } from "@/stores/useAnalyticsStore";
@@ -177,6 +177,7 @@ const AnimatedTimingFill: React.FC<{
 export default function AnalyticsScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
+  const { colors, isDark } = useTheme();
 
   const isPremium = useSubscriptionStore((state) => state.isPremium);
   const personalization = useOnboardingStore((state) => state.personalization);
@@ -321,7 +322,7 @@ export default function AnalyticsScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("analytics.reduceWeightA11y")}
                 >
-                  <LineIcon name="minus" size={16} color="#121a16" />
+                  <LineIcon name="minus" size={16} color={colors.ink} />
                 </PressableScale>
                 <PressableScale
                   onPress={() => handleAdjustWeight(0.5)}
@@ -330,7 +331,7 @@ export default function AnalyticsScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("analytics.increaseWeightA11y")}
                 >
-                  <LineIcon name="plus" size={16} color="#0e7a52" />
+                  <LineIcon name="plus" size={16} color={colors.primary} />
                 </PressableScale>
               </View>
             </View>
@@ -465,7 +466,7 @@ export default function AnalyticsScreen() {
                 last={idx === consumedHistory.length - 1}
                 left={
                   <RowIcon tone="green">
-                    <LineIcon name="utensils" size={15} color="#0e7a52" />
+                    <LineIcon name="utensils" size={15} color={colors.primary} />
                   </RowIcon>
                 }
                 title={item.title}
@@ -541,7 +542,7 @@ export default function AnalyticsScreen() {
   // If user does not have Premium entitlement, display Monitoring overview + clean Vialo upgrade gate
   if (!isPremium) {
     return (
-      <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]" testID="analytics-screen-locked">
+      <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas" testID="analytics-screen-locked">
         <Header
           onBack={() => router.back()}
           title={t("analytics.title")}
@@ -556,8 +557,8 @@ export default function AnalyticsScreen() {
             <RefreshControl
               refreshing={isRefreshing}
               onRefresh={() => void handleRefresh()}
-              tintColor="#0e7a52"
-              colors={["#0e7a52"]}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
             />
           }
         >
@@ -568,24 +569,39 @@ export default function AnalyticsScreen() {
               <View className="flex-row items-start justify-between gap-3">
                 <View className="flex-1 min-w-0">
                   <View className="flex-row items-center gap-2 mb-2">
-                    <View className="w-9 h-9 rounded-full bg-[#1b1406]/10 items-center justify-center">
-                      <LineIcon name="crown" size={18} color="#1b1406" />
+                    <View
+                      className="w-9 h-9 rounded-full items-center justify-center"
+                      style={{
+                        backgroundColor: isDark
+                          ? "rgba(246, 200, 110, 0.14)"
+                          : "rgba(27, 20, 6, 0.1)",
+                      }}
+                    >
+                      <LineIcon name="crown" size={18} color={colors.blockAmberFg} />
                     </View>
-                    <AppText weight="bold" className="text-xs uppercase tracking-wider text-[#1b1406]/75">
+                    <AppText
+                      weight="bold"
+                      className="text-xs uppercase tracking-wider"
+                      style={{ color: colors.blockAmberSub }}
+                    >
                       {t("analytics.premiumEyebrow")}
                     </AppText>
                   </View>
                   <AppText
                     weight="semibold"
-                    className="text-2xl text-[#1b1406] mb-1.5"
-                    style={{ letterSpacing: -0.5 }}
+                    className="text-2xl mb-1.5"
+                    style={{ letterSpacing: -0.5, color: colors.blockAmberFg }}
                   >
                     {t("analytics.premiumHeadline")}
                   </AppText>
                 </View>
                 <Mascot pose="focus" size={56} />
               </View>
-              <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-4">
+              <AppText
+                weight="regular"
+                className="text-xs leading-relaxed mb-4"
+                style={{ color: colors.blockAmberSub }}
+              >
                 {t("analytics.premiumDesc")}
               </AppText>
               <View className="self-start">
@@ -606,7 +622,7 @@ export default function AnalyticsScreen() {
                 first
                 left={
                   <RowIcon tone="green">
-                    <LineIcon name="chart" size={16} color="#0e7a52" />
+                    <LineIcon name="chart" size={16} color={colors.primary} />
                   </RowIcon>
                 }
                 title={t("analytics.featTrends")}
@@ -614,7 +630,7 @@ export default function AnalyticsScreen() {
               <ListRow
                 left={
                   <RowIcon tone="amber">
-                    <LineIcon name="flame" size={16} color="#946000" />
+                    <LineIcon name="flame" size={16} color={colors.warn} />
                   </RowIcon>
                 }
                 title={t("analytics.featMacros")}
@@ -623,7 +639,7 @@ export default function AnalyticsScreen() {
                 last
                 left={
                   <RowIcon tone="soft">
-                    <LineIcon name="wallet" size={16} color="#121a16" />
+                    <LineIcon name="wallet" size={16} color={colors.ink} />
                   </RowIcon>
                 }
                 title={t("analytics.featSpending")}
@@ -647,7 +663,7 @@ export default function AnalyticsScreen() {
   const isWithinTarget = Math.abs(delta) <= targetCalories * 0.1;
 
   return (
-    <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]" testID="analytics-screen">
+    <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas" testID="analytics-screen">
       <Header
         onBack={() => router.back()}
         title={t("analytics.title")}
@@ -656,7 +672,7 @@ export default function AnalyticsScreen() {
             onPress={() => fetchAnalytics()}
             accessibilityLabel={t("analytics.refreshA11y")}
           >
-            <LineIcon name="refresh" size={16} color="#121a16" />
+            <LineIcon name="refresh" size={16} color={colors.ink} />
           </RingButton>
         }
       />
@@ -669,8 +685,8 @@ export default function AnalyticsScreen() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={() => void handleRefresh()}
-            tintColor="#0e7a52"
-            colors={["#0e7a52"]}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
       >
@@ -714,6 +730,8 @@ export default function AnalyticsScreen() {
                   value={customStartInput}
                   onChangeText={setCustomStartInput}
                   placeholder="2026-11-10"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
                   className="min-h-[44px] h-11 px-3 rounded-[12px] bg-card-2 border border-line text-ink text-[16px]"
                   style={{ fontFamily: "Urbanist-SemiBold" }}
                 />
@@ -726,6 +744,8 @@ export default function AnalyticsScreen() {
                   value={customEndInput}
                   onChangeText={setCustomEndInput}
                   placeholder="2026-11-18"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
                   className="min-h-[44px] h-11 px-3 rounded-[12px] bg-card-2 border border-line text-ink text-[16px]"
                   style={{ fontFamily: "Urbanist-SemiBold" }}
                 />
@@ -741,10 +761,10 @@ export default function AnalyticsScreen() {
         )}
 
         {exportNotice && (
-          <Surface className="mb-4 py-3 px-4 bg-[#e2f2ec] border-[#bfe0d2]">
+          <Surface className="mb-4 py-3 px-4 bg-good-soft border-selected-line">
             <View className="flex-row items-center gap-2">
-              <LineIcon name="check" size={15} color="#0e7a52" />
-              <AppText weight="semibold" className="text-xs text-[#0e7a52] flex-1">
+              <LineIcon name="check" size={15} color={colors.good} />
+              <AppText weight="semibold" className="text-xs text-good flex-1">
                 {exportNotice}
               </AppText>
             </View>
@@ -769,13 +789,13 @@ export default function AnalyticsScreen() {
           </View>
         ) : error ? (
           <Surface className="py-10 items-center justify-center">
-            <View className="w-11 h-11 rounded-2xl bg-[#fde9e7] items-center justify-center mb-3">
-              <LineIcon name="alert" size={20} color="#b92d26" />
+            <View className="w-11 h-11 rounded-2xl bg-bad-soft items-center justify-center mb-3">
+              <LineIcon name="alert" size={20} color={colors.bad} />
             </View>
-            <AppText weight="bold" className="text-sm text-[#b92d26] mb-1">
+            <AppText weight="bold" className="text-sm text-bad mb-1">
               {t("analytics.loadFailedTitle")}
             </AppText>
-            <AppText weight="regular" className="text-xs text-[#56605a] text-center mb-4 max-w-xs">
+            <AppText weight="regular" className="text-xs text-muted text-center mb-4 max-w-xs">
               {error}
             </AppText>
             <PillButton
@@ -806,12 +826,12 @@ export default function AnalyticsScreen() {
                     formatter={(v) => formatNumber(Math.round(v), language)}
                     duration={420}
                     weight="semibold"
-                    className="text-3xl sm:text-4xl text-[#121a16]"
+                    className="text-3xl sm:text-4xl text-ink"
                     style={{ fontVariant: ["tabular-nums"], letterSpacing: -1.1 }}
                   />
                   <AppText
                     weight="regular"
-                    className="text-sm text-[#56605a]"
+                    className="text-sm text-muted"
                     style={{ fontVariant: ["tabular-nums"] }}
                   >
                     {t("analytics.perDaySuffix", { target: formatNumber(targetCalories, language) })}
@@ -822,35 +842,55 @@ export default function AnalyticsScreen() {
                 <View className="flex-col sm:flex-row gap-3">
                   <ColorBlock tone="green" className="flex-1">
                     <View className="flex-row items-center justify-between mb-1.5">
-                      <AppText weight="semibold" className="text-[11px] uppercase tracking-wider text-white/75">
+                      <AppText
+                        weight="semibold"
+                        className="text-[11px] uppercase tracking-wider"
+                        style={{ color: colors.blockGreenSub }}
+                      >
                         {t("analytics.adherenceScore")}
                       </AppText>
-                      <LineIcon name="target" size={15} color="#ffffff" />
+                      <LineIcon name="target" size={15} color={colors.blockGreenFg} />
                     </View>
                     <AnimatedNumber
                       value={analyticsData?.summary.adherenceScore ?? 0}
                       formatter={(v) => `${Math.round(v)}%`}
                       duration={420}
                       weight="semibold"
-                      className="text-2xl text-white"
-                      style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.6 }}
+                      className="text-2xl"
+                      style={{
+                        color: colors.blockGreenFg,
+                        fontVariant: ["tabular-nums"],
+                        letterSpacing: -0.6,
+                      }}
                     />
-                    <AppText weight="regular" className="text-[11px] text-white/80 mt-0.5">
+                    <AppText
+                      weight="regular"
+                      className="text-[11px] mt-0.5"
+                      style={{ color: colors.blockGreenSub }}
+                    >
                       {t("analytics.adherenceCalibrated")}
                     </AppText>
                   </ColorBlock>
 
                   <ColorBlock tone="amber" className="flex-1">
                     <View className="flex-row items-center justify-between mb-1.5">
-                      <AppText weight="semibold" className="text-[11px] uppercase tracking-wider text-[#1b1406]/75">
+                      <AppText
+                        weight="semibold"
+                        className="text-[11px] uppercase tracking-wider"
+                        style={{ color: colors.blockAmberSub }}
+                      >
                         {t("analytics.fiberIntake")}
                       </AppText>
-                      <LineIcon name="leaf" size={15} color="#1b1406" />
+                      <LineIcon name="leaf" size={15} color={colors.blockAmberFg} />
                     </View>
                     <AppText
                       weight="semibold"
-                      className="text-xl text-[#1b1406]"
-                      style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.5 }}
+                      className="text-xl"
+                      style={{
+                        color: colors.blockAmberFg,
+                        fontVariant: ["tabular-nums"],
+                        letterSpacing: -0.5,
+                      }}
                     >
                       {analyticsData?.summary.fiberScore === "Optimal"
                         ? t("analytics.fiberOptimal")
@@ -858,29 +898,41 @@ export default function AnalyticsScreen() {
                         ? t("analytics.fiberNeedsImprovement")
                         : analyticsData?.summary.fiberScore || t("analytics.adherence.no_data")}
                     </AppText>
-                    <AppText weight="regular" className="text-[11px] text-[#1b1406]/80 mt-0.5">
+                    <AppText
+                      weight="regular"
+                      className="text-[11px] mt-0.5"
+                      style={{ color: colors.blockAmberSub }}
+                    >
                       {t("analytics.fiberStandard")}
                     </AppText>
                   </ColorBlock>
 
                   <ColorBlock tone="mint" className="flex-1">
                     <View className="flex-row items-center justify-between mb-1.5">
-                      <AppText weight="semibold" className="text-[11px] uppercase tracking-wider text-primary-text">
+                      <AppText
+                        weight="semibold"
+                        className="text-[11px] uppercase tracking-wider"
+                        style={{ color: colors.blockMintSub }}
+                      >
                         {t("analytics.loggedDaysTitle")}
                       </AppText>
-                      <LineIcon name="calendar" size={15} color={Colors.primary.text} />
+                      <LineIcon name="calendar" size={15} color={colors.blockMintFg} />
                     </View>
                     <AppText
                       weight="semibold"
-                      className="text-2xl text-primary-dark"
-                      style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.6 }}
+                      className="text-2xl"
+                      style={{
+                        color: colors.blockMintFg,
+                        fontVariant: ["tabular-nums"],
+                        letterSpacing: -0.6,
+                      }}
                     >
                       {analyticsData?.consistency.loggedDaysCount} / {analyticsData?.consistency.totalDaysInRange}
                     </AppText>
                     <AppText
                       weight="regular"
-                      className="text-[11px] text-primary-text mt-0.5"
-                      style={{ fontVariant: ["tabular-nums"] }}
+                      className="text-[11px] mt-0.5"
+                      style={{ color: colors.blockMintSub, fontVariant: ["tabular-nums"] }}
                     >
                       {t("analytics.dataCoveragePct", { pct: analyticsData?.consistency.dataCoveragePercentage ?? 0 })}
                     </AppText>
@@ -896,11 +948,11 @@ export default function AnalyticsScreen() {
                   title={t("analytics.trendTitle")}
                   subtitle={t("analytics.trendSubtitle")}
                   right={
-                    <View className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fdf3d6] border border-[#f3d48a]">
-                      <View className="w-2.5 h-0.5 bg-[#946000]" />
+                    <View className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-full bg-warn-soft border border-warn/30">
+                      <View className="w-2.5 h-0.5 bg-warn" />
                       <AppText
                         weight="semibold"
-                        className="text-[11px] text-[#946000]"
+                        className="text-[11px] text-warn"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
                         {t("analytics.targetLineBadge", { target: formatNumber(targetCalories, language) })}
@@ -937,8 +989,9 @@ export default function AnalyticsScreen() {
                           bottom: 28 + step * 140,
                           left: 0,
                           right: 0,
+                          borderBottomColor: colors.analytics.gridLine,
                         }}
-                        className="absolute h-[1px] border-b border-dashed border-[#e6eae7] z-0"
+                        className="absolute h-[1px] border-b border-dashed z-0"
                       />
                     ))}
 
@@ -948,8 +1001,9 @@ export default function AnalyticsScreen() {
                         bottom: 28 + (targetCalories / maxCaloriesInTrend) * 140,
                         left: 0,
                         right: 0,
+                        borderBottomColor: colors.macroCarbs,
                       }}
-                      className="absolute h-[1px] border-b border-dashed border-[#f3b23c] z-0"
+                      className="absolute h-[1px] border-b border-dashed z-0"
                     />
 
                     {dailyTrends.map((pt, barIdx) => {
@@ -959,12 +1013,12 @@ export default function AnalyticsScreen() {
                         : 6;
 
                       const barColor = !pt.hasData
-                        ? "#dfe6e1"
+                        ? colors.analytics.noData
                         : pt.adherenceStatus === "on_target"
-                        ? "#0e7a52"
+                        ? colors.analytics.onTarget
                         : pt.adherenceStatus === "over_target"
-                        ? "#f3b23c"
-                        : "#285c9c";
+                        ? colors.macroCarbs
+                        : colors.macroFiber;
 
                       return (
                         <PressableScale
@@ -980,7 +1034,7 @@ export default function AnalyticsScreen() {
                             <View className="absolute -top-5 px-2 py-0.5 rounded-full bg-primary items-center justify-center z-20">
                               <AppText
                                 weight="bold"
-                                className="text-[10px] text-white"
+                                className="text-[10px] text-on-primary"
                                 style={{ fontVariant: ["tabular-nums"] }}
                               >
                                 {pt.calories}
@@ -990,7 +1044,7 @@ export default function AnalyticsScreen() {
 
                           {/* Vialo .bars__track ghost column + .bars__fill */}
                           <View
-                            className={`w-full h-full rounded-[10px] bg-[#f0f4f1] overflow-hidden justify-end ${
+                            className={`w-full h-full rounded-[10px] bg-card-2 overflow-hidden justify-end ${
                               isSelected ? "border-2 border-primary" : "border border-line"
                             }`}
                           >
@@ -1022,28 +1076,40 @@ export default function AnalyticsScreen() {
                 </View>
 
                 {/* Legend */}
-                <View className="w-full flex-row flex-wrap gap-x-4 gap-y-2 pt-4 mt-2 border-t border-[#e6eae7]">
+                <View className="w-full flex-row flex-wrap gap-x-4 gap-y-2 pt-4 mt-2 border-t border-line">
                   <View className="flex-row items-center gap-1.5">
-                    <View className="w-2.5 h-2.5 rounded-[3px] bg-[#0e7a52] flex-shrink-0" />
-                    <AppText weight="medium" className="text-xs text-[#56605a]">
+                    <View
+                      className="w-2.5 h-2.5 rounded-[3px] flex-shrink-0"
+                      style={{ backgroundColor: colors.analytics.onTarget }}
+                    />
+                    <AppText weight="medium" className="text-xs text-muted">
                       {t("analytics.legendOnTarget")}
                     </AppText>
                   </View>
                   <View className="flex-row items-center gap-1.5">
-                    <View className="w-2.5 h-2.5 rounded-[3px] bg-[#285c9c] flex-shrink-0" />
-                    <AppText weight="medium" className="text-xs text-[#56605a]">
+                    <View
+                      className="w-2.5 h-2.5 rounded-[3px] flex-shrink-0"
+                      style={{ backgroundColor: colors.macroFiber }}
+                    />
+                    <AppText weight="medium" className="text-xs text-muted">
                       {t("analytics.legendUnderTarget")}
                     </AppText>
                   </View>
                   <View className="flex-row items-center gap-1.5">
-                    <View className="w-2.5 h-2.5 rounded-[3px] bg-[#f3b23c] flex-shrink-0" />
-                    <AppText weight="medium" className="text-xs text-[#56605a]">
+                    <View
+                      className="w-2.5 h-2.5 rounded-[3px] flex-shrink-0"
+                      style={{ backgroundColor: colors.macroCarbs }}
+                    />
+                    <AppText weight="medium" className="text-xs text-muted">
                       {t("analytics.legendOverTarget")}
                     </AppText>
                   </View>
                   <View className="flex-row items-center gap-1.5">
-                    <View className="w-2.5 h-2.5 rounded-[3px] bg-[#dfe6e1] flex-shrink-0" />
-                    <AppText weight="medium" className="text-xs text-[#56605a]">
+                    <View
+                      className="w-2.5 h-2.5 rounded-[3px] flex-shrink-0"
+                      style={{ backgroundColor: colors.analytics.noData }}
+                    />
+                    <AppText weight="medium" className="text-xs text-muted">
                       {t("analytics.legendNoData")}
                     </AppText>
                   </View>
@@ -1089,15 +1155,15 @@ export default function AnalyticsScreen() {
                             {row.map((m) => (
                               <View
                                 key={m.label}
-                                className="flex-1 min-w-0 p-3 rounded-[14px] bg-[#f0f4f1] border border-[#e6eae7]"
+                                className="flex-1 min-w-0 p-3 rounded-[14px] bg-card-2 border border-line"
                               >
-                                <AppText weight="medium" className="text-[11px] text-[#56605a]">
+                                <AppText weight="medium" className="text-[11px] text-muted">
                                   {m.label}
                                 </AppText>
                                 <AppText
                                   weight="semibold"
                                   className={`text-sm mt-0.5 ${
-                                    m.accent ? "text-[#0e7a52]" : "text-[#121a16]"
+                                    m.accent ? "text-primary" : "text-ink"
                                   }`}
                                   style={{ fontVariant: ["tabular-nums"] }}
                                 >
@@ -1111,7 +1177,7 @@ export default function AnalyticsScreen() {
 
                       {/* Meal entries logged for this day */}
                       <View>
-                        <AppText weight="semibold" className="text-xs text-[#56605a] mb-1">
+                        <AppText weight="semibold" className="text-xs text-muted mb-1">
                           {t("analytics.dayMealsCount", { count: selectedPoint.meals.length })}
                         </AppText>
                         {selectedPoint.meals.map((meal, idx) => (
@@ -1121,7 +1187,7 @@ export default function AnalyticsScreen() {
                             last={idx === selectedPoint.meals.length - 1}
                             left={
                               <RowIcon tone="green">
-                                <LineIcon name="utensils" size={15} color="#0e7a52" />
+                                <LineIcon name="utensils" size={15} color={colors.primary} />
                               </RowIcon>
                             }
                             title={meal.name}
@@ -1130,7 +1196,7 @@ export default function AnalyticsScreen() {
                               <View className="items-end">
                                 <AppText
                                   weight="semibold"
-                                  className="text-[13px] text-[#121a16]"
+                                  className="text-[13px] text-ink"
                                   style={{ fontVariant: ["tabular-nums"] }}
                                 >
                                   {meal.calories} kcal
@@ -1138,7 +1204,7 @@ export default function AnalyticsScreen() {
                                 {meal.estimatedCostIdr ? (
                                   <AppText
                                     weight="regular"
-                                    className="text-[11px] text-[#56605a]"
+                                    className="text-[11px] text-muted"
                                     style={{ fontVariant: ["tabular-nums"] }}
                                   >
                                     {formatIdr(meal.estimatedCostIdr)}
@@ -1151,11 +1217,11 @@ export default function AnalyticsScreen() {
                       </View>
                     </View>
                   ) : (
-                    <View className="py-6 items-center justify-center bg-[#f0f4f1] rounded-[16px] border border-[#e6eae7] px-4">
-                      <AppText weight="semibold" className="text-sm text-[#121a16] mb-1">
+                    <View className="py-6 items-center justify-center bg-card-2 rounded-[16px] border border-line px-4">
+                      <AppText weight="semibold" className="text-sm text-ink mb-1">
                         {t("analytics.dayNoLogsTitle")}
                       </AppText>
-                      <AppText weight="regular" className="text-xs text-[#56605a] text-center max-w-xs leading-relaxed">
+                      <AppText weight="regular" className="text-xs text-muted text-center max-w-xs leading-relaxed">
                         {t("analytics.dayNoLogsDesc")}
                       </AppText>
                     </View>
@@ -1178,17 +1244,17 @@ export default function AnalyticsScreen() {
                   segments={[
                     {
                       value: analyticsData?.macroDistribution.proteinPercentage || 25,
-                      color: "#0e7a52",
+                      color: colors.macroProtein,
                       label: t("macro.protein"),
                     },
                     {
                       value: analyticsData?.macroDistribution.carbsPercentage || 50,
-                      color: "#f3b23c",
+                      color: colors.macroCarbs,
                       label: t("macro.carbs"),
                     },
                     {
                       value: analyticsData?.macroDistribution.fatPercentage || 25,
-                      color: Colors.macros.fat,
+                      color: colors.macroFat,
                       label: t("macro.fat"),
                     },
                   ]}
@@ -1201,26 +1267,26 @@ export default function AnalyticsScreen() {
                       pct: analyticsData?.macroDistribution.proteinPercentage || 0,
                       actual: formatGrams(analyticsData?.macroDistribution.grams.protein || 0),
                       target: formatGrams(analyticsData?.macroDistribution.targetGrams.protein || 0),
-                      dotColor: "#0e7a52",
+                      dotColor: colors.macroProtein,
                     },
                     {
                       label: t("macro.carbsFull"),
                       pct: analyticsData?.macroDistribution.carbsPercentage || 0,
                       actual: formatGrams(analyticsData?.macroDistribution.grams.carbs || 0),
                       target: formatGrams(analyticsData?.macroDistribution.targetGrams.carbs || 0),
-                      dotColor: "#f3b23c",
+                      dotColor: colors.macroCarbs,
                     },
                     {
                       label: t("macro.fatHealthy"),
                       pct: analyticsData?.macroDistribution.fatPercentage || 0,
                       actual: formatGrams(analyticsData?.macroDistribution.grams.fat || 0),
                       target: formatGrams(analyticsData?.macroDistribution.targetGrams.fat || 0),
-                      dotColor: Colors.macros.fat,
+                      dotColor: colors.macroFat,
                     },
                   ].map((m) => (
                     <View
                       key={m.label}
-                      className="flex-1 p-3.5 rounded-[16px] bg-[#f0f4f1] border border-[#e6eae7]"
+                      className="flex-1 p-3.5 rounded-[16px] bg-card-2 border border-line"
                     >
                       <View className="flex-row items-center justify-between mb-1.5">
                         <View className="flex-row items-center gap-1.5">
@@ -1228,13 +1294,13 @@ export default function AnalyticsScreen() {
                             style={{ backgroundColor: m.dotColor }}
                             className="w-2.5 h-2.5 rounded-[3px]"
                           />
-                          <AppText weight="semibold" className="text-xs text-[#121a16]">
+                          <AppText weight="semibold" className="text-xs text-ink">
                             {m.label}
                           </AppText>
                         </View>
                         <AppText
                           weight="bold"
-                          className="text-xs text-[#56605a]"
+                          className="text-xs text-muted"
                           style={{ fontVariant: ["tabular-nums"] }}
                         >
                           {m.pct}%
@@ -1242,14 +1308,14 @@ export default function AnalyticsScreen() {
                       </View>
                       <AppText
                         weight="semibold"
-                        className="text-lg text-[#121a16]"
+                        className="text-lg text-ink"
                         style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.4 }}
                       >
                         {m.actual}
                       </AppText>
                       <AppText
                         weight="regular"
-                        className="text-[11px] text-[#56605a] mt-0.5"
+                        className="text-[11px] text-muted mt-0.5"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
                         {t("analytics.dailyTargetItem", { target: m.target })}
@@ -1271,36 +1337,36 @@ export default function AnalyticsScreen() {
                   />
 
                   <View className="flex-row gap-3 mb-4">
-                    <View className="flex-1 p-3.5 rounded-[16px] bg-[#f0f4f1] border border-[#e6eae7]">
-                      <AppText weight="medium" className="text-[11px] text-[#56605a]">
+                    <View className="flex-1 p-3.5 rounded-[16px] bg-card-2 border border-line">
+                      <AppText weight="medium" className="text-[11px] text-muted">
                         {t("analytics.activeStreak")}
                       </AppText>
                       <AppText
                         weight="semibold"
-                        className="text-xl text-[#0e7a52] mt-0.5"
+                        className="text-xl text-primary mt-0.5"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
                         {t("common.daysCount", { count: analyticsData?.consistency.currentStreakDays ?? 0 })}
                       </AppText>
-                      <AppText weight="regular" className="text-[11px] text-[#56605a] mt-0.5">
+                      <AppText weight="regular" className="text-[11px] text-muted mt-0.5">
                         {t("analytics.consecutiveLogs")}
                       </AppText>
                     </View>
 
-                    <View className="flex-1 p-3.5 rounded-[16px] bg-[#f0f4f1] border border-[#e6eae7]">
-                      <AppText weight="medium" className="text-[11px] text-[#56605a]">
+                    <View className="flex-1 p-3.5 rounded-[16px] bg-card-2 border border-line">
+                      <AppText weight="medium" className="text-[11px] text-muted">
                         {t("analytics.avgSessions")}
                       </AppText>
                       <AppText
                         weight="semibold"
-                        className="text-xl text-[#121a16] mt-0.5"
+                        className="text-xl text-ink mt-0.5"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
                         {t("analytics.sessionsPerDay", { count: analyticsData?.consistency.averageMealsPerLoggedDay ?? 0 })}
                       </AppText>
                       <AppText
                         weight="regular"
-                        className="text-[11px] text-[#56605a] mt-0.5"
+                        className="text-[11px] text-muted mt-0.5"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
                         {t("analytics.totalPortions", { count: analyticsData?.consistency.totalMealsLogged ?? 0 })}
@@ -1313,34 +1379,34 @@ export default function AnalyticsScreen() {
                       {
                         label: t("meal.breakfast"),
                         pct: analyticsData?.consistency.mealTimingDistribution.breakfastPercentage || 0,
-                        color: "#f3b23c",
+                        color: colors.macroCarbs,
                       },
                       {
                         label: t("meal.lunch"),
                         pct: analyticsData?.consistency.mealTimingDistribution.lunchPercentage || 0,
-                        color: "#0e7a52",
+                        color: colors.macroProtein,
                       },
                       {
                         label: t("meal.dinner"),
                         pct: analyticsData?.consistency.mealTimingDistribution.dinnerPercentage || 0,
-                        color: "#285c9c",
+                        color: colors.macroFiber,
                       },
                       {
                         label: t("meal.snack"),
                         pct: analyticsData?.consistency.mealTimingDistribution.snacksPercentage || 0,
-                        color: "#9575bb",
+                        color: colors.macroFat,
                       },
                     ].map((s) => (
                       <View key={s.label} className="flex-row items-center justify-between gap-3">
-                        <AppText weight="medium" className="text-xs text-[#121a16] w-24">
+                        <AppText weight="medium" className="text-xs text-ink w-24">
                           {s.label}
                         </AppText>
-                        <View className="flex-1 h-2 rounded-full bg-[#f0f4f1] overflow-hidden border border-[#e6eae7]">
+                        <View className="flex-1 h-2 rounded-full bg-card-2 overflow-hidden border border-line">
                           <AnimatedTimingFill targetPct={s.pct} color={s.color} />
                         </View>
                         <AppText
                           weight="semibold"
-                          className="text-xs text-[#56605a] w-10 text-right"
+                          className="text-xs text-muted w-10 text-right"
                           style={{ fontVariant: ["tabular-nums"] }}
                         >
                           {s.pct}%
@@ -1367,7 +1433,7 @@ export default function AnalyticsScreen() {
                     first
                     left={
                       <RowIcon tone="green">
-                        <LineIcon name="wallet" size={16} color="#0e7a52" />
+                        <LineIcon name="wallet" size={16} color={colors.primary} />
                       </RowIcon>
                     }
                     title={t("analytics.spendingTotalTitle")}
@@ -1384,7 +1450,7 @@ export default function AnalyticsScreen() {
                     right={
                       <AppText
                         weight="semibold"
-                        className="text-sm text-[#0e7a52]"
+                        className="text-sm text-primary"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
                         {formatIdr(analyticsData?.spending.totalEstimatedCostIdr || 0)}
@@ -1394,14 +1460,14 @@ export default function AnalyticsScreen() {
                   <ListRow
                     left={
                       <RowIcon tone="amber">
-                        <LineIcon name="calendar" size={16} color="#946000" />
+                        <LineIcon name="calendar" size={16} color={colors.warn} />
                       </RowIcon>
                     }
                     title={t("analytics.spendingDailyTitle")}
                     right={
                       <AppText
                         weight="semibold"
-                        className="text-sm text-[#121a16]"
+                        className="text-sm text-ink"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
                         {formatIdr(analyticsData?.spending.averageDailyCostIdr || 0)}
@@ -1412,14 +1478,14 @@ export default function AnalyticsScreen() {
                     last
                     left={
                       <RowIcon tone="soft">
-                        <LineIcon name="utensils" size={16} color="#121a16" />
+                        <LineIcon name="utensils" size={16} color={colors.ink} />
                       </RowIcon>
                     }
                     title={t("analytics.spendingPerMealTitle")}
                     right={
                       <AppText
                         weight="semibold"
-                        className="text-sm text-[#121a16]"
+                        className="text-sm text-ink"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
                         {formatIdr(analyticsData?.spending.averageCostPerMealIdr || 0)}
@@ -1435,11 +1501,11 @@ export default function AnalyticsScreen() {
               <CardHead
                 title={t("analytics.summaryGuideTitle")}
               />
-              <AppText weight="regular" className="text-[13px] text-[#2e3a33] leading-relaxed mb-3">
+              <AppText weight="regular" className="text-[13px] text-ink-2 leading-relaxed mb-3">
                 {analyticsData?.narrative}
               </AppText>
 
-              <View className="pt-2 border-t border-[#e6eae7]">
+              <View className="pt-2 border-t border-line">
                 {analyticsData?.insights.map((insight, idx) => (
                   <ListRow
                     key={idx}
@@ -1447,7 +1513,7 @@ export default function AnalyticsScreen() {
                     last={idx === (analyticsData?.insights.length || 1) - 1}
                     left={
                       <RowIcon tone="green">
-                        <LineIcon name="sparkle" size={15} color="#0e7a52" />
+                        <LineIcon name="sparkle" size={15} color={colors.primary} />
                       </RowIcon>
                     }
                     title={insight}
@@ -1455,8 +1521,8 @@ export default function AnalyticsScreen() {
                 ))}
               </View>
 
-              <View className="mt-3 pt-3 border-t border-[#e6eae7]">
-                <AppText weight="regular" className="text-[11px] text-[#56605a] text-center">
+              <View className="mt-3 pt-3 border-t border-line">
+                <AppText weight="regular" className="text-[11px] text-muted text-center">
                   {t("analytics.disclaimer")}
                 </AppText>
               </View>

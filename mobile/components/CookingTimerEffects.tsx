@@ -6,7 +6,7 @@ import { FadeInView } from "./ui/FadeInView";
 import { LineIcon } from "./ui/LineIcon";
 import { Mascot } from "./ui/Mascot";
 import { PressableScale } from "./ui/PressableScale";
-import { FLOAT_SHADOW } from "./ui/Surface";
+import { useTheme } from "@/components/ThemeProvider";
 import { MOCK_RECIPES } from "@/data/mockRecipes";
 import { getCookingTimerDisplayLabel } from "@/lib/cookingTimer";
 import { useTranslation } from "@/lib/i18n";
@@ -33,16 +33,17 @@ const OVERLAY_CONTAINER_STYLE: ViewStyle = {
   pointerEvents: "box-none",
 };
 
-const BANNER_CARD_STYLE: ViewStyle = {
-  boxShadow: FLOAT_SHADOW,
-};
-
 /**
  * Global foreground/background cooking timer reconciler and completion banner presenter.
  */
 export function CookingTimerEffects(): React.ReactElement | null {
   const router = useRouter();
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
+  const bannerCardStyle = useMemo<ViewStyle>(
+    () => ({ boxShadow: colors.floatShadow } as ViewStyle),
+    [colors.floatShadow]
+  );
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const timers = useCookingTimerStore((state) => state.timers);
   const isHydrated = useCookingTimerStore((state) => state.isHydrated);
@@ -209,7 +210,7 @@ export function CookingTimerEffects(): React.ReactElement | null {
         <View
           accessibilityLiveRegion="polite"
           className="bg-card border border-primary/25 rounded-[22px] px-3.5 py-2.5 flex-row items-center gap-2.5"
-          style={BANNER_CARD_STYLE}
+          style={bannerCardStyle}
         >
           <View className="w-10 h-10 rounded-full bg-primary-light items-center justify-center flex-shrink-0 overflow-hidden">
             <Mascot pose="chef" size={38} />
@@ -231,7 +232,7 @@ export function CookingTimerEffects(): React.ReactElement | null {
             accessibilityRole="button"
             accessibilityLabel={t("cooking.alert.openRecipe")}
           >
-            <AppText weight="semibold" className="text-[12.5px] text-white">
+            <AppText weight="semibold" className="text-[12.5px] text-on-primary">
               {t("cooking.alert.openRecipe")}
             </AppText>
           </PressableScale>
@@ -243,7 +244,7 @@ export function CookingTimerEffects(): React.ReactElement | null {
             accessibilityRole="button"
             accessibilityLabel={t("cooking.alert.dismissA11y")}
           >
-            <LineIcon name="close" size={16} color="#56605a" />
+            <LineIcon name="close" size={16} color={colors.muted} />
           </PressableScale>
         </View>
       </FadeInView>

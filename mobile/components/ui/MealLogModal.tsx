@@ -28,9 +28,9 @@ import { AppText } from "./AppText";
 import { ModalSheet } from "./ModalSheet";
 import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
-import { RingButton, PillButton, MixBar, StatusPill, SURFACE_SHADOW } from "./Surface";
+import { RingButton, PillButton, MixBar, StatusPill } from "./Surface";
+import { useTheme } from "@/components/ThemeProvider";
 import { getMealLogImage } from "@/constants/Assets";
-import { Colors } from "@/constants/DesignTokens";
 import { mealLabel } from "@/constants/MealLabels";
 import type { FoodItem } from "@/data/mockRecipes";
 import { favoriteToFoodItem, useFavoritesStore } from "@/stores/useFavoritesStore";
@@ -53,7 +53,6 @@ const MEAL_TYPE_ROWS: JournalCategory[][] = [
   ["Breakfast", "Lunch"],
   ["Dinner", "Snack"],
 ];
-const MACRO = Colors.macros;
 const tnum = { fontVariant: ["tabular-nums" as const] };
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
@@ -227,6 +226,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
   onSuccess,
 }) => {
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
@@ -402,10 +402,10 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
     Math.round((currentMeal.nutrition?.fiberGrams ?? 0) * calorieRatio * quantity * 10) / 10;
 
   const macroItems = [
-    { key: "p", label: t("macro.protein"), grams: scaledProtein, color: MACRO.protein },
-    { key: "c", label: t("macro.carbs"), grams: scaledCarbs, color: MACRO.carbs },
-    { key: "f", label: t("macro.fat"), grams: scaledFat, color: MACRO.fat },
-    { key: "fb", label: t("macro.fiber"), grams: scaledFiber, color: MACRO.fiber },
+    { key: "p", label: t("macro.protein"), grams: scaledProtein, color: colors.macroProtein },
+    { key: "c", label: t("macro.carbs"), grams: scaledCarbs, color: colors.macroCarbs },
+    { key: "f", label: t("macro.fat"), grams: scaledFat, color: colors.macroFat },
+    { key: "fb", label: t("macro.fiber"), grams: scaledFiber, color: colors.macroFiber },
   ];
 
   const isFormValid =
@@ -526,7 +526,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
       variant="sheet"
       accessibilityLabel={t("mealModal.titleToday")}
       contentClassName="w-full max-w-[480px] bg-card rounded-t-[26px] sm:rounded-[26px] border-t sm:border border-line overflow-hidden"
-      contentStyle={SURFACE_SHADOW ? ({ boxShadow: SURFACE_SHADOW } as ViewStyle) : undefined}
+      contentStyle={{ boxShadow: colors.surfaceShadow } as ViewStyle}
     >
       <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
         {/* Header */}
@@ -557,7 +557,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
               {confirmation ? (
                 <View accessibilityLiveRegion="polite" className="my-5 p-6 rounded-[20px] bg-primary-light items-center justify-center">
                   <View className="w-12 h-12 rounded-full bg-primary items-center justify-center mb-3">
-                    <MealCheck size={22} color="#ffffff" strokeWidth={2.4} />
+                    <MealCheck size={22} color={colors.onPrimary} strokeWidth={2.4} />
                   </View>
                   <AppText weight="bold" className="text-[17px] text-primary-text">
                     {t("mealModal.loggedIn", {
@@ -583,7 +583,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                       accessibilityRole="alert"
                       className="p-3 bg-warn-soft border border-warn/20 rounded-2xl flex-row items-start gap-2"
                     >
-                      <LineIcon name="alert" size={15} color="#8f4e00" />
+                      <LineIcon name="alert" size={15} color={colors.warn} />
                       <AppText weight="medium" className="text-xs text-warn flex-1 leading-relaxed">
                         {nutritionNotice}
                       </AppText>
@@ -644,7 +644,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                             : t("mealModal.typeCustomA11y")
                         }
                       >
-                        <LineIcon name="edit" size={12} color="#0e7a52" strokeWidth={2} />
+                        <LineIcon name="edit" size={12} color={colors.primaryText} strokeWidth={2} />
                         <AppText weight="semibold" className="text-[12px] text-primary-text">
                           {isCustomMode
                             ? t("mealModal.pickFromList")
@@ -782,7 +782,8 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                               value={customTitle}
                               onChangeText={setCustomTitle}
                               placeholder={t("mealModal.customNamePlaceholder")}
-                              placeholderTextColor="#8c9690"
+                              placeholderTextColor={colors.placeholder}
+                              keyboardAppearance={colors.keyboardAppearance}
                               className="h-11 px-3 rounded-[12px] bg-card border border-line text-[16px] text-ink"
                               style={{ fontFamily: "Urbanist-SemiBold" }}
                             />
@@ -796,7 +797,8 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                               onChangeText={setCustomCaloriesInput}
                               keyboardType="numeric"
                               placeholder="250"
-                              placeholderTextColor="#8c9690"
+                              placeholderTextColor={colors.placeholder}
+                              keyboardAppearance={colors.keyboardAppearance}
                               className="h-11 px-3 rounded-[12px] bg-card border border-line text-[16px] text-ink"
                               style={[{ fontFamily: "Urbanist-Bold" }, tnum]}
                             />
@@ -863,7 +865,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           <LineIcon
                             name="minus"
                             size={15}
-                            color={quantity <= 0.5 ? "#9aa39e" : "#121a16"}
+                            color={quantity <= 0.5 ? colors.iconMuted : colors.ink}
                             strokeWidth={2.2}
                           />
                         </MealPressable>
@@ -890,7 +892,7 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                           <LineIcon
                             name="plus"
                             size={15}
-                            color={quantity >= 10 ? "#9aa39e" : "#121a16"}
+                            color={quantity >= 10 ? colors.iconMuted : colors.ink}
                             strokeWidth={2.2}
                           />
                         </MealPressable>
@@ -934,12 +936,12 @@ export const MealLogModal: React.FC<MealLogModalProps> = React.memo(({
                                 <AppText
                                   weight="semibold"
                                   numberOfLines={2}
-                                  className={`text-[13px] flex-1 ${isSelected ? "text-primary-dark" : "text-ink"}`}
+                                  className={`text-[13px] flex-1 ${isSelected ? "text-primary-text" : "text-ink"}`}
                                 >
                                   {label}
                                 </AppText>
                                 {isSelected && (
-                                  <MealCheck size={14} color={Colors.primary.dark} strokeWidth={2.3} />
+                                  <MealCheck size={14} color={colors.primaryText} strokeWidth={2.3} />
                                 )}
                               </MealPressable>
                             );

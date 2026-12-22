@@ -18,10 +18,12 @@ import { Mascot } from "@/components/ui/Mascot";
 import { API_BASE_URL } from "@/lib/api/config";
 import { showAlert } from "@/lib/confirm";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 export default function HelpScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const appVersion = Constants.expoConfig?.version || "1.0.0";
   const publicDeletionUrl = API_BASE_URL.replace(/\/api\/?$/i, "") + "/hapus-akun";
   const [openFaqId, setOpenFaqId] = useState<string | null>("faq1");
@@ -157,7 +159,7 @@ export default function HelpScreen() {
                           transform: [{ rotate: isOpen ? "180deg" : "0deg" }],
                         }}
                       >
-                        <LineIcon name="chevronDown" size={18} color="#7d8781" />
+                        <LineIcon name="chevronDown" size={18} color={colors.iconMuted} />
                       </View>
                     </PressableScale>
                     {isOpen && (
@@ -196,7 +198,7 @@ export default function HelpScreen() {
                 leading={<RowIcon icon="mail" tone="accent" />}
                 title="support@betterlife.id"
                 caption={t("help.supportHours")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
               <ListRow
                 last

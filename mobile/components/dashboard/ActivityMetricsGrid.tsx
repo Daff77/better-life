@@ -8,8 +8,8 @@ import {
   AnimatedNumber,
   LineIcon,
   LineIconName,
-  SURFACE_SHADOW,
 } from "@/components/ui";
+import { useTheme } from "@/components/ThemeProvider";
 import { useActivityStats, useAddWaterMutation } from "@/hooks/useActivityQuery";
 import { ActivityStats } from "@/lib/schemas";
 import { MAX_WATER_GLASSES } from "@/lib/activityDomain";
@@ -17,7 +17,6 @@ import { useStepTrackerStore } from "@/stores/useStepTrackerStore";
 import { formatNumber, useTranslation } from "@/lib/i18n";
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
-const CARD_SHADOW_STYLE: ViewStyle = { boxShadow: SURFACE_SHADOW } as ViewStyle;
 const NUMBER_STYLE_COMPACT = [tnum, { letterSpacing: -0.6, lineHeight: 22 }];
 const NUMBER_STYLE_REGULAR = [tnum, { letterSpacing: -0.6, lineHeight: 25 }];
 
@@ -76,7 +75,12 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
     onPress,
   }) => {
     const { language } = useTranslation();
+    const { colors } = useTheme();
     const fmt = useCallback((n: number) => formatNumber(n, language), [language]);
+    const cardShadowStyle = useMemo<ViewStyle>(
+      () => ({ boxShadow: colors.surfaceShadow } as ViewStyle),
+      [colors.surfaceShadow]
+    );
     const badgeBgStyle = useMemo(() => ({ backgroundColor: trackColor }), [trackColor]);
     const addBadgeBgStyle = useMemo(() => ({ backgroundColor: color }), [color]);
     const percentStyle = useMemo(() => [tnum, { color }], [color]);
@@ -89,7 +93,7 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
         className={`flex-1 min-w-0 bg-card border border-line rounded-[20px] ${
           isUltraCompact ? "p-3" : "p-3.5"
         }`}
-        style={CARD_SHADOW_STYLE}
+        style={cardShadowStyle}
         accessibilityRole="button"
         accessibilityLabel={`${title}: ${numericValue}${unit ? ` ${unit}` : ""}, ${caption}${
           hasAddAction ? `, ${actionLabel}` : ""
@@ -113,9 +117,9 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
               pointerEvents="none"
             >
               {showConfirmation ? (
-                <MealCheck size={15} color="#ffffff" strokeWidth={2.5} />
+                <MealCheck size={15} color={colors.onPrimary} strokeWidth={2.5} />
               ) : (
-                <LineIcon name="plus" size={12} color="#ffffff" strokeWidth={2.5} />
+                <LineIcon name="plus" size={12} color={colors.onPrimary} strokeWidth={2.5} />
               )}
             </View>
           )}
@@ -184,6 +188,7 @@ const CaloriesMetricCard = React.memo<CaloriesMetricCardProps>(
   ({ isUltraCompact, isOver, targetCalories, remainingCalories, clampedCaloriePct }) => {
     const router = useRouter();
     const { language, t } = useTranslation();
+    const { colors, isDark } = useTheme();
     const handlePress = useCallback(() => {
       router.push("/(app)/analytics");
     }, [router]);
@@ -195,8 +200,8 @@ const CaloriesMetricCard = React.memo<CaloriesMetricCardProps>(
         numericValue={Math.abs(remainingCalories)}
         unit="kcal"
         progress={clampedCaloriePct}
-        color={isOver ? "#b91c1c" : "#e04f38"}
-        trackColor={isOver ? "#fde2e2" : "#fde8e3"}
+        color={isDark ? (isOver ? colors.bad : "#F4836E") : isOver ? "#b91c1c" : "#e04f38"}
+        trackColor={isDark ? (isOver ? colors.badSoft : "#3A211C") : isOver ? "#fde2e2" : "#fde8e3"}
         icon="flame"
         isUltraCompact={isUltraCompact}
         onPress={handlePress}
@@ -218,6 +223,7 @@ const MealsMetricCard = React.memo<MealsMetricCardProps>(
   ({ isUltraCompact, filledSlotsCount, entryCount, mealsPct }) => {
     const router = useRouter();
     const { t } = useTranslation();
+    const { colors, isDark } = useTheme();
     const handlePress = useCallback(() => {
       router.push("/(app)/(tabs)/meals");
     }, [router]);
@@ -229,8 +235,8 @@ const MealsMetricCard = React.memo<MealsMetricCardProps>(
         numericValue={entryCount}
         unit={t("home.metrics.mealsUnit")}
         progress={mealsPct}
-        color="#d98218"
-        trackColor="#f7ecd8"
+        color={isDark ? colors.warn : "#d98218"}
+        trackColor={isDark ? colors.warnSoft : "#f7ecd8"}
         icon="utensils"
         isUltraCompact={isUltraCompact}
         onPress={handlePress}
@@ -244,6 +250,7 @@ MealsMetricCard.displayName = "MealsMetricCard";
 const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompact }) => {
   const router = useRouter();
   const { language, t } = useTranslation();
+  const { colors, isDark } = useTheme();
   const activity = useActivityStats(selectStepsSummary);
   const trackingStatus = useStepTrackerStore((s) => s.status);
 
@@ -268,8 +275,8 @@ const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
       numericValue={steps}
       unit=""
       progress={stepsPct}
-      color="#0e7a52"
-      trackColor="#dfece5"
+      color={isDark ? colors.primary : "#0e7a52"}
+      trackColor={isDark ? colors.selected : "#dfece5"}
       icon="steps"
       isUltraCompact={isUltraCompact}
       onPress={handlePress}
@@ -281,6 +288,7 @@ StepsMetricCard.displayName = "StepsMetricCard";
 
 const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompact }) => {
   const { t } = useTranslation();
+  const { colors, isDark } = useTheme();
   const activity = useActivityStats(selectWaterSummary);
   const addWaterMutation = useAddWaterMutation();
   const [confirmed, setConfirmed] = React.useState(false);
@@ -317,8 +325,8 @@ const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
       numericValue={waterGlasses}
       unit={t("home.metrics.waterUnit")}
       progress={waterPct}
-      color="#1e6f9f"
-      trackColor="#dfeaf2"
+      color={isDark ? colors.info : "#1e6f9f"}
+      trackColor={isDark ? colors.infoSoft : "#dfeaf2"}
       icon="droplet"
       isUltraCompact={isUltraCompact}
       hasAddAction={!atLimit}

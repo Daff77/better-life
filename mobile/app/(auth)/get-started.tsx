@@ -3,6 +3,7 @@ import { View, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { AppText, Button, FadeInView, FlowScreen, LineIcon, LineIconName } from "@/components/ui";
 import { BrandImages } from "@/constants/Assets";
+import { useTheme } from "@/components/ThemeProvider";
 import { useTranslation } from "@/lib/i18n";
 
 const FACT_ITEMS: Array<{
@@ -19,6 +20,7 @@ const WORDMARK_STYLE = { width: 132, height: 42 } as const;
 
 export default function GetStartedScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { t } = useTranslation();
   const { height } = useWindowDimensions();
   const compact = height < 720;
@@ -102,7 +104,7 @@ export default function GetStartedScreen() {
               className={`flex-row items-center gap-3.5 ${shortScreen ? "py-2" : "py-3"} ${i < FACT_ITEMS.length - 1 ? "border-b border-line" : ""}`}
             >
               <View className="w-9 h-9 rounded-full bg-primary-light items-center justify-center">
-                <LineIcon name={f.icon} size={18} color="#0b6b47" />
+                <LineIcon name={f.icon} size={18} color={colors.primaryText} />
               </View>
               <AppText weight="semibold" className="text-[14.5px] text-ink flex-1">
                 {t(f.textKey)}

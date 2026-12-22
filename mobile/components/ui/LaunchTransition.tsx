@@ -11,20 +11,19 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 
-const emerald = Colors.primary.DEFAULT;
 const timelineEnd = 1080;
 const playbackDurationMs = 1300;
 
 // Both halves of the supplied sprout share a pivot at the top of the stem.
-function Leaf({ right = false }: { right?: boolean }) {
+function Leaf({ right = false, color }: { right?: boolean; color: string }) {
   return (
     <Svg width={100} height={100} viewBox="0 0 240 240">
       <Path
         transform={right ? "translate(240 0) scale(-1 1)" : undefined}
         d="M120 122 C108 83 78 100 57 77 C60 138 111 111 120 153"
-        stroke={emerald}
+        stroke={color}
         strokeWidth={10}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -44,6 +43,7 @@ function Glint({ size }: { size: number }) {
 
 /** A single UI-thread timeline, mounted over the first route on Android only. */
 export function LaunchTransition({ onReady }: { onReady: () => void }) {
+  const { colors } = useTheme();
   const reduced = useReducedMotion();
   const [laidOut, setLaidOut] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -103,37 +103,36 @@ export function LaunchTransition({ onReady }: { onReady: () => void }) {
   if (reduced || finished) return null;
   return (
     <Animated.View
-      style={[StyleSheet.absoluteFill, styles.overlay, overlay]}
+      style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: colors.canvas }, overlay]}
       onLayout={() => setLaidOut(true)}
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
     >
       <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={() => setFinished(true)} />
       <Animated.View pointerEvents="none" style={[styles.mark, mark]}>
-        <View style={styles.stem} />
-        <Animated.View style={[styles.leaf, left]}><Leaf /></Animated.View>
-        <Animated.View style={[styles.leaf, right]}><Leaf right /></Animated.View>
-        <Animated.View style={[styles.seed, seed]} />
+        <View style={[styles.stem, { backgroundColor: colors.primary }]} />
+        <Animated.View style={[styles.leaf, left]}><Leaf color={colors.primary} /></Animated.View>
+        <Animated.View style={[styles.leaf, right]}><Leaf right color={colors.primary} /></Animated.View>
+        <Animated.View style={[styles.seed, seed, { backgroundColor: colors.primary }]} />
         <Animated.View style={[StyleSheet.absoluteFill, light]}>
           <View style={styles.sun}><Glint size={13} /></View>
           <View style={styles.star}><Glint size={8} /></View>
         </Animated.View>
       </Animated.View>
-      <Animated.Text pointerEvents="none" maxFontSizeMultiplier={1.4} style={[styles.name, name]}>
-        Better<Text style={styles.life}> Life</Text>
+      <Animated.Text pointerEvents="none" maxFontSizeMultiplier={1.4} style={[styles.name, { color: colors.ink }, name]}>
+        Better<Text style={{ color: colors.primary }}> Life</Text>
       </Animated.Text>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { alignItems: "center", justifyContent: "center", backgroundColor: "#edf1ee", zIndex: 10 },
+  overlay: { alignItems: "center", justifyContent: "center", zIndex: 10 },
   mark: { width: 100, height: 100 },
   leaf: { ...StyleSheet.absoluteFill, transformOrigin: "50% 64%" },
-  stem: { position: "absolute", top: 62, left: 48, width: 4, height: 11, borderRadius: 2, backgroundColor: emerald },
-  seed: { position: "absolute", top: 27, left: 45, width: 10, height: 10, borderRadius: 5, backgroundColor: emerald },
+  stem: { position: "absolute", top: 62, left: 48, width: 4, height: 11, borderRadius: 2 },
+  seed: { position: "absolute", top: 27, left: 45, width: 10, height: 10, borderRadius: 5 },
   sun: { position: "absolute", right: 15, top: 11 },
   star: { position: "absolute", left: 8, top: 19 },
-  name: { position: "absolute", top: "50%", marginTop: 23, color: Colors.neutral.dark, fontFamily: "Urbanist-Bold", fontSize: 30, letterSpacing: -1 },
-  life: { color: emerald },
+  name: { position: "absolute", top: "50%", marginTop: 23, fontFamily: "Urbanist-Bold", fontSize: 30, letterSpacing: -1 },
 });

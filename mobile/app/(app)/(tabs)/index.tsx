@@ -59,7 +59,7 @@ import {
 } from "@/hooks/useActivityQuery";
 import { ActivityMetricsGrid } from "@/components/dashboard/ActivityMetricsGrid";
 import { MealPressable } from "@/components/ui/MealFeedback";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import { MealCategoryIllustrations, MealLogImages, getMealLogImage } from "@/constants/Assets";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
 import type { FoodItem } from "@/lib/schemas";
@@ -71,7 +71,6 @@ import { confirmDestructive, showAlert } from "@/lib/confirm";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
 import { formatNumber, getLocaleTag, useTranslation, type AppLanguage } from "@/lib/i18n";
 
-const MACRO = Colors.macros;
 const tnum = { fontVariant: ["tabular-nums" as const] };
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
 const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
@@ -119,6 +118,7 @@ function formatJournalDateLabel(dateKey: string, language: AppLanguage): string 
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { language, t } = useTranslation();
   const { width, fontScale } = useWindowDimensions();
@@ -285,7 +285,7 @@ export default function HomeScreen() {
         icon: "sunrise",
         legacyIcon: "Breakfast",
         illustration: MealCategoryIllustrations.Breakfast,
-        accentBg: "#fff3da",
+        accentBg: isDark ? colors.categories.breakfast.bg : "#fff3da",
       },
       {
         id: "Lunch",
@@ -294,7 +294,7 @@ export default function HomeScreen() {
         icon: "sun",
         legacyIcon: "Lunch",
         illustration: MealCategoryIllustrations.Lunch,
-        accentBg: "#e5f5eb",
+        accentBg: isDark ? colors.categories.lunch.bg : "#e5f5eb",
       },
       {
         id: "Dinner",
@@ -303,7 +303,7 @@ export default function HomeScreen() {
         icon: "moon",
         legacyIcon: "Dinner",
         illustration: MealCategoryIllustrations.Dinner,
-        accentBg: "#edf0fa",
+        accentBg: isDark ? colors.categories.dinner.bg : "#edf0fa",
       },
       {
         id: "Snack",
@@ -312,10 +312,10 @@ export default function HomeScreen() {
         icon: "apple",
         legacyIcon: "Snacks",
         illustration: MealCategoryIllustrations.Snacks,
-        accentBg: "#f0f5df",
+        accentBg: isDark ? colors.categories.snack.bg : "#f0f5df",
       },
     ],
-    [t]
+    [t, colors, isDark]
   );
 
   const groupedJournal = useMemo(() => {
@@ -469,7 +469,7 @@ export default function HomeScreen() {
             accessibilityLabel={t("home.photoCalorieA11y")}
             accessibilityHint={t("home.photoCalorieHint")}
           >
-            <LineIcon name="camera" size={23} color={Colors.primary.text} strokeWidth={1.9} />
+            <LineIcon name="camera" size={23} color={colors.primaryText} strokeWidth={1.9} />
           </MealPressable>
           <MealPressable
             onPress={() => router.push("/(app)/(tabs)/meals")}
@@ -478,7 +478,7 @@ export default function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel={t("home.logMealA11y")}
           >
-            <LineIcon name="plus" size={18} color="#ffffff" strokeWidth={2.3} />
+            <LineIcon name="plus" size={18} color={colors.onPrimary} strokeWidth={2.3} />
           </MealPressable>
 
           {!hasDesktopNav && (
@@ -525,7 +525,11 @@ export default function HomeScreen() {
             <AppText weight="semibold" className="text-[14.5px] text-ink mt-0.5">
               {adaptiveInsight.title}
             </AppText>
-            <AppText weight="regular" className="text-xs text-[#755325] mt-0.5 leading-relaxed">
+            <AppText
+              weight="regular"
+              className="text-xs mt-0.5 leading-relaxed"
+              style={{ color: colors.blockAmberSub }}
+            >
               {adaptiveInsight.message}
             </AppText>
           </View>
@@ -569,9 +573,9 @@ export default function HomeScreen() {
 
   const renderEnergy = () => {
     const macroRows = [
-      { key: "p", label: t("macro.protein"), value: aggregates.totalProteinGrams, target: targetProtein, pct: proteinPct, color: MACRO.protein },
-      { key: "c", label: t("macro.carbs"), value: aggregates.totalCarbsGrams, target: targetCarbs, pct: carbsPct, color: MACRO.carbs },
-      { key: "f", label: t("macro.fat"), value: aggregates.totalFatGrams, target: targetFat, pct: fatPct, color: MACRO.fat },
+      { key: "p", label: t("macro.protein"), value: aggregates.totalProteinGrams, target: targetProtein, pct: proteinPct, color: colors.macroProtein },
+      { key: "c", label: t("macro.carbs"), value: aggregates.totalCarbsGrams, target: targetCarbs, pct: carbsPct, color: colors.macroCarbs },
+      { key: "f", label: t("macro.fat"), value: aggregates.totalFatGrams, target: targetFat, pct: fatPct, color: colors.macroFat },
     ];
 
     return (
@@ -596,15 +600,15 @@ export default function HomeScreen() {
             size={128}
             strokeWidth={13}
             total={targetCalories}
-            trackColor={MACRO.track}
+            trackColor={colors.macroTrack}
             accessibilityLabel={t("home.donutA11y", {
               consumed: fmt(aggregates.totalConsumed),
               target: fmt(targetCalories),
             })}
             segments={[
-              { key: "p", value: kcalProtein, color: MACRO.protein },
-              { key: "c", value: kcalCarbs, color: MACRO.carbs },
-              { key: "f", value: kcalFat, color: MACRO.fat },
+              { key: "p", value: kcalProtein, color: colors.macroProtein },
+              { key: "c", value: kcalCarbs, color: colors.macroCarbs },
+              { key: "f", value: kcalFat, color: colors.macroFat },
             ]}
           >
             <AnimatedNumber
@@ -637,7 +641,7 @@ export default function HomeScreen() {
                     </AppText>
                   </AppText>
                 </View>
-                <ProgressBar progress={m.pct} color={m.color} backgroundColor={MACRO.track} height={5} />
+                <ProgressBar progress={m.pct} color={m.color} backgroundColor={colors.macroTrack} height={5} />
               </View>
             ))}
           </View>
@@ -701,8 +705,13 @@ export default function HomeScreen() {
           className={`mb-3.5 p-2 rounded-[16px] border flex-row items-center justify-between gap-2 flex-wrap ${
             isViewingToday
               ? "bg-card-2 border-line"
-              : "bg-warn-soft border-[#f3dfb8]"
+              : "bg-warn-soft"
           }`}
+          style={
+            isViewingToday
+              ? undefined
+              : { borderColor: isDark ? colors.categories.breakfast.border : "#f3dfb8" }
+          }
         >
           <View className="flex-row items-center gap-1.5 flex-1 min-w-[180px]">
             <PressableScale
@@ -713,14 +722,14 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={t("home.prevDayJournalA11y")}
             >
-              <LineIcon name="arrowLeft" size={16} color={Colors.primary.text} />
+              <LineIcon name="arrowLeft" size={16} color={colors.primaryText} />
             </PressableScale>
 
             <View className="flex-1 min-w-0 px-2">
               <AppText
                 weight="bold"
                 className={`text-[13px] ${
-                  isViewingToday ? "text-ink" : "text-[#8f4e00]"
+                  isViewingToday ? "text-ink" : "text-warn"
                 }`}
                 style={tnum}
               >
@@ -729,7 +738,7 @@ export default function HomeScreen() {
                   : t("home.historyChip", { date: selectedDateLabel })}
               </AppText>
               {!isViewingToday && (
-                <AppText weight="medium" className="text-[11px] text-[#8f4e00]">
+                <AppText weight="medium" className="text-[11px] text-warn">
                   {t("home.pastDateNote")}
                 </AppText>
               )}
@@ -750,7 +759,7 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={t("home.nextDayJournalA11y")}
             >
-              <LineIcon name="chevronRight" size={16} color={Colors.primary.text} />
+              <LineIcon name="chevronRight" size={16} color={colors.primaryText} />
             </PressableScale>
           </View>
 
@@ -762,7 +771,7 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={t("home.backToTodayA11y")}
             >
-              <AppText weight="semibold" className="text-[12px] text-white">
+              <AppText weight="semibold" className="text-[12px] text-on-primary">
                 {t("home.today")}
               </AppText>
             </PressableScale>
@@ -782,7 +791,7 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t("home.undoA11y")}
               >
-                <AppText weight="bold" className="text-xs text-white">
+                <AppText weight="bold" className="text-xs text-on-primary">
                   {t("home.undo")}
                 </AppText>
               </PressableScale>
@@ -792,7 +801,7 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t("home.dismissUndoA11y")}
               >
-                <LineIcon name="close" size={16} color={Colors.primary.text} />
+                <LineIcon name="close" size={16} color={colors.primaryText} />
               </PressableScale>
             </View>
           </View>
@@ -830,14 +839,22 @@ export default function HomeScreen() {
                         )}
                         <View
                           className="absolute top-2 left-2 w-6 h-6 rounded-full items-center justify-center"
-                          style={{ backgroundColor: "rgba(255, 255, 255, 0.92)" }}
+                          style={{
+                            backgroundColor: isDark
+                              ? "rgba(29, 36, 33, 0.88)"
+                              : "rgba(255, 255, 255, 0.92)",
+                          }}
                         >
-                          <LineIcon name={slot.icon} size={13} color={Colors.primary.text} />
+                          <LineIcon name={slot.icon} size={13} color={colors.primaryText} />
                         </View>
                         {has && (
                           <View
                             className="absolute top-2 right-2 px-2 py-0.5 rounded-full"
-                            style={{ backgroundColor: "rgba(251, 253, 252, 0.96)" }}
+                            style={{
+                              backgroundColor: isDark
+                                ? "rgba(29, 36, 33, 0.92)"
+                                : "rgba(251, 253, 252, 0.96)",
+                            }}
                           >
                             <AppText
                               weight="semibold"
@@ -877,9 +894,9 @@ export default function HomeScreen() {
                           className={`rounded-full items-center justify-center flex-shrink-0 ${
                             compactMealCards ? "w-[26px] h-[26px]" : "w-8 h-8"
                           }`}
-                          style={{ backgroundColor: Colors.primary.DEFAULT }}
+                          style={{ backgroundColor: colors.primary }}
                         >
-                          <LineIcon name="plus" size={15} color="#ffffff" strokeWidth={2.4} />
+                          <LineIcon name="plus" size={15} color={colors.onPrimary} strokeWidth={2.4} />
                         </View>
                       </View>
                     </MealPressable>
@@ -893,7 +910,8 @@ export default function HomeScreen() {
           <MealPressable
             onPress={() => handleOpenSlotLog("Drink", t("home.slot.drinkQuickTitle"), "Drinks")}
             pressedScale={0.985}
-            className="rounded-[18px] overflow-hidden bg-[#fff0e8] flex-row items-center p-2.5 pr-3"
+            className="rounded-[18px] overflow-hidden flex-row items-center p-2.5 pr-3"
+            style={{ backgroundColor: isDark ? colors.categories.drink.bg : "#fff0e8" }}
             accessibilityRole="button"
             accessibilityLabel={t("meal.drink")}
           >
@@ -930,9 +948,9 @@ export default function HomeScreen() {
 
             <View
               className="w-8 h-8 rounded-full items-center justify-center flex-shrink-0"
-              style={{ backgroundColor: Colors.primary.DEFAULT }}
+              style={{ backgroundColor: colors.primary }}
             >
-              <LineIcon name="plus" size={15} color="#ffffff" strokeWidth={2.4} />
+              <LineIcon name="plus" size={15} color={colors.onPrimary} strokeWidth={2.4} />
             </View>
           </MealPressable>
         </View>
@@ -1137,7 +1155,7 @@ export default function HomeScreen() {
             trailing={
               <View className="flex-row items-center gap-2">
                 {row.premiumBadge && <StatusPill label="Premium" tone="warn" dot={false} />}
-                <LineIcon name="chevronRight" size={18} color="#7d8781" />
+                <LineIcon name="chevronRight" size={18} color={colors.iconMuted} />
               </View>
             }
           />
@@ -1209,8 +1227,8 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={isRefreshingHome}
             onRefresh={() => void handleRefreshHome()}
-            tintColor="#0e7a52"
-            colors={["#0e7a52"]}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
         contentContainerStyle={{ paddingTop: hasDesktopNav ? 8 : 16, paddingBottom: hasDesktopNav ? 56 : 120 }}
@@ -1316,6 +1334,8 @@ export default function HomeScreen() {
                     value={editTitle}
                     onChangeText={setEditTitle}
                     placeholder={t("home.foodNamePlaceholder")}
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
                     className="h-11 px-3.5 rounded-[14px] bg-card-2 border border-line text-ink text-sm"
                     style={{ fontFamily: "Urbanist-SemiBold" }}
                   />
@@ -1340,7 +1360,7 @@ export default function HomeScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={t("home.decreaseServingA11y")}
                     >
-                      <LineIcon name="minus" size={15} color={Colors.primary.text} />
+                      <LineIcon name="minus" size={15} color={colors.primaryText} />
                     </PressableScale>
                     <AppText weight="bold" className="text-[15px] text-ink min-w-[46px] text-center" style={tnum}>
                       {editQuantity}x
@@ -1353,7 +1373,7 @@ export default function HomeScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={t("home.increaseServingA11y")}
                     >
-                      <LineIcon name="plus" size={15} color={Colors.primary.text} />
+                      <LineIcon name="plus" size={15} color={colors.primaryText} />
                     </PressableScale>
                   </View>
                 </View>

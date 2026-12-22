@@ -2,8 +2,176 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Better Life theme tokens (RGB triplets enable Tailwind/NativeWind opacity modifiers) */
+:root {
+  color-scheme: light;
+  --bl-canvas: 237 241 238;
+  --bl-card: 251 253 252;
+  --bl-card-2: 240 244 241;
+  --bl-ink: 32 56 46;
+  --bl-ink-2: 53 78 66;
+  --bl-muted: 86 96 90;
+  --bl-line: 230 234 231;
+  --bl-line-2: 213 219 215;
+  --bl-selected: 217 242 230;
+  --bl-selected-line: 153 212 184;
+  --bl-primary: 14 122 82;
+  --bl-primary-dark: 10 101 68;
+  --bl-primary-light: 224 237 230;
+  --bl-primary-text: 11 107 71;
+  --bl-on-primary: 255 255 255;
+  --bl-good: 18 113 79;
+  --bl-good-soft: 220 236 228;
+  --bl-bad: 179 48 27;
+  --bl-bad-soft: 246 224 219;
+  --bl-bad-solid: 179 48 27;
+  --bl-on-bad-solid: 255 255 255;
+  --bl-warn: 143 78 0;
+  --bl-warn-soft: 251 235 208;
+  --bl-info: 40 92 156;
+  --bl-info-soft: 224 232 243;
+  --bl-block-mist: 223 230 225;
+  --bl-block-amber: 243 178 60;
+  --bl-block-amber-bg: 255 240 207;
+  --bl-block-amber-fg: 82 55 23;
+  --bl-block-on-amber: 27 20 6;
+  --bl-block-mint: 217 242 230;
+  --bl-block-on-mint: 10 101 68;
+  --bl-accent-sage: 61 74 67;
+  --bl-accent-sage-dark: 46 58 51;
+  --bl-accent-amber: 143 78 0;
+  --bl-neutral-dark: 32 56 46;
+}
+
+/* NativeWind v4 compiles @media (prefers-color-scheme: dark) on :root into global
+ * rootVariables.dark on Android/iOS (including inside Modal portals). */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bl-canvas: 18 22 21;
+    --bl-card: 29 36 33;
+    --bl-card-2: 36 45 41;
+    --bl-ink: 240 245 242;
+    --bl-ink-2: 212 224 217;
+    --bl-muted: 163 179 170;
+    --bl-line: 48 60 54;
+    --bl-line-2: 60 75 68;
+    --bl-selected: 27 51 41;
+    --bl-selected-line: 46 106 82;
+    --bl-primary: 72 201 149;
+    --bl-primary-dark: 56 178 129;
+    --bl-primary-light: 27 51 41;
+    --bl-primary-text: 92 216 165;
+    --bl-on-primary: 11 25 20;
+    --bl-good: 82 209 156;
+    --bl-good-soft: 23 46 36;
+    --bl-bad: 242 139 125;
+    --bl-bad-soft: 54 29 26;
+    --bl-bad-solid: 184 58 40;
+    --bl-on-bad-solid: 255 255 255;
+    --bl-warn: 244 185 86;
+    --bl-warn-soft: 51 38 19;
+    --bl-info: 125 180 245;
+    --bl-info-soft: 25 41 61;
+    --bl-block-mist: 39 49 44;
+    --bl-block-amber: 243 178 60;
+    --bl-block-amber-bg: 51 40 20;
+    --bl-block-amber-fg: 246 200 110;
+    --bl-block-on-amber: 27 20 6;
+    --bl-block-mint: 27 51 41;
+    --bl-block-on-mint: 108 224 176;
+    --bl-accent-sage: 203 215 208;
+    --bl-accent-sage-dark: 240 245 242;
+    --bl-accent-amber: 244 185 86;
+    --bl-neutral-dark: 240 245 242;
+  }
+}
+
+/* Explicit web class overrides (placed after @media so user choice wins over OS setting). */
+.light {
+  color-scheme: light;
+  --bl-canvas: 237 241 238;
+  --bl-card: 251 253 252;
+  --bl-card-2: 240 244 241;
+  --bl-ink: 32 56 46;
+  --bl-ink-2: 53 78 66;
+  --bl-muted: 86 96 90;
+  --bl-line: 230 234 231;
+  --bl-line-2: 213 219 215;
+  --bl-selected: 217 242 230;
+  --bl-selected-line: 153 212 184;
+  --bl-primary: 14 122 82;
+  --bl-primary-dark: 10 101 68;
+  --bl-primary-light: 224 237 230;
+  --bl-primary-text: 11 107 71;
+  --bl-on-primary: 255 255 255;
+  --bl-good: 18 113 79;
+  --bl-good-soft: 220 236 228;
+  --bl-bad: 179 48 27;
+  --bl-bad-soft: 246 224 219;
+  --bl-bad-solid: 179 48 27;
+  --bl-on-bad-solid: 255 255 255;
+  --bl-warn: 143 78 0;
+  --bl-warn-soft: 251 235 208;
+  --bl-info: 40 92 156;
+  --bl-info-soft: 224 232 243;
+  --bl-block-mist: 223 230 225;
+  --bl-block-amber: 243 178 60;
+  --bl-block-amber-bg: 255 240 207;
+  --bl-block-amber-fg: 82 55 23;
+  --bl-block-on-amber: 27 20 6;
+  --bl-block-mint: 217 242 230;
+  --bl-block-on-mint: 10 101 68;
+  --bl-accent-sage: 61 74 67;
+  --bl-accent-sage-dark: 46 58 51;
+  --bl-accent-amber: 143 78 0;
+  --bl-neutral-dark: 32 56 46;
+}
+
+.dark {
+  color-scheme: dark;
+  --bl-canvas: 18 22 21;
+  --bl-card: 29 36 33;
+  --bl-card-2: 36 45 41;
+  --bl-ink: 240 245 242;
+  --bl-ink-2: 212 224 217;
+  --bl-muted: 163 179 170;
+  --bl-line: 48 60 54;
+  --bl-line-2: 60 75 68;
+  --bl-selected: 27 51 41;
+  --bl-selected-line: 46 106 82;
+  --bl-primary: 72 201 149;
+  --bl-primary-dark: 56 178 129;
+  --bl-primary-light: 27 51 41;
+  --bl-primary-text: 92 216 165;
+  --bl-on-primary: 11 25 20;
+  --bl-good: 82 209 156;
+  --bl-good-soft: 23 46 36;
+  --bl-bad: 242 139 125;
+  --bl-bad-soft: 54 29 26;
+  --bl-bad-solid: 184 58 40;
+  --bl-on-bad-solid: 255 255 255;
+  --bl-warn: 244 185 86;
+  --bl-warn-soft: 51 38 19;
+  --bl-info: 125 180 245;
+  --bl-info-soft: 25 41 61;
+  --bl-block-mist: 39 49 44;
+  --bl-block-amber: 243 178 60;
+  --bl-block-amber-bg: 51 40 20;
+  --bl-block-amber-fg: 246 200 110;
+  --bl-block-on-amber: 27 20 6;
+  --bl-block-mint: 27 51 41;
+  --bl-block-on-mint: 108 224 176;
+  --bl-accent-sage: 203 215 208;
+  --bl-accent-sage-dark: 240 245 242;
+  --bl-accent-amber: 244 185 86;
+  --bl-neutral-dark: 240 245 242;
+}
+
 /* Apple Design Typography & Font Smoothing */
 html, body {
+  background-color: rgb(var(--bl-canvas));
+  color: rgb(var(--bl-ink));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -39,16 +207,31 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 [role="link"]:focus-visible,
 a:focus-visible,
 button:focus-visible {
-  outline: 2px solid #0e7a52 !important;
+  outline: 2px solid rgb(var(--bl-primary)) !important;
   outline-offset: 2px !important;
 }
 
 input[class*="border"]:focus-visible,
 textarea[class*="border"]:focus-visible,
 select:focus-visible {
-  border-color: #0e7a52 !important;
-  outline: 2px solid #0e7a52 !important;
+  border-color: rgb(var(--bl-primary)) !important;
+  outline: 2px solid rgb(var(--bl-primary)) !important;
   outline-offset: 0px !important;
+}
+
+/* Web View Transitions API circular reveal for theme switching */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 /* Apple Design: Reduced Motion & Accessibility Overrides */
@@ -67,6 +250,3 @@ select:focus-visible {
     -webkit-backdrop-filter: none !important;
   }
 }
-
-
-

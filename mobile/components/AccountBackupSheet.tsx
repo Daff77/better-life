@@ -13,6 +13,7 @@ import {
   restoreAccountBackupJson,
 } from "@/lib/accountBackup";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 interface AccountBackupSheetProps {
   visible: boolean;
@@ -21,6 +22,7 @@ interface AccountBackupSheetProps {
 
 export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps) {
   const { t } = useTranslation();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const modalBottomPadding = Platform.OS === "web" ? 20 : Math.max(insets.bottom, 16);
 
@@ -158,10 +160,18 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
             {backupNotice && (
               <View
                 className={`p-3 rounded-2xl border ${
-                  backupNotice.tone === "ok"
-                    ? "bg-primary-light border-[#bfe0d2]"
-                    : "bg-bad-soft border-[#f5c2be]"
+                  backupNotice.tone === "ok" ? "bg-primary-light" : "bg-bad-soft"
                 }`}
+                style={{
+                  borderColor:
+                    backupNotice.tone === "ok"
+                      ? isDark
+                        ? colors.selectedLine
+                        : "#bfe0d2"
+                      : isDark
+                      ? "rgba(242, 139, 125, 0.35)"
+                      : "#f5c2be",
+                }}
               >
                 <AppText
                   weight="semibold"
@@ -210,7 +220,8 @@ export function AccountBackupSheet({ visible, onClose }: AccountBackupSheetProps
                 multiline
                 numberOfLines={7}
                 placeholder='{"schemaVersion": 1, "account": {"email": "..."}, ...}'
-                placeholderTextColor="#8c9690"
+                placeholderTextColor={colors.placeholder}
+                keyboardAppearance={colors.keyboardAppearance}
                 textAlignVertical="top"
                 className="w-full min-h-[140px] max-h-[220px] p-3 rounded-[16px] bg-card-2 border border-line text-ink text-xs"
                 style={{ fontFamily: "Urbanist-Medium" }}

@@ -13,10 +13,8 @@ import {
   syncChatHistoryToCloud,
 } from "@/lib/chatHistory";
 import { accountRevision } from "@/lib/accountScope";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import { useTranslation } from "@/lib/i18n";
-
-const green = Colors.primary.DEFAULT;
 
 function formatAssistantReply(reply: string) {
   const content = reply
@@ -41,6 +39,7 @@ type Props = { request: (path: string, body: unknown) => Promise<{ reply: string
 
 export function AssistantChat({ request }: Props) {
   const { t, localeTag } = useTranslation();
+  const { colors } = useTheme();
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -223,8 +222,8 @@ export function AssistantChat({ request }: Props) {
             style={actionStyle}
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <LineIcon name="clock" size={18} color={green} />
-              <AppText weight="semibold" style={{ color: green }}>
+              <LineIcon name="clock" size={18} color={colors.primary} />
+              <AppText weight="semibold" style={{ color: colors.primary }}>
                 {t("chat.historyBtn")}
               </AppText>
             </View>
@@ -243,8 +242,8 @@ export function AssistantChat({ request }: Props) {
           style={actionStyle}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <LineIcon name="plus" size={18} color={green} />
-            <AppText weight="semibold" style={{ color: green }}>
+            <LineIcon name="plus" size={18} color={colors.primary} />
+            <AppText weight="semibold" style={{ color: colors.primary }}>
               {t("chat.newBtn")}
             </AppText>
           </View>
@@ -268,14 +267,14 @@ export function AssistantChat({ request }: Props) {
         contentContainerStyle={{ paddingVertical: 16, gap: 18, flexGrow: 1 }}
         ListEmptyComponent={
           <View style={{ flex: 1, justifyContent: "center" }}>
-            {!ready && !error && <ActivityIndicator color={green} />}
+            {!ready && !error && <ActivityIndicator color={colors.primary} />}
             {ready && !messages.length && (
               <View style={{ flex: 1, justifyContent: "center", padding: 16, gap: 14 }}>
                 <Mascot pose="wave" size={96} />
-                <AppText weight="bold" style={{ fontSize: 26, color: Colors.neutral.dark }}>
+                <AppText weight="bold" style={{ fontSize: 26, color: colors.ink }}>
                   {t("chat.emptyTitle")}
                 </AppText>
-                <AppText style={{ color: Colors.neutral.muted, lineHeight: 22 }}>
+                <AppText style={{ color: colors.muted, lineHeight: 22 }}>
                   {t("chat.emptySubtitle")}
                 </AppText>
                 {[t("chat.prompt1"), t("chat.prompt2")].map(
@@ -289,11 +288,11 @@ export function AssistantChat({ request }: Props) {
                         justifyContent: "center",
                         padding: 14,
                         borderWidth: 1,
-                        borderColor: Colors.neutral.border,
+                        borderColor: colors.line2,
                         borderRadius: 16,
                       }}
                     >
-                      <AppText>{text}</AppText>
+                      <AppText style={{ color: colors.ink }}>{text}</AppText>
                     </Pressable>
                   )
                 )}
@@ -309,12 +308,12 @@ export function AssistantChat({ request }: Props) {
               gap: 5,
             }}
           >
-            <AppText style={{ fontSize: 12, color: Colors.neutral.muted, marginHorizontal: 5 }}>
+            <AppText style={{ fontSize: 12, color: colors.muted, marginHorizontal: 5 }}>
               {message.role === "user" ? t("chat.roleUser") : t("chat.roleAssistant")}
             </AppText>
             <View
               style={{
-                backgroundColor: message.role === "user" ? green : Colors.neutral.bgCard,
+                backgroundColor: message.role === "user" ? colors.primary : colors.card,
                 padding: 16,
                 borderRadius: 20,
                 borderBottomRightRadius: message.role === "user" ? 4 : 20,
@@ -324,7 +323,7 @@ export function AssistantChat({ request }: Props) {
               <AppText
                 selectable
                 style={{
-                  color: message.role === "user" ? Colors.neutral.white : Colors.neutral.dark,
+                  color: message.role === "user" ? colors.onPrimary : colors.ink,
                   lineHeight: 24,
                 }}
               >
@@ -333,7 +332,7 @@ export function AssistantChat({ request }: Props) {
                   : message.content}
               </AppText>
             </View>
-            <AppText style={{ fontSize: 12, color: Colors.neutral.muted, marginHorizontal: 5 }}>
+            <AppText style={{ fontSize: 12, color: colors.muted, marginHorizontal: 5 }}>
               {new Date(message.time).toLocaleTimeString(localeTag, {
                 hour: "2-digit",
                 minute: "2-digit",
@@ -347,8 +346,8 @@ export function AssistantChat({ request }: Props) {
               accessibilityLiveRegion="polite"
               style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 12 }}
             >
-              <ActivityIndicator size="small" color={green} />
-              <AppText style={{ color: Colors.neutral.muted }}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <AppText style={{ color: colors.muted }}>
                 {t("chat.typing")}
               </AppText>
             </View>
@@ -358,20 +357,20 @@ export function AssistantChat({ request }: Props) {
 
       {!error && messages.at(-1)?.role === "user" && !busy && (
         <Pressable accessibilityRole="button" onPress={() => void send(true)} style={actionStyle}>
-          <AppText style={{ color: green }}>{t("chat.continueReply")}</AppText>
+          <AppText style={{ color: colors.primary }}>{t("chat.continueReply")}</AppText>
         </Pressable>
       )}
 
       {!!error && (
         <View accessibilityRole="alert" style={{ padding: 10, gap: 6 }}>
-          <AppText style={{ color: Colors.status.error }}>{error}</AppText>
+          <AppText style={{ color: colors.bad }}>{error}</AppText>
           {messages.at(-1)?.role === "user" && !busy && (
             <Pressable
               accessibilityRole="button"
               onPress={() => void send(true)}
               style={actionStyle}
             >
-              <AppText weight="bold" style={{ color: green }}>
+              <AppText weight="bold" style={{ color: colors.primary }}>
                 {t("chat.retrySend")}
               </AppText>
             </Pressable>
@@ -382,7 +381,7 @@ export function AssistantChat({ request }: Props) {
       <View
         style={{
           borderTopWidth: 1,
-          borderTopColor: Colors.neutral.border,
+          borderTopColor: colors.line2,
           paddingTop: 12,
           paddingBottom: 8,
           gap: 8,
@@ -392,10 +391,10 @@ export function AssistantChat({ request }: Props) {
           style={{
             flexDirection: "row",
             alignItems: "flex-end",
-            backgroundColor: Colors.neutral.bgCard,
+            backgroundColor: colors.card,
             borderRadius: 24,
             borderWidth: 1,
-            borderColor: Colors.neutral.border,
+            borderColor: colors.line2,
             padding: 6,
             gap: 6,
           }}
@@ -403,7 +402,8 @@ export function AssistantChat({ request }: Props) {
           <TextInput
             accessibilityLabel={t("chat.inputA11y")}
             placeholder={t("chat.inputPlaceholder")}
-            placeholderTextColor={Colors.neutral.muted}
+            placeholderTextColor={colors.placeholder}
+            keyboardAppearance={colors.keyboardAppearance}
             value={draft}
             onChangeText={setDraft}
             editable={ready && !busy}
@@ -416,7 +416,7 @@ export function AssistantChat({ request }: Props) {
               minHeight: 44,
               fontSize: 16,
               fontFamily: "Urbanist-Medium",
-              color: Colors.neutral.dark,
+              color: colors.ink,
             }}
           />
           <Pressable
@@ -429,16 +429,16 @@ export function AssistantChat({ request }: Props) {
               width: 48,
               height: 48,
               borderRadius: 22,
-              backgroundColor: green,
+              backgroundColor: colors.primary,
               opacity: !draft.trim() || busy ? 0.45 : 1,
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <LineIcon name="arrowUpRight" size={23} color={Colors.neutral.white} />
+            <LineIcon name="arrowUpRight" size={23} color={colors.onPrimary} />
           </Pressable>
         </View>
-        <AppText style={{ color: Colors.neutral.muted, fontSize: 12, textAlign: "center" }}>
+        <AppText style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>
           {t("chat.privacyNote")}
         </AppText>
       </View>
@@ -459,7 +459,7 @@ export function AssistantChat({ request }: Props) {
             alignItems: "center",
           }}
         >
-          <AppText weight="bold" style={{ fontSize: 22 }}>
+          <AppText weight="bold" style={{ fontSize: 22, color: colors.ink }}>
             {t("chat.historyModalTitle")}
           </AppText>
           <Pressable
@@ -468,7 +468,7 @@ export function AssistantChat({ request }: Props) {
             onPress={() => setHistory(false)}
             style={actionStyle}
           >
-            <LineIcon name="close" size={22} />
+            <LineIcon name="close" size={22} color={colors.ink} />
           </Pressable>
         </View>
         <FlatList
@@ -477,7 +477,7 @@ export function AssistantChat({ request }: Props) {
           keyExtractor={(thread) => thread.id}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
-            <AppText>{t("chat.historyEmpty")}</AppText>
+            <AppText style={{ color: colors.muted }}>{t("chat.historyEmpty")}</AppText>
           }
           renderItem={({ item: thread }) => (
             <View
@@ -485,7 +485,7 @@ export function AssistantChat({ request }: Props) {
                 flexDirection: "row",
                 alignItems: "center",
                 borderBottomWidth: 1,
-                borderBottomColor: "#e6eae7",
+                borderBottomColor: colors.line,
                 gap: 8,
               }}
             >
@@ -499,10 +499,10 @@ export function AssistantChat({ request }: Props) {
                   setHistory(false);
                 }}
               >
-                <AppText weight="semibold" numberOfLines={2}>
+                <AppText weight="semibold" numberOfLines={2} style={{ color: colors.ink }}>
                   {thread.title}
                 </AppText>
-                <AppText style={{ fontSize: 12, color: Colors.neutral.muted }}>
+                <AppText style={{ fontSize: 12, color: colors.muted }}>
                   {new Date(thread.updatedAt).toLocaleDateString(localeTag)} · {t("chat.msgCount", { count: thread.messages.length })}
                 </AppText>
               </Pressable>
@@ -512,7 +512,7 @@ export function AssistantChat({ request }: Props) {
                 onPress={() => void handleDeleteThread(thread.id)}
                 style={actionStyle}
               >
-                <LineIcon name="trash" size={20} color="#b3301b" />
+                <LineIcon name="trash" size={20} color={colors.bad} />
               </Pressable>
             </View>
           )}

@@ -11,6 +11,7 @@ import { AppText, Header } from "@/components/ui";
 import { accountRevision } from "@/lib/accountScope";
 import { type PostView } from "@/lib/api/foodPostsApi";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 import { postedMeal } from "@/lib/postedMeal";
 import { JournalCategorySchema } from "@/lib/schemas";
 import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
@@ -24,6 +25,7 @@ export default function FoodPostsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const { view, mealTime, shareRecipeId } = useLocalSearchParams<{
     view?: string;
     mealTime?: string;
@@ -74,7 +76,7 @@ export default function FoodPostsScreen() {
             <View className="items-center px-3 py-8">
               {isHydrated ? (
                 <AppText className="text-center text-muted">{t("community.composer.err.privateRecipeMissing")}</AppText>
-              ) : <ActivityIndicator color="#0e7a52" accessibilityLabel={t("common.loading")} />}
+              ) : <ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} />}
             </View>
           </>
         )

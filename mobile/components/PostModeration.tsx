@@ -9,9 +9,11 @@ import { accountRevision } from "@/lib/accountScope";
 import { AppText, LineIcon, PillButton, PressableScale } from "./ui";
 import { ModalSheet } from "./ui/ModalSheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "@/components/ThemeProvider";
 
 export function PostModeration({ post }: { post: FoodPost }) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const reasons: Record<string, string> = {
     nutrition: t("moderation.reason.nutrition"),
     unsafe: t("moderation.reason.unsafe"),
@@ -79,9 +81,9 @@ export function PostModeration({ post }: { post: FoodPost }) {
     };
     return (
       <View className="gap-2 pt-3 border-t border-line">
-        <AppText weight="bold">{post.hidden ? t("moderation.reasonsPrev") : t("moderation.reasons")}</AppText>
+        <AppText weight="bold" className="text-ink">{post.hidden ? t("moderation.reasonsPrev") : t("moderation.reasons")}</AppText>
         {post.review.reasons.map(item => (
-          <AppText key={item.reason}>{reasons[item.reason] ?? item.reason} ({item.count})</AppText>
+          <AppText key={item.reason} className="text-ink-2">{reasons[item.reason] ?? item.reason} ({item.count})</AppText>
         ))}
         <View className="flex-row flex-wrap gap-2">
           {post.hidden ? decide("restore", t("moderation.restore"), t("moderation.restoreConfirm")) : (
@@ -117,7 +119,7 @@ export function PostModeration({ post }: { post: FoodPost }) {
                 onPress={() => setReason(key)}
                 className={`min-h-[48px] rounded-xl flex-row items-center gap-3 px-3 py-2 ${reason === key ? "bg-primary-light" : ""}`}>
                 <AppText weight="semibold" className="text-ink flex-1">{label}</AppText>
-                {reason === key && <LineIcon name="check" size={18} color="#0a6544" />}
+                {reason === key && <LineIcon name="check" size={18} color={colors.primaryDark} />}
               </PressableScale>
             ))}
             {action.error && <AppText accessibilityRole="alert" className="text-bad">{action.error.message}</AppText>}

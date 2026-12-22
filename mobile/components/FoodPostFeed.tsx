@@ -14,6 +14,7 @@ import {
 import { accountRevision } from "@/lib/accountScope";
 import { foodPostsApi, type PostView } from "@/lib/api/foodPostsApi";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
+import { useTheme } from "@/components/ThemeProvider";
 
 interface Props {
   initialView: PostView;
@@ -46,6 +47,7 @@ const PostCard = memo(function PostCard({
   canVerify: boolean;
 }) {
   const { t, localeTag } = useTranslation();
+  const { colors, isDark } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const recipe = post.kind === "recipe";
   const toggle = t(recipe ? "community.viewRecipe" : "community.readMore");
@@ -68,7 +70,7 @@ const PostCard = memo(function PostCard({
           </View>
           {!post.mine && !post.review && <PostModeration post={post} />}
           {post.mine && (
-            <RingButton icon="trash" color="#b92d26" disabled={deleting}
+            <RingButton icon="trash" color={colors.bad} disabled={deleting}
               accessibilityLabel={t("community.deletePostA11y", { title: post.title })} onPress={() => onDelete(post)} />
           )}
         </View>
@@ -93,7 +95,7 @@ const PostCard = memo(function PostCard({
               <LineIcon
                 name={hasRating || post.myRating !== null ? "starFilled" : "star"}
                 size={16}
-                color={hasRating || post.myRating !== null ? "#c47a08" : "#607468"}
+                color={hasRating || post.myRating !== null ? (isDark ? colors.warn : "#c47a08") : colors.muted}
               />
               <AppText
                 weight="semibold"
@@ -112,7 +114,7 @@ const PostCard = memo(function PostCard({
             onPress={() => onOpenComments(post)}
             className="min-h-[44px] flex-row items-center gap-1.5 pr-1"
           >
-            <LineIcon name="comment" size={16} color="#607468" />
+            <LineIcon name="comment" size={16} color={colors.muted} />
             <AppText weight="semibold" className="text-[13px] text-ink-2" style={numberStyle}>
               {post.commentCount > 0 ? t("community.commentsCount", { count: post.commentCount }) : t("community.comment")}
             </AppText>
@@ -126,7 +128,7 @@ const PostCard = memo(function PostCard({
             <AppText weight="semibold" className="text-sm text-primary-dark">
               {expanded ? t("community.closeDetails") : toggle}
             </AppText>
-            <LineIcon name={expanded ? "minus" : "chevronDown"} size={16} color="#0a6544" />
+            <LineIcon name={expanded ? "minus" : "chevronDown"} size={16} color={colors.primaryDark} />
           </PressableScale>
           {onLog && !post.review && !post.hidden && <PillButton variant="primary" label={t("community.logMeal")} className="ml-auto"
             accessibilityLabel={t("community.logMealA11y", { title: post.title })} disabled={deleting} onPress={() => onLog(post)} />}
@@ -170,6 +172,7 @@ const PostCard = memo(function PostCard({
 
 export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const filters = [
     { id: "meals", label: t("community.filter.meals") },
     { id: "recipes", label: t("community.filter.recipes") },
@@ -331,7 +334,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
       </View>
       {Platform.OS === "web" && feed.isRefetching && posts.length > 0 && (
         <View className="flex-row items-center justify-center gap-2 pb-2" accessibilityLiveRegion="polite">
-          <ActivityIndicator size="small" color="#0e7a52" />
+          <ActivityIndicator size="small" color={colors.primary} />
           <AppText weight="medium" className="text-xs text-muted">{t("common.loading")}</AppText>
         </View>
       )}
@@ -347,7 +350,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         maxToRenderPerBatch={4}
         windowSize={5}
         refreshControl={<RefreshControl refreshing={feed.isRefetching} onRefresh={refresh}
-          tintColor="#0e7a52" colors={["#0e7a52"]} />}
+          tintColor={colors.primary} colors={[colors.primary]} />}
         onLayout={event => { viewport.current.height = event.nativeEvent.layout.height; }}
         onContentSizeChange={(_, height) => { viewport.current.contentHeight = height; }}
         onScroll={event => { viewport.current.offset = event.nativeEvent.contentOffset.y; }}
@@ -369,7 +372,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         ListEmptyComponent={
           <View className="items-center px-3 py-8 gap-4" accessibilityLiveRegion="polite">
             {feed.isPending || feed.isRefetching ? (
-              <ActivityIndicator color="#0e7a52" accessibilityLabel={t(reviewing ? "moderation.loading" : "community.loadingPosts")} />
+              <ActivityIndicator color={colors.primary} accessibilityLabel={t(reviewing ? "moderation.loading" : "community.loadingPosts")} />
             ) : feed.isError ? (
               <AppText className="text-center text-muted">{t(reviewing ? "moderation.loadError" : "community.loadError")}</AppText>
             ) : (
@@ -405,7 +408,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
           </View>
         }
         ListFooterComponent={
-          feed.isFetchingNextPage || (feed.isRefetching && posts.length > 0) ? <ActivityIndicator color="#0e7a52" accessibilityLabel={t("common.loading")} /> :
+          feed.isFetchingNextPage || (feed.isRefetching && posts.length > 0) ? <ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} /> :
           feed.isError ? <PillButton label={t("common.retry")} onPress={() => {
             if (feed.isFetchNextPageError) void feed.fetchNextPage();
             else void feed.refetch();

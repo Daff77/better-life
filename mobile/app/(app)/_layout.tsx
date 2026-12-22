@@ -6,6 +6,7 @@ import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJournalStore } from "@/stores/useJournalStore";
 import { NotificationResponseEffects } from "@/components/NotificationResponseEffects";
+import { useTheme } from "@/components/ThemeProvider";
 
 function AuthenticatedStepTracking() {
   useStepTracking();
@@ -24,13 +25,14 @@ function AuthenticatedStepTracking() {
 }
 
 export default function AppLayout() {
+  const { colors } = useTheme();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
 
   if (isLoading) {
     return (
       <View className="flex-1 bg-canvas items-center justify-center">
-        <ActivityIndicator size="large" color="#0e7a52" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -40,13 +42,14 @@ export default function AppLayout() {
   }
 
   return (
-    <View className="flex-1 overflow-hidden" style={{ flex: 1, overflow: "hidden" }}>
+    <View className="flex-1 overflow-hidden bg-canvas" style={{ flex: 1, overflow: "hidden" }}>
       <AuthenticatedStepTracking />
       <NotificationResponseEffects />
       <Stack
         screenOptions={{
           headerShown: false,
           animation: Platform.OS === "android" ? "none" : "slide_from_right",
+          contentStyle: { backgroundColor: colors.canvas },
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

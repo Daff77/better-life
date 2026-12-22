@@ -23,6 +23,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { AnimatedView } from "@/lib/nativewindInterop";
+import { useTheme } from "@/components/ThemeProvider";
 import { SheetBackdrop } from "./SheetBackdrop";
 import {
   AnimationEasings,
@@ -59,7 +60,6 @@ const SHEET_HANDLE_STYLE = {
   width: 38,
   height: 4,
   borderRadius: 999,
-  backgroundColor: "#cbd5e1",
 } as const;
 
 /**
@@ -80,6 +80,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
   statusBarTranslucent = true,
   children,
 }) => {
+  const { colors } = useTheme();
   const reduceMotion = Boolean(useReducedMotion());
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -378,7 +379,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
               {...(panResponder ? panResponder.panHandlers : undefined)}
               className="items-center pt-3 pb-2.5 sm:hidden flex-shrink-0"
             >
-              <View style={SHEET_HANDLE_STYLE} />
+              <View style={[SHEET_HANDLE_STYLE, { backgroundColor: colors.sheetHandle }]} />
             </View>
           ) : null}
           {children}

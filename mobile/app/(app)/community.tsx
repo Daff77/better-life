@@ -18,6 +18,7 @@ import {
   Surface,
 } from "@/components/ui";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 interface ArticleItem {
   id: string;
@@ -35,6 +36,7 @@ interface ArticleItem {
 export default function CommunityArticlesScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedArticleId, setExpandedArticleId] = useState<string | null>("art-1");
 
@@ -214,7 +216,7 @@ export default function CommunityArticlesScreen() {
                       </View>
 
                       <View className="mt-2.5 flex-row items-center gap-1.5">
-                        <LineIcon name="book" size={13} color="#0b6b47" />
+                        <LineIcon name="book" size={13} color={colors.blockMintFg} />
                         <AppText weight="semibold" className="text-[11.5px] text-primary-text flex-1 min-w-0">
                           {art.source}
                         </AppText>
@@ -228,7 +230,7 @@ export default function CommunityArticlesScreen() {
                           {art.points.map((pt, i) => (
                             <View key={i} className="flex-row items-start gap-2.5">
                               <View className="w-5 h-5 rounded-full bg-primary-light items-center justify-center mt-0.5 flex-shrink-0">
-                                <LineIcon name="check" size={11} color="#0e7a52" strokeWidth={2.5} />
+                                <LineIcon name="check" size={11} color={colors.primary} strokeWidth={2.5} />
                               </View>
                               <AppText weight="medium" className="text-[13px] text-ink flex-1 leading-relaxed">
                                 {pt}

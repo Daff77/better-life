@@ -23,8 +23,8 @@ import {
   PillButton,
   RingButton,
   LineIcon,
-  SURFACE_SHADOW,
 } from "@/components/ui";
+import { useTheme } from "@/components/ThemeProvider";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { Mascot } from "@/components/ui/Mascot";
 import {
@@ -37,6 +37,7 @@ import { showAlert } from "@/lib/confirm";
 export default function UpgradeScreen() {
   const router = useRouter();
   const { t, localeTag } = useTranslation();
+  const { colors, isDark } = useTheme();
   const { checkout, session_id } = useLocalSearchParams<{ checkout?: string; session_id?: string }>();
 
   const {
@@ -219,7 +220,7 @@ export default function UpgradeScreen() {
   ];
 
   return (
-    <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
+    <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
       <Header
         onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/profile")}
         title={t("upgrade.title")}
@@ -243,8 +244,8 @@ export default function UpgradeScreen() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={() => void handleRefresh()}
-            tintColor="#0e7a52"
-            colors={["#0e7a52"]}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
       >
@@ -258,12 +259,12 @@ export default function UpgradeScreen() {
                     <LineIcon
                       name="crown"
                       size={18}
-                      color={isPremium ? "#946000" : "#0e7a52"}
+                      color={isPremium ? colors.warn : colors.primary}
                     />
                   </RowIcon>
                   <View className="flex-1 min-w-0">
                     <View className="flex-row items-center gap-2 flex-wrap">
-                      <AppText weight="semibold" className="text-[15px] text-[#121a16]">
+                      <AppText weight="semibold" className="text-[15px] text-ink">
                         {t("upgrade.membershipStatusTitle")}
                       </AppText>
                       <StatusPill
@@ -277,7 +278,7 @@ export default function UpgradeScreen() {
                         label={statusInfo.label}
                       />
                     </View>
-                    <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
+                    <AppText weight="regular" className="text-xs text-muted mt-0.5">
                       {statusInfo.description}
                     </AppText>
                   </View>
@@ -289,12 +290,12 @@ export default function UpgradeScreen() {
 
                 {currentPeriodEnd && (
                   <View className="items-end">
-                    <AppText weight="medium" className="text-[11px] text-[#56605a]">
+                    <AppText weight="medium" className="text-[11px] text-muted">
                       {cancelAtPeriodEnd ? t("upgrade.accessEnds") : t("upgrade.nextRenewal")}
                     </AppText>
                     <AppText
                       weight="semibold"
-                      className="text-xs text-[#121a16] mt-0.5"
+                      className="text-xs text-ink mt-0.5"
                       style={{ fontVariant: ["tabular-nums"] }}
                     >
                       {new Date(currentPeriodEnd).toLocaleDateString(localeTag, {
@@ -308,8 +309,8 @@ export default function UpgradeScreen() {
               </View>
 
               {isPremium && planId !== "lifetime" && !cancelAtPeriodEnd && (
-                <View className="mt-3.5 pt-3.5 border-t border-[#e6eae7] flex-row items-center justify-between flex-wrap gap-2">
-                  <AppText weight="regular" className="text-xs text-[#56605a] flex-1">
+                <View className="mt-3.5 pt-3.5 border-t border-line flex-row items-center justify-between flex-wrap gap-2">
+                  <AppText weight="regular" className="text-xs text-muted flex-1">
                     {t("upgrade.autoRenewNote")}
                   </AppText>
                   <PillButton
@@ -337,16 +338,16 @@ export default function UpgradeScreen() {
           {/* Feedback Banners */}
           {successMessage && (
             <FadeInView duration={220} translateY={4}>
-              <Surface className="py-3.5 px-4 bg-[#e2f2ec] border-[#bfe0d2]">
+              <Surface className="py-3.5 px-4 bg-good-soft border-selected-line">
                 <View className="flex-row items-center justify-between gap-2">
                   <View className="flex-row items-center gap-2 flex-1">
-                    <LineIcon name="check" size={16} color="#0e7a52" />
-                    <AppText weight="semibold" className="text-xs text-[#0e7a52] flex-1">
+                    <LineIcon name="check" size={16} color={colors.good} />
+                    <AppText weight="semibold" className="text-xs text-good flex-1">
                       {successMessage}
                     </AppText>
                   </View>
                   <RingButton onPress={() => setSuccessMessage(null)} accessibilityLabel={t("upgrade.closeMsgA11y")}>
-                    <LineIcon name="close" size={14} color="#0e7a52" />
+                    <LineIcon name="close" size={14} color={colors.good} />
                   </RingButton>
                 </View>
               </Surface>
@@ -355,16 +356,16 @@ export default function UpgradeScreen() {
 
           {errorMessage && (
             <FadeInView duration={220} translateY={4}>
-              <Surface className="py-3.5 px-4 bg-[#fde9e7] border-[#f5c2be]">
+              <Surface className="py-3.5 px-4 bg-bad-soft border-bad/30">
                 <View className="flex-row items-center justify-between gap-2">
                   <View className="flex-row items-center gap-2 flex-1">
-                    <LineIcon name="alert" size={16} color="#b92d26" />
-                    <AppText weight="semibold" className="text-xs text-[#b92d26] flex-1">
+                    <LineIcon name="alert" size={16} color={colors.bad} />
+                    <AppText weight="semibold" className="text-xs text-bad flex-1">
                       {errorMessage}
                     </AppText>
                   </View>
                   <RingButton onPress={() => setErrorMessage(null)} accessibilityLabel={t("upgrade.closeMsgA11y")}>
-                    <LineIcon name="close" size={14} color="#b92d26" />
+                    <LineIcon name="close" size={14} color={colors.bad} />
                   </RingButton>
                 </View>
               </Surface>
@@ -417,38 +418,43 @@ export default function UpgradeScreen() {
                   <View className="flex-row items-center justify-between mb-2">
                     <AppText
                       weight="semibold"
-                      className={`text-xs uppercase tracking-wider ${
-                        selectedPlan === "annual" ? "text-white/80" : "text-[#56605a]"
-                      }`}
+                      className="text-xs uppercase tracking-wider"
+                      style={{
+                        color: selectedPlan === "annual" ? colors.blockGreenSub : colors.blockMistSub,
+                      }}
                     >
                       {t("upgrade.annualBadge")}
                     </AppText>
                     <View
-                      className={`w-5 h-5 rounded-full items-center justify-center ${
+                      className="w-5 h-5 rounded-full items-center justify-center"
+                      style={
                         selectedPlan === "annual"
-                          ? "bg-white"
-                          : "border border-[#56605a]"
-                      }`}
+                          ? { backgroundColor: colors.onPrimary }
+                          : { borderWidth: 1, borderColor: colors.blockMistSub }
+                      }
                     >
                       {selectedPlan === "annual" && (
-                        <LineIcon name="check" size={12} color="#0e7a52" />
+                        <LineIcon name="check" size={12} color={colors.primary} />
                       )}
                     </View>
                   </View>
 
                   <AppText
                     weight="semibold"
-                    className={`text-3xl ${
-                      selectedPlan === "annual" ? "text-white" : "text-[#121a16]"
-                    }`}
-                    style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.9 }}
+                    className="text-3xl"
+                    style={{
+                      color: selectedPlan === "annual" ? colors.blockGreenFg : colors.blockMistFg,
+                      fontVariant: ["tabular-nums"],
+                      letterSpacing: -0.9,
+                    }}
                   >
                     Rp 399.000
                     <AppText
                       weight="regular"
-                      className={`text-xs ${
-                        selectedPlan === "annual" ? "text-white/75" : "text-[#56605a]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "annual" ? colors.blockGreenSub : colors.blockMistSub,
+                      }}
                     >
                       {" "}{t("upgrade.perYear")}
                     </AppText>
@@ -456,32 +462,41 @@ export default function UpgradeScreen() {
 
                   <AppText
                     weight="regular"
-                    className={`text-xs mt-1 ${
-                      selectedPlan === "annual" ? "text-white/85" : "text-[#56605a]"
-                    }`}
-                    style={{ fontVariant: ["tabular-nums"] }}
+                    className="text-xs mt-1"
+                    style={{
+                      color: selectedPlan === "annual" ? colors.blockGreenSub : colors.blockMistSub,
+                      fontVariant: ["tabular-nums"],
+                    }}
                   >
                     {t("upgrade.annualDesc")}
                   </AppText>
 
                   <View
-                    className={`mt-4 pt-3 border-t gap-1.5 ${
-                      selectedPlan === "annual" ? "border-white/20" : "border-line"
-                    }`}
+                    className="mt-4 pt-3 border-t gap-1.5"
+                    style={{
+                      borderTopColor:
+                        selectedPlan === "annual"
+                          ? isDark
+                            ? "rgba(11, 25, 20, 0.18)"
+                            : "rgba(255, 255, 255, 0.22)"
+                          : colors.line,
+                    }}
                   >
                     <AppText
                       weight="medium"
-                      className={`text-xs ${
-                        selectedPlan === "annual" ? "text-white" : "text-[#121a16]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "annual" ? colors.blockGreenFg : colors.blockMistFg,
+                      }}
                     >
                       {t("upgrade.annualBullet1")}
                     </AppText>
                     <AppText
                       weight="medium"
-                      className={`text-xs ${
-                        selectedPlan === "annual" ? "text-white" : "text-[#121a16]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "annual" ? colors.blockGreenFg : colors.blockMistFg,
+                      }}
                     >
                       {t("upgrade.annualBullet2")}
                     </AppText>
@@ -499,38 +514,43 @@ export default function UpgradeScreen() {
                   <View className="flex-row items-center justify-between mb-2">
                     <AppText
                       weight="semibold"
-                      className={`text-xs uppercase tracking-wider ${
-                        selectedPlan === "monthly" ? "text-white/80" : "text-[#56605a]"
-                      }`}
+                      className="text-xs uppercase tracking-wider"
+                      style={{
+                        color: selectedPlan === "monthly" ? colors.blockGreenSub : colors.blockMistSub,
+                      }}
                     >
                       {t("upgrade.monthlyBadge")}
                     </AppText>
                     <View
-                      className={`w-5 h-5 rounded-full items-center justify-center ${
+                      className="w-5 h-5 rounded-full items-center justify-center"
+                      style={
                         selectedPlan === "monthly"
-                          ? "bg-white"
-                          : "border border-[#56605a]"
-                      }`}
+                          ? { backgroundColor: colors.onPrimary }
+                          : { borderWidth: 1, borderColor: colors.blockMistSub }
+                      }
                     >
                       {selectedPlan === "monthly" && (
-                        <LineIcon name="check" size={12} color="#0e7a52" />
+                        <LineIcon name="check" size={12} color={colors.primary} />
                       )}
                     </View>
                   </View>
 
                   <AppText
                     weight="semibold"
-                    className={`text-3xl ${
-                      selectedPlan === "monthly" ? "text-white" : "text-[#121a16]"
-                    }`}
-                    style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.9 }}
+                    className="text-3xl"
+                    style={{
+                      color: selectedPlan === "monthly" ? colors.blockGreenFg : colors.blockMistFg,
+                      fontVariant: ["tabular-nums"],
+                      letterSpacing: -0.9,
+                    }}
                   >
                     Rp 49.000
                     <AppText
                       weight="regular"
-                      className={`text-xs ${
-                        selectedPlan === "monthly" ? "text-white/75" : "text-[#56605a]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "monthly" ? colors.blockGreenSub : colors.blockMistSub,
+                      }}
                     >
                       {" "}{t("upgrade.perMonth")}
                     </AppText>
@@ -538,31 +558,40 @@ export default function UpgradeScreen() {
 
                   <AppText
                     weight="regular"
-                    className={`text-xs mt-1 ${
-                      selectedPlan === "monthly" ? "text-white/85" : "text-[#56605a]"
-                    }`}
+                    className="text-xs mt-1"
+                    style={{
+                      color: selectedPlan === "monthly" ? colors.blockGreenSub : colors.blockMistSub,
+                    }}
                   >
                     {t("upgrade.monthlyDesc")}
                   </AppText>
 
                   <View
-                    className={`mt-4 pt-3 border-t gap-1.5 ${
-                      selectedPlan === "monthly" ? "border-white/20" : "border-line"
-                    }`}
+                    className="mt-4 pt-3 border-t gap-1.5"
+                    style={{
+                      borderTopColor:
+                        selectedPlan === "monthly"
+                          ? isDark
+                            ? "rgba(11, 25, 20, 0.18)"
+                            : "rgba(255, 255, 255, 0.22)"
+                          : colors.line,
+                    }}
                   >
                     <AppText
                       weight="medium"
-                      className={`text-xs ${
-                        selectedPlan === "monthly" ? "text-white" : "text-[#121a16]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "monthly" ? colors.blockGreenFg : colors.blockMistFg,
+                      }}
                     >
                       {t("upgrade.monthlyBullet1")}
                     </AppText>
                     <AppText
                       weight="medium"
-                      className={`text-xs ${
-                        selectedPlan === "monthly" ? "text-white" : "text-[#121a16]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "monthly" ? colors.blockGreenFg : colors.blockMistFg,
+                      }}
                     >
                       {t("upgrade.monthlyBullet2")}
                     </AppText>
@@ -576,10 +605,10 @@ export default function UpgradeScreen() {
           <FadeInView index={2}>
             <Surface className="py-4 px-5 flex-col sm:flex-row sm:items-center justify-between gap-3">
               <View className="flex-1">
-                <AppText weight="semibold" className="text-sm text-[#121a16]">
+                <AppText weight="semibold" className="text-sm text-ink">
                   {selectedPlanName}
                 </AppText>
-                <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
+                <AppText weight="regular" className="text-xs text-muted mt-0.5">
                   {t("upgrade.stripeProcessedNote")}
                 </AppText>
               </View>
@@ -604,10 +633,10 @@ export default function UpgradeScreen() {
                 subtitle={t("upgrade.comparisonSubtitle")}
                 right={
                   <View className="flex-row items-center gap-1.5 sm:gap-5">
-                    <AppText weight="semibold" className="text-[11px] sm:text-xs text-[#56605a] w-12 sm:w-16 text-center">
+                    <AppText weight="semibold" className="text-[11px] sm:text-xs text-muted w-12 sm:w-16 text-center">
                       {t("upgrade.freeCol")}
                     </AppText>
-                    <AppText weight="bold" className="text-[11px] sm:text-xs text-[#0e7a52] w-16 sm:w-20 text-center">
+                    <AppText weight="bold" className="text-[11px] sm:text-xs text-primary w-16 sm:w-20 text-center">
                       {t("upgrade.premiumCol")}
                     </AppText>
                   </View>
@@ -624,25 +653,25 @@ export default function UpgradeScreen() {
                     <View className="flex-row items-center gap-1.5 sm:gap-5 flex-shrink-0">
                       <View className="w-12 sm:w-16 items-center justify-center">
                         {typeof row.free === "string" ? (
-                          <AppText weight="regular" className="text-[11px] sm:text-xs text-[#56605a] text-center">
+                          <AppText weight="regular" className="text-[11px] sm:text-xs text-muted text-center">
                             {row.free}
                           </AppText>
                         ) : row.free ? (
-                          <LineIcon name="check" size={15} color="#0e7a52" />
+                          <LineIcon name="check" size={15} color={colors.primary} />
                         ) : (
-                          <LineIcon name="close" size={14} color="#8a938d" />
+                          <LineIcon name="close" size={14} color={colors.iconMuted} />
                         )}
                       </View>
 
                       <View className="w-16 sm:w-20 items-center justify-center">
                         {typeof row.premium === "string" ? (
-                          <AppText weight="semibold" className="text-[11px] sm:text-xs text-[#0e7a52] text-center">
+                          <AppText weight="semibold" className="text-[11px] sm:text-xs text-primary text-center">
                             {row.premium}
                           </AppText>
                         ) : row.premium ? (
-                          <LineIcon name="check" size={16} color="#0e7a52" />
+                          <LineIcon name="check" size={16} color={colors.primary} />
                         ) : (
-                          <LineIcon name="close" size={14} color="#8a938d" />
+                          <LineIcon name="close" size={14} color={colors.iconMuted} />
                         )}
                       </View>
                     </View>
@@ -654,8 +683,8 @@ export default function UpgradeScreen() {
 
           {/* Transparent Subscription Policy */}
           <FadeInView index={4}>
-            <Surface className="bg-[#f0f4f1]">
-              <AppText weight="medium" className="text-[12px] text-[#56605a] leading-relaxed">
+            <Surface className="bg-card-2">
+              <AppText weight="medium" className="text-[12px] text-muted leading-relaxed">
                 {t("upgrade.policyFooter")}
               </AppText>
             </Surface>
@@ -670,13 +699,13 @@ export default function UpgradeScreen() {
         variant="dialog"
         showHandle={false}
         accessibilityLabel={t("upgrade.cancelAutoRenewA11y")}
-        contentClassName="w-full max-w-[380px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5"
-        contentStyle={{ boxShadow: SURFACE_SHADOW } as any}
+        contentClassName="w-full max-w-[380px] bg-card rounded-[24px] border border-line p-5"
+        contentStyle={{ boxShadow: colors.surfaceShadow } as any}
       >
-        <AppText weight="semibold" className="text-lg text-[#121a16] mb-1.5">
+        <AppText weight="semibold" className="text-lg text-ink mb-1.5">
           {t("upgrade.cancelModalTitle")}
         </AppText>
-        <AppText weight="regular" className="text-xs text-[#56605a] leading-relaxed mb-5">
+        <AppText weight="regular" className="text-xs text-muted leading-relaxed mb-5">
           {t("upgrade.cancelModalBody")}
         </AppText>
 
@@ -688,11 +717,11 @@ export default function UpgradeScreen() {
           />
           <PressableScale
             onPress={handleCancelAutoRenew}
-            className="px-4 min-h-[44px] rounded-full bg-[#b3301b] items-center justify-center"
+            className="px-4 min-h-[44px] rounded-full bg-bad-solid items-center justify-center"
             accessibilityRole="button"
             accessibilityLabel={t("upgrade.confirmCancelA11y")}
           >
-            <AppText weight="semibold" className="text-xs text-white">
+            <AppText weight="semibold" className="text-xs text-on-bad-solid">
               {t("upgrade.confirmCancelBtn")}
             </AppText>
           </PressableScale>

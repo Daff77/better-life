@@ -1,7 +1,20 @@
 /**
  * Better Life Design System Tokens
- * Source of truth extracted from better-life.css
+ * Light tokens remain the default static export for legacy callers;
+ * use `useTheme().colors` for reactive light/dark palettes.
  */
+
+export {
+  LIGHT_PALETTE,
+  DARK_PALETTE,
+  THEME_PALETTES,
+  getThemePalette,
+  resolveThemeScheme,
+  type ThemePalette,
+  type ThemePreference,
+  type ResolvedTheme,
+  type RevealOrigin,
+} from "./Theme";
 
 export const Colors = {
   // Brand: one emerald accent on a mint-grey canvas.

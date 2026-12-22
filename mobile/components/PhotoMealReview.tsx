@@ -8,6 +8,7 @@ import { draftItem, nutrientKeys, photoItems, summarizePhoto, type PhotoEstimate
 import { type JournalCategory } from "@/lib/schemas";
 import { mealLabel } from "@/constants/MealLabels";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 const times: JournalCategory[] = ["Breakfast", "Lunch", "Dinner", "Snack"];
 
@@ -22,6 +23,7 @@ interface Props {
 
 export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, onDiscard, onSave }: Props) {
   const { t, language } = useTranslation();
+  const { colors } = useTheme();
   const nutrients = [
     t("photoReview.calLabel"),
     t("photoReview.proteinLabel"),
@@ -73,13 +75,13 @@ export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, on
           {expanded === i && (
             <>
               <Input label={t("photoReview.foodNameLabel")} value={item.title} maxLength={150} editable={!busy}
-                onChangeText={text => update(i, "title", text)} />
+                onChangeText={text => update(i, "title", text)} keyboardAppearance={colors.keyboardAppearance} />
               <Input label={t("photoReview.dishQtyLabel")} value={item.quantity} keyboardType="decimal-pad"
-                editable={!busy} onChangeText={text => update(i, "quantity", text)} />
-              <AppText weight="medium">{t("photoReview.nutritionPerItem")}</AppText>
+                editable={!busy} onChangeText={text => update(i, "quantity", text)} keyboardAppearance={colors.keyboardAppearance} />
+              <AppText weight="medium" className="text-ink">{t("photoReview.nutritionPerItem")}</AppText>
               {nutrientKeys.map((key, k) => (
                 <Input key={key} label={nutrients[k]} keyboardType="decimal-pad" value={item[key]}
-                  editable={!busy} onChangeText={text => update(i, key, text)} />
+                  editable={!busy} onChangeText={text => update(i, key, text)} keyboardAppearance={colors.keyboardAppearance} />
               ))}
               <AppButton title={t("photoReview.removeFoodBtn")} variant="outline" disabled={busy} onPress={() => {
                 setItems(prev => prev.filter((_, index) => index !== i));
@@ -93,8 +95,8 @@ export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, on
       {query !== null && (
         <View className="gap-2">
           <Input label={t("photoReview.searchLabel")} placeholder={t("photoReview.searchPlaceholder")} value={query}
-            editable={!busy} onChangeText={setQuery} />
-          {!!query.trim() && !matches.length && <AppText>{t("photoReview.searchEmpty")}</AppText>}
+            editable={!busy} onChangeText={setQuery} keyboardAppearance={colors.keyboardAppearance} />
+          {!!query.trim() && !matches.length && <AppText className="text-muted">{t("photoReview.searchEmpty")}</AppText>}
           {matches.map(food => (
             <PressableScale key={food.id} accessibilityRole="button" accessibilityLabel={t("photoReview.addItemA11y", { name: food.name })}
               className="min-h-[48px] px-3 py-2 bg-card-2 rounded-xl" disabled={busy}
@@ -106,7 +108,7 @@ export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, on
                 setQuery(null);
                 setExpanded(null);
               }}>
-              <AppText weight="semibold">{food.name}</AppText>
+              <AppText weight="semibold" className="text-ink">{food.name}</AppText>
               <AppText className="text-xs text-muted">{food.servingLabel}</AppText>
             </PressableScale>
           ))}
@@ -117,10 +119,10 @@ export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, on
           variant="outline" disabled={busy} onPress={() => setQuery(query === null ? "" : null)} />
       )}
       {(items.length > 1 || customTitle !== null) && (
-        <Input label={t("photoReview.journalNameLabel")} value={title} maxLength={150} editable={!busy} onChangeText={setCustomTitle} />
+        <Input label={t("photoReview.journalNameLabel")} value={title} maxLength={150} editable={!busy} onChangeText={setCustomTitle} keyboardAppearance={colors.keyboardAppearance} />
       )}
       <Input label={t("photoReview.servingsLabel")} value={servings} onChangeText={setServings}
-        keyboardType="decimal-pad" editable={!busy} />
+        keyboardType="decimal-pad" editable={!busy} keyboardAppearance={colors.keyboardAppearance} />
       {total ? (
         <View className="rounded-2xl bg-primary-light p-3 gap-1" accessibilityLiveRegion="polite">
           <AppText weight="bold" className="text-xl text-primary-text">{t("photoReview.totalCalories", { calories: total.calories })}</AppText>
@@ -131,7 +133,7 @@ export function PhotoMealReview({ estimate, initialCategory, dateLabel, busy, on
           {items.length ? t("photoReview.errInvalid") : t("photoReview.errNoItems")}
         </AppText>
       )}
-      <AppText weight="bold">{t("photoReview.mealTimeHeading", { date: dateLabel })}</AppText>
+      <AppText weight="bold" className="text-ink">{t("photoReview.mealTimeHeading", { date: dateLabel })}</AppText>
       <View className="flex-row flex-wrap gap-2">
         {times.map(value => (
           <AppButton key={value} style={{ flexGrow: 1, flexBasis: "45%", minWidth: 113 }} accessibilityState={{ selected: category === value }}

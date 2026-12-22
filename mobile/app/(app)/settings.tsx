@@ -14,10 +14,12 @@ import {
 } from "@/components/ui";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { language, setLanguage, t } = useTranslation();
+  const { preference, isDark, colors, setTheme } = useTheme();
   const logout = useAuthStore((state) => state.logout);
   const isModerator = useAuthStore((state) => Boolean(state.user?.isModerator));
 
@@ -42,6 +44,26 @@ export default function SettingsScreen() {
           <FadeInView index={0}>
             <Surface dense>
               <View className="flex-row items-center gap-3 pb-2.5 pt-1">
+                <RowIcon icon={isDark ? "moon" : "sun"} tone="soft" />
+                <AppText weight="semibold" className="text-[14.5px] text-ink flex-1">
+                  {t("settings.appearance")}
+                </AppText>
+              </View>
+              <Segmented
+                stretch
+                value={preference}
+                onChange={(next, origin) => setTheme(next, origin)}
+                accessibilityLabel={t("settings.appearance")}
+                options={[
+                  { value: "light", label: t("settings.appearanceLight") },
+                  { value: "dark", label: t("settings.appearanceDark") },
+                  { value: "system", label: t("settings.appearanceSystem") },
+                ]}
+              />
+
+              <View className="h-px bg-line my-3.5" />
+
+              <View className="flex-row items-center gap-3 pb-2.5">
                 <RowIcon icon="globe" tone="soft" />
                 <AppText weight="semibold" className="text-[14.5px] text-ink flex-1">
                   {t("settings.language")}
@@ -68,7 +90,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.foodPreferences")}
                 leading={<RowIcon icon="utensils" tone="soft" />}
                 title={t("settings.foodPreferences")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -76,7 +98,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.reminders")}
                 leading={<RowIcon icon="bell" tone="amber" />}
                 title={t("settings.reminders")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -84,7 +106,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.stepsAndDevices")}
                 leading={<RowIcon icon="steps" tone="green" />}
                 title={t("settings.stepsAndDevices")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -92,7 +114,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.accountAndData")}
                 leading={<RowIcon icon="lock" tone="accent" />}
                 title={t("settings.accountAndData")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               {isModerator && (
@@ -101,7 +123,7 @@ export default function SettingsScreen() {
                   accessibilityLabel={t("settings.moderation")}
                   leading={<RowIcon icon="shield" tone="amber" />}
                   title={t("settings.moderation")}
-                  trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                  trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
                 />
               )}
 
@@ -111,7 +133,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.help")}
                 leading={<RowIcon icon="book" tone="plain" />}
                 title={t("settings.help")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
             </Surface>
           </FadeInView>
@@ -128,7 +150,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.logout")}
                 leading={<RowIcon icon="logout" tone="mint" />}
                 title={t("settings.logout")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
             </Surface>
           </FadeInView>

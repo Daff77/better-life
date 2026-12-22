@@ -7,6 +7,7 @@ import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { MotionDurations } from "@/constants/AnimationTokens";
 import { MealCheck, MealPressable } from "@/components/ui/MealFeedback";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
+import { useTheme } from "@/components/ThemeProvider";
 import {
   AppText,
   MealCard,
@@ -130,6 +131,7 @@ MealListItem.displayName = "MealListItem";
 
 export default function MealsScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
   const { language, t } = useTranslation();
   const { width } = useWindowDimensions();
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
@@ -400,7 +402,7 @@ export default function MealsScreen() {
               accessibilityRole="button"
               accessibilityLabel={t("meals.addRecipeA11y")}
             >
-              <LineIcon name="plus" size={18} color="#ffffff" strokeWidth={2.3} />
+              <LineIcon name="plus" size={18} color={colors.onPrimary} strokeWidth={2.3} />
             </PressableScale>
           </View>
         }
@@ -408,12 +410,23 @@ export default function MealsScreen() {
 
       {quickNotice && (
         <Animated.View entering={reduced ? undefined : FadeIn.duration(MotionDurations.micro)}>
-          <Surface className={`mb-3 py-3 px-4 ${quickNotice.ok ? "bg-primary-light border-[#bfe0d2]" : "bg-bad-soft border-[#f5c2be]"}`}>
+          <Surface
+            className={`mb-3 py-3 px-4 ${quickNotice.ok ? "bg-primary-light" : "bg-bad-soft"}`}
+            style={{
+              borderColor: quickNotice.ok
+                ? isDark
+                  ? colors.selectedLine
+                  : "#bfe0d2"
+                : isDark
+                  ? colors.bad
+                  : "#f5c2be",
+            }}
+          >
             <View className="flex-row items-center gap-2" accessibilityLiveRegion="polite">
               {quickNotice.ok ? (
-                <MealCheck size={15} color="#0e7a52" />
+                <MealCheck size={15} color={colors.primary} />
               ) : (
-                <LineIcon name="alert" size={15} color="#b92d26" />
+                <LineIcon name="alert" size={15} color={colors.bad} />
               )}
               <AppText weight="semibold" className={`text-xs flex-1 ${quickNotice.ok ? "text-primary-text" : "text-bad"}`}>
                 {quickNotice.message}
@@ -573,7 +586,7 @@ export default function MealsScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={t("meals.relogA11y", { title: rec.title })}
                   >
-                    <LineIcon name="refresh" size={12} color="#0e7a52" />
+                    <LineIcon name="refresh" size={12} color={colors.primary} />
                     <AppText weight="bold" className="text-[11.5px] text-primary-text">
                       {t("meals.relog")}
                     </AppText>
@@ -597,7 +610,7 @@ export default function MealsScreen() {
             trailing={
               <View className="flex-row items-center gap-2">
                 {!isPremium && <StatusPill label="Premium" tone="warn" dot={false} />}
-                <LineIcon name="chevronRight" size={18} color="#7d8781" />
+                <LineIcon name="chevronRight" size={18} color={colors.iconMuted} />
               </View>
             }
           />
@@ -645,6 +658,8 @@ export default function MealsScreen() {
     filteredMeals.length,
     language,
     t,
+    colors,
+    isDark,
   ]);
 
   const listEmpty = useMemo(() => (isLoading ? (
@@ -729,8 +744,8 @@ export default function MealsScreen() {
           <RefreshControl
             refreshing={isRefetching && !isLoading}
             onRefresh={() => void refetch()}
-            tintColor="#0e7a52"
-            colors={["#0e7a52"]}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
         showsVerticalScrollIndicator={false}

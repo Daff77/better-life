@@ -1,7 +1,6 @@
 import React from "react";
 import { View, TouchableOpacity } from "react-native";
 import { AppText } from "./AppText";
-import { Colors } from "@/constants/DesignTokens";
 
 export interface TabItem {
   key: string;
@@ -21,7 +20,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
   onSelect,
 }) => {
   return (
-    <View className="w-full bg-white border-t border-neutral-border-light h-[68px] flex-row items-center justify-around px-2 shadow-sm">
+    <View className="w-full bg-card border-t border-neutral-border-light h-[68px] flex-row items-center justify-around px-2 shadow-sm">
       {items.map((item) => {
         const isActive = item.key === activeKey;
 

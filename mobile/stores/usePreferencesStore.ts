@@ -11,7 +11,7 @@ const PREFERENCES_STORAGE_KEY = "betterlife_preferences_v1";
 
 const DEFAULT_PREFERENCES: UserPreferences = {
   notificationsEnabled: true,
-  theme: "light",
+  theme: "system",
   unitSystem: "metric",
   language: "id",
 };

@@ -17,6 +17,8 @@ import { AppText } from "./AppText";
 import { LineIcon } from "./LineIcon";
 import { PressableScale } from "./PressableScale";
 import { RingButton } from "./Surface";
+import { useTheme } from "@/components/ThemeProvider";
+import type { ThemePalette } from "@/constants/Theme";
 import {
   type CookingTimerState,
   MAX_TIMER_DURATION_MS,
@@ -47,19 +49,23 @@ const SR_ONLY_STYLE: ViewStyle = {
   overflow: "hidden",
 };
 
-const STATUS_TEXT_COLORS: Record<CookingTimerState["status"], string> = {
-  idle: "#56605a",
-  running: "#0b6b47",
-  paused: "#8f4e00",
-  completed: "#0b6b47",
-};
+function getStatusTextColors(colors: ThemePalette): Record<CookingTimerState["status"], string> {
+  return {
+    idle: colors.muted,
+    running: colors.primaryText,
+    paused: colors.warn,
+    completed: colors.primaryText,
+  };
+}
 
-const STATUS_DOT_COLORS: Record<CookingTimerState["status"], string> = {
-  idle: "#9ba6a0",
-  running: "#0e7a52",
-  paused: "#f3b23c",
-  completed: "#0e7a52",
-};
+function getStatusDotColors(colors: ThemePalette): Record<CookingTimerState["status"], string> {
+  return {
+    idle: colors.iconMuted,
+    running: colors.primary,
+    paused: colors.blockAmberSolid,
+    completed: colors.primary,
+  };
+}
 
 const STATUS_BADGE_BG: Record<CookingTimerState["status"], string> = {
   idle: "bg-card-2",
@@ -148,6 +154,9 @@ interface TimerDialProps {
 
 const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
+  const statusTextColors = getStatusTextColors(colors);
+  const statusDotColors = getStatusDotColors(colors);
   const reduceMotion = Boolean(useReducedMotion());
   const radius = (size - STROKE_WIDTH) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -237,7 +246,7 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
     };
   }, [arcProgress, dialScale]);
 
-  const activeColor = timer.status === "paused" ? "#f3b23c" : "#0e7a52";
+  const activeColor = timer.status === "paused" ? colors.blockAmberSolid : colors.primary;
 
   const animatedCircleProps = useAnimatedProps(() => {
     const clamped = Math.max(0, Math.min(1, arcProgress.value));
@@ -299,9 +308,9 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
       borderRadius: TIP_DOT_SIZE / 2,
       backgroundColor: activeColor,
       borderWidth: 1.5,
-      borderColor: "#fbfdfc",
+      borderColor: colors.card2,
     }),
-    [size, activeColor]
+    [size, activeColor, colors.card2]
   );
 
   const readoutSizeClass = isLongReadout
@@ -338,7 +347,7 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
               y1={tick.y1}
               x2={tick.x2}
               y2={tick.y2}
-              stroke={tick.major ? "#b8c2bc" : "#d5dbd7"}
+              stroke={tick.major ? colors.iconMuted : colors.line2}
               strokeWidth={tick.major ? 1.4 : 1}
               strokeLinecap="round"
             />
@@ -347,7 +356,7 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke="#dfe6e1"
+            stroke={colors.macroTrack}
             strokeWidth={STROKE_WIDTH}
             fill="none"
           />
@@ -375,12 +384,12 @@ const TimerDial: React.FC<TimerDialProps> = React.memo(({ timer, size }) => {
         <View className="flex-row items-center gap-1 mb-0.5">
           <View
             className="w-1.5 h-1.5 rounded-full"
-            style={{ backgroundColor: STATUS_DOT_COLORS[timer.status] }}
+            style={{ backgroundColor: statusDotColors[timer.status] }}
           />
           <AppText
             weight="semibold"
             className="text-[11px]"
-            style={{ color: STATUS_TEXT_COLORS[timer.status] }}
+            style={{ color: statusTextColors[timer.status] }}
           >
             {statusLabel}
           </AppText>
@@ -438,6 +447,8 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
   onToggleOtherTimer,
 }) => {
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
+  const statusDotColors = getStatusDotColors(colors);
   const dialSize = compact ? 108 : 124;
   const isRunning = timer.status === "running";
   const isIdleUntouched =
@@ -487,7 +498,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
               </AppText>
               {finishClock ? (
                 <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-card border border-line">
-                  <LineIcon name="bell" size={11} color="#0b6b47" />
+                  <LineIcon name="bell" size={11} color={colors.primaryText} />
                   <AppText
                     weight="semibold"
                     className="text-[11px] text-primary-text"
@@ -529,14 +540,14 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
               <LineIcon
                 name={isRunning ? "pause" : timer.status === "completed" ? "refresh" : "play"}
                 size={16}
-                color={isRunning ? "#1b1406" : "#fbfdfc"}
+                color={isRunning ? colors.blockOnAmber : colors.onPrimary}
                 strokeWidth={2}
               />
               <AppText
                 weight="semibold"
                 numberOfLines={1}
                 className={`text-[13.5px] ${
-                  isRunning ? "text-block-on-amber" : "text-white"
+                  isRunning ? "text-block-on-amber" : "text-on-primary"
                 }`}
               >
                 {primaryLabel}
@@ -569,7 +580,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel={t("cooking.timer.a11y.minus1m", { label: displayLabel })}
               >
-                <LineIcon name="minus" size={14} color="#20382e" strokeWidth={2} />
+                <LineIcon name="minus" size={14} color={colors.ink} strokeWidth={2} />
                 <AppText
                   weight="semibold"
                   className="text-[12.5px] text-ink"
@@ -589,7 +600,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel={t("cooking.timer.a11y.plus1m", { label: displayLabel })}
               >
-                <LineIcon name="plus" size={14} color="#20382e" strokeWidth={2} />
+                <LineIcon name="plus" size={14} color={colors.ink} strokeWidth={2} />
                 <AppText
                   weight="semibold"
                   className="text-[12.5px] text-ink"
@@ -643,7 +654,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                 >
                   <View
                     className="w-2 h-2 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: STATUS_DOT_COLORS[item.status] }}
+                    style={{ backgroundColor: statusDotColors[item.status] }}
                   />
                   <View className="flex-1 min-w-0">
                     <AppText
@@ -697,7 +708,7 @@ export const CookingTimerPanel: React.FC<CookingTimerPanelProps> = ({
                           : "play"
                       }
                       size={16}
-                      color={itemRunning ? "#1b1406" : "#20382e"}
+                      color={itemRunning ? colors.blockOnAmber : colors.ink}
                       strokeWidth={2}
                     />
                   </PressableScale>
@@ -723,6 +734,8 @@ export const CookingTimerMiniBar: React.FC<CookingTimerMiniBarProps> = ({
   onJumpToSteps,
 }) => {
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
+  const statusTextColors = getStatusTextColors(colors);
   const isRunning = timer.status === "running";
   const displayLabel = getCookingTimerDisplayLabel(timer, language);
   const statusLabel = getTimerStatusLabel(timer.status, language);
@@ -746,7 +759,7 @@ export const CookingTimerMiniBar: React.FC<CookingTimerMiniBarProps> = ({
             <AppText
               weight="semibold"
               className="text-[10.5px]"
-              style={{ color: STATUS_TEXT_COLORS[timer.status] }}
+              style={{ color: statusTextColors[timer.status] }}
             >
               {statusLabel}
             </AppText>
@@ -779,7 +792,7 @@ export const CookingTimerMiniBar: React.FC<CookingTimerMiniBarProps> = ({
         <LineIcon
           name={isRunning ? "pause" : timer.status === "completed" ? "refresh" : "play"}
           size={16}
-          color={isRunning ? "#1b1406" : "#fbfdfc"}
+          color={isRunning ? colors.blockOnAmber : colors.onPrimary}
           strokeWidth={2}
         />
       </PressableScale>

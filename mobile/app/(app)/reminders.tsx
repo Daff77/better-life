@@ -45,6 +45,7 @@ import {
   getTimerStatusLabel,
 } from "@/lib/cookingTimer";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
 
@@ -56,17 +57,30 @@ const VISIBLE_ROWS = 5;
 const WHEEL_HEIGHT = ITEM_HEIGHT * VISIBLE_ROWS;
 const WHEEL_PADDING = ITEM_HEIGHT * Math.floor(VISIBLE_ROWS / 2);
 
-const BLUE = "#1e6f9f";
-
 function getDayPhase(
   time: string,
-  t: (key: TranslationKey) => string
+  t: (key: TranslationKey) => string,
+  isDark: boolean
 ): { icon: LineIconName; color: string; bg: string; label: string } {
   const h = parseInt(time.split(":")[0] || "0", 10);
-  if (h >= 5 && h < 10) return { icon: "sunrise", color: "#c77d0a", bg: "#fdf1dc", label: t("reminders.phaseMorning") };
-  if (h >= 10 && h < 15) return { icon: "sun", color: "#d48a00", bg: "#fff4d6", label: t("reminders.phaseAfternoon") };
-  if (h >= 15 && h < 18) return { icon: "sun", color: "#c2601a", bg: "#fde9dc", label: t("reminders.phaseEvening") };
-  return { icon: "moon", color: "#4b55a8", bg: "#e9ebf8", label: t("reminders.phaseNight") };
+  if (h >= 5 && h < 10) {
+    return isDark
+      ? { icon: "sunrise", color: "#F6C86E", bg: "#332814", label: t("reminders.phaseMorning") }
+      : { icon: "sunrise", color: "#c77d0a", bg: "#fdf1dc", label: t("reminders.phaseMorning") };
+  }
+  if (h >= 10 && h < 15) {
+    return isDark
+      ? { icon: "sun", color: "#F4B956", bg: "#382D14", label: t("reminders.phaseAfternoon") }
+      : { icon: "sun", color: "#d48a00", bg: "#fff4d6", label: t("reminders.phaseAfternoon") };
+  }
+  if (h >= 15 && h < 18) {
+    return isDark
+      ? { icon: "sun", color: "#F39C6B", bg: "#382317", label: t("reminders.phaseEvening") }
+      : { icon: "sun", color: "#c2601a", bg: "#fde9dc", label: t("reminders.phaseEvening") };
+  }
+  return isDark
+    ? { icon: "moon", color: "#A5AFF5", bg: "#222540", label: t("reminders.phaseNight") }
+    : { icon: "moon", color: "#4b55a8", bg: "#e9ebf8", label: t("reminders.phaseNight") };
 }
 
 function getMealSlotLabel(slotId: string, fallback: string, t: (key: TranslationKey) => string): string {
@@ -197,17 +211,18 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
   onToggle,
 }) => {
   const { t } = useTranslation();
+  const { colors, isDark } = useTheme();
   const active = enabled && !disabled;
-  const phase = getDayPhase(time, t);
+  const phase = getDayPhase(time, t, isDark);
   const timeZoneLabel = t("reminders.localTimeShort");
   return (
     <View className={`flex-row items-center gap-3.5 py-3.5 ${first ? "" : "border-t border-line"}`}>
       <View
         className="w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
-        style={{ backgroundColor: active ? phase.bg : "#eef1ef" }}
+        style={{ backgroundColor: active ? phase.bg : colors.card2 }}
         accessibilityLabel={phase.label}
       >
-        <LineIcon name={phase.icon} size={20} color={active ? phase.color : "#9aa39e"} />
+        <LineIcon name={phase.icon} size={20} color={active ? phase.color : colors.iconMuted} />
       </View>
       <PressableScale
         onPress={onPress}
@@ -261,6 +276,7 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
 export default function RemindersScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const {
     masterEnabled,
@@ -485,14 +501,38 @@ export default function RemindersScreen() {
                   <View className="flex-1 min-w-0">
                     <AppText
                       weight="bold"
-                      className="text-[11px] uppercase tracking-wider text-ink/70 mb-1"
+                      className="text-[11px] uppercase tracking-wider mb-1"
+                      style={{
+                        color:
+                          adaptiveInsight.kind === "on_track"
+                            ? colors.blockMistSub
+                            : colors.blockAmberSub,
+                      }}
                     >
                       {t("reminders.adaptiveEyebrow")}
                     </AppText>
-                    <AppText weight="semibold" className="text-[14.5px] text-ink">
+                    <AppText
+                      weight="semibold"
+                      className="text-[14.5px]"
+                      style={{
+                        color:
+                          adaptiveInsight.kind === "on_track"
+                            ? colors.blockMistFg
+                            : colors.blockAmberFg,
+                      }}
+                    >
                       {adaptiveInsight.title}
                     </AppText>
-                    <AppText weight="regular" className="text-[12px] text-ink/80 mt-1 leading-relaxed">
+                    <AppText
+                      weight="regular"
+                      className="text-[12px] mt-1 leading-relaxed"
+                      style={{
+                        color:
+                          adaptiveInsight.kind === "on_track"
+                            ? colors.blockMistSub
+                            : colors.blockAmberSub,
+                      }}
+                    >
                       {adaptiveInsight.message}
                     </AppText>
 
@@ -548,7 +588,7 @@ export default function RemindersScreen() {
                   <ToggleSwitch
                     value={masterEnabled && waterReminderEnabled}
                     disabled={!masterEnabled}
-                    activeColor={BLUE}
+                    activeColor={colors.info}
                     onValueChange={setWaterReminderEnabled}
                     accessibilityLabel={t("reminders.periodicDrinkA11y")}
                   />
@@ -576,7 +616,7 @@ export default function RemindersScreen() {
                 label={t("reminders.wakeUp")}
                 enabled={morningWaterEnabled}
                 disabled={!masterEnabled}
-                activeColor={BLUE}
+                activeColor={colors.info}
                 onToggle={setMorningWaterEnabled}
                 onPress={() =>
                   openPicker({
@@ -784,7 +824,7 @@ export default function RemindersScreen() {
           >
             <View className="items-center mb-4">
               {(() => {
-                const phase = getDayPhase(preview, t);
+                const phase = getDayPhase(preview, t, isDark);
                 return (
                   <View
                     className="flex-row items-center gap-1.5 px-3 py-1 rounded-full mb-2"
@@ -823,7 +863,7 @@ export default function RemindersScreen() {
                   top: WHEEL_PADDING,
                   height: ITEM_HEIGHT,
                   borderRadius: 12,
-                  backgroundColor: "rgba(14, 122, 82, 0.09)",
+                  backgroundColor: colors.primarySubtle,
                 }}
               />
               <WheelColumn

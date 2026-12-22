@@ -33,10 +33,12 @@ import {
   getAccountDeletionPolicyFallback,
 } from "@/lib/accountDeletion";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 export default function AccountDataScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
+  const { colors } = useTheme();
   const user = useAuthStore((state) => state.user);
   const deleteAccount = useAuthStore((state) => state.deleteAccount);
   const personalization = useOnboardingStore((state) => state.personalization);
@@ -249,8 +251,8 @@ export default function AccountDataScreen() {
             <View
               className={`p-3.5 rounded-[18px] border flex-row items-center justify-between gap-3 flex-wrap ${
                 journalResetNotice.tone === "ok"
-                  ? "bg-primary-light border-[#bfe0d2]"
-                  : "bg-bad-soft border-[#f5c2be]"
+                  ? "bg-primary-light border-selected-line"
+                  : "bg-bad-soft border-bad/30"
               }`}
             >
               <AppText
@@ -282,7 +284,7 @@ export default function AccountDataScreen() {
                 accessibilityLabel={t("accountData.backupA11y")}
                 leading={<RowIcon icon="download" tone="accent" />}
                 title={t("accountData.backupTitle")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -290,7 +292,7 @@ export default function AccountDataScreen() {
                 accessibilityLabel={t("accountData.recalibrate")}
                 leading={<RowIcon icon="refresh" tone="plain" />}
                 title={t("accountData.recalibrate")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
@@ -299,7 +301,7 @@ export default function AccountDataScreen() {
                 accessibilityLabel={t("accountData.clearJournal")}
                 leading={<RowIcon icon="trash" tone="plain" />}
                 title={isResettingJournal ? t("accountData.clearingJournal") : t("accountData.clearJournal")}
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
             </Surface>
           </FadeInView>
@@ -362,7 +364,7 @@ export default function AccountDataScreen() {
           >
             <View className="gap-3">
               {deleteError && (
-                <View className="p-3 bg-bad-soft rounded-2xl border border-[#f5c2be]">
+                <View className="p-3 bg-bad-soft rounded-2xl border border-bad/30">
                   <AppText weight="semibold" className="text-xs text-bad">
                     {deleteError}
                   </AppText>
@@ -410,7 +412,8 @@ export default function AccountDataScreen() {
                     onChangeText={setPasswordInput}
                     secureTextEntry
                     placeholder={t("accountData.passwordPlaceholder")}
-                    placeholderTextColor="#8c9690"
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
                     editable={!isDeletingAccount}
                     className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-sm"
                     style={{ fontFamily: "Urbanist-SemiBold", includeFontPadding: false }}
@@ -428,7 +431,8 @@ export default function AccountDataScreen() {
                     keyboardType="email-address"
                     autoCapitalize="none"
                     placeholder={user?.email || t("auth.login.identifierPlaceholder")}
-                    placeholderTextColor="#8c9690"
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
                     editable={!isDeletingAccount}
                     className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-sm"
                     style={{ fontFamily: "Urbanist-SemiBold", includeFontPadding: false }}
@@ -446,7 +450,8 @@ export default function AccountDataScreen() {
                   onChangeText={setConfirmPhrase}
                   autoCapitalize="characters"
                   placeholder={policy.confirmationPhrase}
-                  placeholderTextColor="#8c9690"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
                   editable={!isDeletingAccount}
                   className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-sm"
                   style={{ fontFamily: "Urbanist-Bold", includeFontPadding: false }}
@@ -464,10 +469,10 @@ export default function AccountDataScreen() {
               >
                 <View
                   className={`w-5 h-5 rounded-md border items-center justify-center ${
-                    ackChecked ? "bg-bad border-bad" : "bg-card border-line-2"
+                    ackChecked ? "bg-bad-solid border-bad-solid" : "bg-card border-line-2"
                   }`}
                 >
-                  {ackChecked && <LineIcon name="check" size={14} color="#ffffff" strokeWidth={2.5} />}
+                  {ackChecked && <LineIcon name="check" size={14} color={colors.onBadSolid} strokeWidth={2.5} />}
                 </View>
                 <AppText weight="medium" className="text-xs text-ink flex-1 leading-snug">
                   {t("accountData.ackText")}

@@ -33,8 +33,8 @@ export const OptionCard: React.FC<OptionCardProps> = ({
       pressedScale={0.985}
       className={`w-full min-h-[68px] p-4 rounded-xl border flex-row items-center justify-between mb-3 ${
         selected
-          ? "border-primary bg-[#edf8f2]"
-          : "border-neutral-border bg-white"
+          ? "border-primary bg-selected"
+          : "border-neutral-border bg-card"
       } ${className || ""}`}
       disabled={disabled}
       style={style}
@@ -58,7 +58,7 @@ export const OptionCard: React.FC<OptionCardProps> = ({
             className={`w-6 h-6 rounded-full border-2 mr-3.5 items-center justify-center ${
               selected
                 ? "border-primary bg-primary"
-                : "border-neutral-border bg-white"
+                : "border-neutral-border bg-card"
             }`}
           >
             {selected && (
@@ -68,7 +68,7 @@ export const OptionCard: React.FC<OptionCardProps> = ({
                   height: multiSelect ? 10 : 8,
                   borderRadius: multiSelect ? 2 : 4,
                 }}
-                className="bg-white"
+                className="bg-on-primary"
               />
             )}
           </View>
@@ -80,7 +80,7 @@ export const OptionCard: React.FC<OptionCardProps> = ({
             <AppText
               weight="extrabold"
               className={`text-[17px] ${
-                selected ? "text-primary" : "text-neutral-dark"
+                selected ? "text-primary-text" : "text-neutral-dark"
               }`}
             >
               {title}

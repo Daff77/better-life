@@ -1,6 +1,5 @@
 import { fetchApi } from "@/lib/api/transport";
 import React, { useEffect, useRef, useState } from "react";
-import { Colors as AssistantColors } from "@/constants/DesignTokens";
 import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -23,10 +22,12 @@ import type { PhotoEstimate, summarizePhoto } from "@/lib/photoMeal";
 import { PhotoMealReview } from "@/components/PhotoMealReview";
 import { formatShortDateRange } from "@/lib/dateFormat";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 export default function AssistantScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const isPremium = useSubscriptionStore(state => state.isPremium);
   const { mode, mealTime, date } = useLocalSearchParams<{ mode?: string; mealTime?: string; date?: string }>();
@@ -112,18 +113,18 @@ export default function AssistantScreen() {
     return () => cancelAnimationFrame(id);
   }, [estimate, savedDate]);
 
-  if (mode !== "photo" && !photoFromChat) return <ScreenWrapper maxWidth="narrow" edges={["top", "left", "right", "bottom"]} style={{ backgroundColor: "#edf1ee" }}>
+  if (mode !== "photo" && !photoFromChat) return <ScreenWrapper maxWidth="narrow" edges={["top", "left", "right", "bottom"]} style={{ backgroundColor: colors.canvas }}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#d5dbd7" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("common.back")} onPress={goBack} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} /></Pressable>
-        <View style={{ flex: 1, minWidth: 0 }}><AppText weight="bold" numberOfLines={1} style={{ fontSize: 21 }}>{t("assistant.headerTitle")}</AppText><AppText numberOfLines={1} style={{ fontSize: 12, color: "#56605a" }}>{t("assistant.headerSubtitle")}</AppText></View>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("assistant.photoBtnA11y")} onPress={() => setPhotoFromChat(true)} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={AssistantColors.primary.DEFAULT} /><AppText style={{ fontSize: 12, color: AssistantColors.primary.DEFAULT }}>{t("common.premium")}</AppText></Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line2 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("common.back")} onPress={goBack} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} color={colors.iconDefault} /></Pressable>
+        <View style={{ flex: 1, minWidth: 0 }}><AppText weight="bold" numberOfLines={1} style={{ fontSize: 21, color: colors.ink }}>{t("assistant.headerTitle")}</AppText><AppText numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{t("assistant.headerSubtitle")}</AppText></View>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("assistant.photoBtnA11y")} onPress={() => setPhotoFromChat(true)} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={colors.primary} /><AppText style={{ fontSize: 12, color: colors.primary }}>{t("common.premium")}</AppText></Pressable>
       </View>
       <AssistantChat request={request} />
     </KeyboardAvoidingView>
   </ScreenWrapper>;
 
-  return <ScreenWrapper maxWidth="narrow" style={{ backgroundColor: "#edf1ee" }}>
+  return <ScreenWrapper maxWidth="narrow" style={{ backgroundColor: colors.canvas }}>
     <Header
       title={t("assistant.photoHeaderTitle")}
       onBack={() => {
@@ -143,10 +144,10 @@ export default function AssistantScreen() {
         }}
       >
         {!estimate && !savedDate && (
-          <AppText style={{ color: "#56605a", fontSize: 13 }}>{t("assistant.openAiDisclaimer")}</AppText>
+          <AppText style={{ color: colors.muted, fontSize: 13 }}>{t("assistant.openAiDisclaimer")}</AppText>
         )}
         {!isPremium ? (
-          <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
+          <View style={{ padding: 20, backgroundColor: colors.card, borderRadius: 22, gap: 14 }}>
             <Illustration
               source={require("../../assets/images/features/feature-ai-scanner.png")}
               maxWidth={252}
@@ -169,7 +170,7 @@ export default function AssistantScreen() {
             dateLabel={journalDate === getTodayDateKey() ? t("assistant.todayLabel") : formatShortDateRange(journalDate, journalDate, language)}
             onSave={save} onDiscard={() => { setEstimate(null); setError(""); }} />
         ) : <>
-          <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
+          <View style={{ padding: 20, backgroundColor: colors.card, borderRadius: 22, gap: 14 }}>
             <View className="flex-row items-center gap-3">
               <AppText weight="bold" className="flex-1">{t("assistant.pickTitle")}</AppText>
               {!image && <Mascot pose="scan" size={64} />}
@@ -181,7 +182,7 @@ export default function AssistantScreen() {
             <AppButton title={t("assistant.estimateCalBtn")} loading={busy} disabled={!image} onPress={analyze} />
           </View>
         </>}
-        {!!error && <View accessibilityRole="alert"><AppText style={{ color: "#b3301b" }}>{error}</AppText></View>}
+        {!!error && <View accessibilityRole="alert"><AppText style={{ color: colors.bad }}>{error}</AppText></View>}
       </ScrollView>
     </KeyboardAvoidingView>
   </ScreenWrapper>;

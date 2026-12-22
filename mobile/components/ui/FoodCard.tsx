@@ -48,7 +48,7 @@ export const FoodCard: React.FC<FoodCardProps> = React.memo(({
     <PressableScale
       onPress={onPress}
       pressedScale={0.985}
-      className="bg-white rounded-2xl border border-neutral-border-light/80 p-4 mb-3.5 shadow-sm flex-row items-center justify-between"
+      className="bg-card rounded-2xl border border-neutral-border-light/80 p-4 mb-3.5 shadow-sm flex-row items-center justify-between"
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${t("common.kcal", { value: calories })}`}
     >

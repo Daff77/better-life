@@ -17,6 +17,7 @@ import {
 import { supportsGoogleSignIn } from "@/lib/googleAuth";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { BrandImages, IconRenderer } from "@/constants/Assets";
+import { useTheme } from "@/components/ThemeProvider";
 import { useTranslation } from "@/lib/i18n";
 
 const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
@@ -24,6 +25,7 @@ const WORDMARK_STYLE = { width: 132, height: 42 } as const;
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { t } = useTranslation();
   const { height } = useWindowDimensions();
   const shortScreen = height < 640;
@@ -199,9 +201,9 @@ export default function LoginScreen() {
               onPress={() => setShowGoogleModal(true)}
               pressedScale={0.98}
               style={{
-                backgroundColor: "#fbfdfc",
+                backgroundColor: colors.card,
                 borderWidth: 1,
-                borderColor: "#d5dbd7",
+                borderColor: colors.line2,
               }}
               className={`w-full ${shortScreen ? "h-[48px]" : "h-[52px]"} flex-row items-center justify-center rounded-full gap-x-3 mt-0.5`}
               accessibilityRole="button"

@@ -1,4 +1,4 @@
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import React, { useState } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
@@ -52,6 +52,7 @@ const ALLERGY_KEYS: Record<string, TranslationKey> = {
 
 export default function PersonalizedPlanScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
   const { t, localeTag } = useTranslation();
   const personalization = useOnboardingStore((state) => state.personalization);
   const completeOnboarding = useOnboardingStore((state) => state.completeOnboarding);
@@ -137,11 +138,26 @@ export default function PersonalizedPlanScreen() {
         <FadeInView index={1}>
           <ColorBlock tone="green">
             <View className="flex-row justify-between items-center mb-1.5">
-              <AppText weight="bold" className="text-[11.5px] uppercase tracking-wider text-white/80">
+              <AppText
+                weight="bold"
+                className="text-[11.5px] uppercase tracking-wider"
+                style={{ color: colors.blockGreenFg, opacity: 0.8 }}
+              >
                 {t("onboarding.plan.dailyTargetTitle")}
               </AppText>
-              <View className="px-2.5 py-0.5 rounded-full bg-white/15">
-                <AppText weight="semibold" className="text-[11px] text-white">
+              <View
+                className="px-2.5 py-0.5 rounded-full"
+                style={{
+                  backgroundColor: isDark
+                    ? "rgba(11, 25, 20, 0.14)"
+                    : "rgba(255, 255, 255, 0.15)",
+                }}
+              >
+                <AppText
+                  weight="semibold"
+                  className="text-[11px]"
+                  style={{ color: colors.blockGreenFg }}
+                >
                   {GOAL_KEYS[personalization.goal] ? t(GOAL_KEYS[personalization.goal]) : personalization.goal}
                 </AppText>
               </View>
@@ -154,51 +170,86 @@ export default function PersonalizedPlanScreen() {
                   animateOnMount
                   formatValue={(v) => Math.round(v).toLocaleString(localeTag)}
                   weight="bold"
-                  className="text-[44px] text-white"
-                  style={{ fontVariant: ["tabular-nums"], letterSpacing: -1.2, lineHeight: 48 }}
+                  className="text-[44px]"
+                  style={{
+                    fontVariant: ["tabular-nums"],
+                    letterSpacing: -1.2,
+                    lineHeight: 48,
+                    color: colors.blockGreenFg,
+                  }}
                 />
-                <AppText weight="medium" className="text-[15px] text-white/85 ml-2">
+                <AppText
+                  weight="medium"
+                  className="text-[15px] ml-2"
+                  style={{ color: colors.blockGreenFg, opacity: 0.85 }}
+                >
                   {t("onboarding.plan.perDayUnit")}
                 </AppText>
               </View>
-              <AppText weight="regular" className="text-[12px] text-white/75 mt-1">
+              <AppText
+                weight="regular"
+                className="text-[12px] mt-1"
+                style={{ color: colors.blockGreenSub }}
+              >
                 {t("onboarding.plan.bmrNote")}
               </AppText>
             </View>
 
-            <View className="flex-row flex-wrap gap-x-4 gap-y-3 pt-3 mt-2.5 border-t border-white/20">
+            <View
+              className="flex-row flex-wrap gap-x-4 gap-y-3 pt-3 mt-2.5 border-t"
+              style={{
+                borderTopColor: isDark
+                  ? "rgba(11, 25, 20, 0.2)"
+                  : "rgba(255, 255, 255, 0.2)",
+              }}
+            >
               <View className="min-w-[84px] flex-1">
-                <AppText weight="regular" className="text-[11px] text-white/75">
+                <AppText
+                  weight="regular"
+                  className="text-[11px]"
+                  style={{ color: colors.blockGreenSub }}
+                >
                   BMR
                 </AppText>
                 <AppText
                   weight="semibold"
-                  className="text-[14px] text-white mt-0.5"
-                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="text-[14px] mt-0.5"
+                  style={{ fontVariant: ["tabular-nums"], color: colors.blockGreenFg }}
                 >
                   {bmr.toLocaleString(localeTag)} kcal
                 </AppText>
               </View>
               <View className="min-w-[84px] flex-1">
-                <AppText weight="regular" className="text-[11px] text-white/75">
+                <AppText
+                  weight="regular"
+                  className="text-[11px]"
+                  style={{ color: colors.blockGreenSub }}
+                >
                   TDEE
                 </AppText>
                 <AppText
                   weight="semibold"
-                  className="text-[14px] text-white mt-0.5"
-                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="text-[14px] mt-0.5"
+                  style={{ fontVariant: ["tabular-nums"], color: colors.blockGreenFg }}
                 >
                   {tdee.toLocaleString(localeTag)} kcal
                 </AppText>
               </View>
               <View className="min-w-[100px]">
-                <AppText weight="regular" className="text-[11px] text-white/75">
+                <AppText
+                  weight="regular"
+                  className="text-[11px]"
+                  style={{ color: colors.blockGreenSub }}
+                >
                   {t("onboarding.plan.targetWeightShort")}
                 </AppText>
                 <AppText
                   weight="semibold"
-                  className="text-[14px] text-[#f3b23c] mt-0.5"
-                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="text-[14px] mt-0.5"
+                  style={{
+                    fontVariant: ["tabular-nums"],
+                    color: isDark ? colors.blockOnAmber : colors.blockAmberSolid,
+                  }}
                 >
                   {personalization.weight}kg → {personalization.targetWeight || personalization.weight}kg
                 </AppText>
@@ -217,9 +268,9 @@ export default function PersonalizedPlanScreen() {
             <MixBar
               height={12}
               segments={[
-                { key: "p", value: 25, color: "#0e7a52" },
-                { key: "c", value: 50, color: "#f3b23c" },
-                { key: "f", value: 25, color: Colors.macros.fat },
+                { key: "p", value: 25, color: colors.macroProtein },
+                { key: "c", value: 50, color: colors.macroCarbs },
+                { key: "f", value: 25, color: colors.macroFat },
               ]}
             />
 
@@ -228,7 +279,7 @@ export default function PersonalizedPlanScreen() {
                 first
                 left={
                   <RowIcon tone="green">
-                    <LineIcon name="flame" size={15} color="#0e7a52" />
+                    <LineIcon name="flame" size={15} color={colors.primary} />
                   </RowIcon>
                 }
                 title={t("onboarding.plan.proteinPct")}
@@ -245,7 +296,7 @@ export default function PersonalizedPlanScreen() {
               <ListRow
                 left={
                   <RowIcon tone="amber">
-                    <LineIcon name="sparkle" size={15} color="#8f4e00" />
+                    <LineIcon name="sparkle" size={15} color={colors.warn} />
                   </RowIcon>
                 }
                 title={t("onboarding.plan.carbsPct")}
@@ -263,7 +314,7 @@ export default function PersonalizedPlanScreen() {
                 last
                 left={
                   <RowIcon tone="soft">
-                    <LineIcon name="heart" size={15} color="#121a16" />
+                    <LineIcon name="heart" size={15} color={colors.ink} />
                   </RowIcon>
                 }
                 title={t("onboarding.plan.fatPct")}
@@ -291,7 +342,7 @@ export default function PersonalizedPlanScreen() {
               first
               left={
                 <RowIcon tone="green">
-                  <LineIcon name="leaf" size={15} color="#0e7a52" />
+                  <LineIcon name="leaf" size={15} color={colors.primary} />
                 </RowIcon>
               }
               title={t("onboarding.plan.dietLabel")}
@@ -304,7 +355,7 @@ export default function PersonalizedPlanScreen() {
             <ListRow
               left={
                 <RowIcon tone="soft">
-                  <LineIcon name="utensils" size={15} color="#121a16" />
+                  <LineIcon name="utensils" size={15} color={colors.ink} />
                 </RowIcon>
               }
               title={t("onboarding.plan.skillLabel")}
@@ -318,7 +369,7 @@ export default function PersonalizedPlanScreen() {
               last
               left={
                 <RowIcon tone="amber">
-                  <LineIcon name="shield" size={15} color="#8f4e00" />
+                  <LineIcon name="shield" size={15} color={colors.warn} />
                 </RowIcon>
               }
               title={t("onboarding.plan.allergiesLabel")}

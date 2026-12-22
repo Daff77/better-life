@@ -8,7 +8,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import { MotionCurves, MotionDurations } from "@/constants/AnimationTokens";
 
 const easeOut = Easing.bezier(...MotionCurves.out);
@@ -22,14 +22,17 @@ export interface ProgressBarProps extends ViewProps {
 
 export const ProgressBar: React.FC<ProgressBarProps> = React.memo(({
   progress,
-  color = Colors.primary.DEFAULT,
-  backgroundColor = Colors.secondary.DEFAULT,
+  color,
+  backgroundColor,
   height = 6,
   className,
   style,
   onLayout,
   ...props
 }) => {
+  const { colors } = useTheme();
+  const resolvedColor = color ?? colors.primary;
+  const resolvedBg = backgroundColor ?? colors.macroTrack;
   const reduceMotion = Boolean(useReducedMotion());
   // Normalize progress between 0 and 100
   const safeProgress = Number.isFinite(progress) ? progress : 0;
@@ -106,7 +109,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = React.memo(({
   return (
     <View
       onLayout={handleLayout}
-      style={[{ height, borderRadius: height / 2, backgroundColor }, style]}
+      style={[{ height, borderRadius: height / 2, backgroundColor: resolvedBg }, style]}
       className={`w-full overflow-hidden ${className || ""}`}
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: Math.round(normalized) }}
@@ -115,7 +118,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = React.memo(({
       <Animated.View
         style={[
           {
-            backgroundColor: color,
+            backgroundColor: resolvedColor,
             height: "100%",
             borderRadius: height / 2,
           },

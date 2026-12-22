@@ -31,7 +31,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
       case "filled":
         return "bg-secondary rounded-full";
       case "outline":
-        return "border border-neutral-border rounded-full bg-white";
+        return "border border-neutral-border rounded-full bg-card";
       case "default":
         return "bg-transparent rounded-full";
     }

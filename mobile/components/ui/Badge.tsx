@@ -25,15 +25,15 @@ export const Badge: React.FC<BadgeProps> = ({
   const container = {
     primary: "bg-primary",
     secondary: "bg-primary-light",
-    accent: "bg-[#fcefd0]",
-    outline: "border border-[#cfdcd3] bg-transparent",
+    accent: "bg-warn-soft",
+    outline: "border border-selected-line bg-transparent",
   }[variant];
 
   const text = {
-    primary: "text-white",
-    secondary: "text-primary",
-    accent: "text-[#8f4e00]",
-    outline: "text-primary",
+    primary: "text-on-primary",
+    secondary: "text-primary-text",
+    accent: "text-warn",
+    outline: "text-primary-text",
   }[variant];
 
   return (

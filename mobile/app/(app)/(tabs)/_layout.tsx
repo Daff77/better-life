@@ -23,9 +23,9 @@ import {
   subscribeHorizontalScroll,
 } from "@/lib/tabSwipeGuard";
 import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 const TAB_ROUTES = ["index", "meals", "recipes", "profile"] as const;
-const ROOT_CONTAINER_STYLE = { flex: 1, backgroundColor: "#edf1ee" } as const;
 
 // Snappy exponential ease-out: fast initial acceleration, silky zero-bounce settle
 const FAST_GLIDE_EASE = Easing.bezier(0.2, 0.9, 0.2, 1);
@@ -63,6 +63,7 @@ TabBarBridge.displayName = "TabBarBridge";
 export default function TabsLayout() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const reduceMotion = Boolean(useReducedMotion());
   const { width } = useWindowDimensions();
   const isDesktop = width >= NAV_DESKTOP_BREAKPOINT;
@@ -275,16 +276,16 @@ export default function TabsLayout() {
       sceneStyle: {
         paddingTop: isDesktop ? NAV_TOPBAR_HEIGHT : 0,
         paddingLeft: isDesktop ? NAV_DOCK_GUTTER : 0,
-        backgroundColor: "#edf1ee",
+        backgroundColor: colors.canvas,
       },
     }),
-    [isDesktop]
+    [isDesktop, colors.canvas]
   );
 
   return (
     <TabSwipeSceneContext.Provider value={isDesktop ? null : animatedSceneStyle}>
       <GestureDetector gesture={swipeGesture}>
-        <View style={ROOT_CONTAINER_STYLE}>
+        <View style={{ flex: 1, backgroundColor: colors.canvas }}>
           <Tabs
             detachInactiveScreens={false}
             tabBar={renderTabBar}

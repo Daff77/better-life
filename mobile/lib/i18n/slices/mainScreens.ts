@@ -1,6 +1,10 @@
 export const mainScreensId = {
   // Settings
   "settings.title": "Pengaturan",
+  "settings.appearance": "Tampilan",
+  "settings.appearanceLight": "Terang",
+  "settings.appearanceDark": "Gelap",
+  "settings.appearanceSystem": "Sistem",
   "settings.language": "Bahasa",
   "settings.languageId": "Indonesia",
   "settings.languageEn": "English",
@@ -308,6 +312,10 @@ export const mainScreensId = {
 export const mainScreensEn: Record<keyof typeof mainScreensId, string> = {
   // Settings
   "settings.title": "Settings",
+  "settings.appearance": "Appearance",
+  "settings.appearanceLight": "Light",
+  "settings.appearanceDark": "Dark",
+  "settings.appearanceSystem": "System",
   "settings.language": "Language",
   "settings.languageId": "Indonesia",
   "settings.languageEn": "English",

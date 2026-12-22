@@ -74,7 +74,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = React.memo(({
           {subtitle && (
             <AppText
               weight="bold"
-              className={`text-[9px] text-[#2c5840] tracking-wider uppercase mt-1 ${
+              className={`text-[9px] text-primary-text tracking-wider uppercase mt-1 ${
                 orientation === "vertical" ? "text-center" : ""
               }`}
             >

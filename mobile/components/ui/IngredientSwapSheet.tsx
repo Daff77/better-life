@@ -19,6 +19,7 @@ import { ModalSheet } from "./ModalSheet";
 import { PressableScale } from "./PressableScale";
 import { SearchField } from "./SearchField";
 import { PillButton, RingButton, StatusPill } from "./Surface";
+import { useTheme } from "@/components/ThemeProvider";
 
 export interface IngredientSwapSheetProps {
   visible: boolean;
@@ -87,6 +88,7 @@ function translateCategory(
 export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.memo(
   ({ visible, mode, targetRow, userAllergies = [], onClose, onConfirm }) => {
     const { language, t } = useTranslation();
+    const { colors } = useTheme();
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
     const bodyRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -394,7 +396,8 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                     returnKeyType="done"
                     accessibilityLabel={t("cooking.swap.gramsA11y")}
                     placeholder="100"
-                    placeholderTextColor="#7b837c"
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
                     className="flex-1 min-w-[40px] min-h-[44px] text-center text-ink"
                     style={{
                       fontFamily: "Urbanist-Bold",
@@ -620,7 +623,7 @@ export const IngredientSwapSheet: React.FC<IngredientSwapSheetProps> = React.mem
                           <LineIcon
                             name="check"
                             size={13}
-                            color="#ffffff"
+                            color={colors.onPrimary}
                             strokeWidth={2.5}
                           />
                         ) : null}

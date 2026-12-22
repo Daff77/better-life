@@ -28,6 +28,7 @@ import {
   PressableScale,
   Surface,
 } from "./ui";
+import { useTheme } from "@/components/ThemeProvider";
 
 const STARS = [1, 2, 3, 4, 5] as const;
 const tnum = { fontVariant: ["tabular-nums" as const] };
@@ -78,6 +79,7 @@ interface RecipeReviewsSectionProps {
 
 export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSectionProps) {
   const { t, localeTag } = useTranslation();
+  const { colors, isDark } = useTheme();
   const client = useQueryClient();
   const userId = useAuthStore((state) => state.isAuthenticated ? state.user?.id : undefined);
   const isAuthenticated = Boolean(userId);
@@ -320,7 +322,7 @@ export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSe
                       key={star}
                       name={hasRating && star <= Math.round(ratingAverage!) ? "starFilled" : "star"}
                       size={14}
-                      color={hasRating && star <= Math.round(ratingAverage!) ? "#c47a08" : "#95a39b"}
+                      color={hasRating && star <= Math.round(ratingAverage!) ? (isDark ? colors.warn : "#c47a08") : colors.iconMuted}
                     />
                   ))}
                 </View>
@@ -377,13 +379,13 @@ export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSe
                       <LineIcon
                         name={selected ? "starFilled" : "star"}
                         size={26}
-                        color={selected ? "#c47a08" : "#95a39b"}
+                        color={selected ? (isDark ? colors.warn : "#c47a08") : colors.iconMuted}
                       />
                     </PressableScale>
                   );
                 })}
                 {rateMutation.isPending ? (
-                  <ActivityIndicator size="small" color="#0e7a52" className="ml-2" />
+                  <ActivityIndicator size="small" color={colors.primary} className="ml-2" />
                 ) : null}
               </View>
             </View>
@@ -411,7 +413,8 @@ export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSe
                     if (submitError) setSubmitError("");
                   }}
                   placeholder={t("recipes.reviews.inputPlaceholder")}
-                  placeholderTextColor="#607468"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
                   multiline
                   maxLength={500}
                   editable={!addCommentMutation.isPending}
@@ -419,7 +422,7 @@ export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSe
                   style={{
                     fontFamily: "Urbanist-Medium",
                     fontSize: 15,
-                    color: "#20382e",
+                    color: colors.ink,
                     minHeight: 44,
                     maxHeight: 104,
                     paddingVertical: 10,
@@ -441,12 +444,12 @@ export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSe
                 }`}
               >
                 {addCommentMutation.isPending ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={colors.onPrimary} />
                 ) : (
                   <LineIcon
                     name="send"
                     size={17}
-                    color={draft.trim() ? "#ffffff" : "#607468"}
+                    color={draft.trim() ? colors.onPrimary : colors.muted}
                   />
                 )}
               </PressableScale>
@@ -458,7 +461,7 @@ export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSe
         <View>
           {commentsQuery.isPending ? (
             <View className="py-6 items-center gap-2">
-              <ActivityIndicator color="#0e7a52" accessibilityLabel={t("recipes.reviews.loading")} />
+              <ActivityIndicator color={colors.primary} accessibilityLabel={t("recipes.reviews.loading")} />
             </View>
           ) : commentsQuery.isError ? (
             <View className="py-4 items-center gap-2.5">
@@ -492,13 +495,13 @@ export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSe
                       </AppText>
                       {comment.rating !== null ? (
                         <View
-                          className="flex-row items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-callout-cream"
+                          className="flex-row items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-warn-soft"
                           accessibilityLabel={t("recipes.reviews.ratingBadgeA11y", {
                             value: comment.rating,
                           })}
                         >
-                          <LineIcon name="starFilled" size={11} color="#c47a08" />
-                          <AppText weight="bold" className="text-[11px] text-[#7c4b00]" style={tnum}>
+                          <LineIcon name="starFilled" size={11} color={isDark ? colors.warn : "#c47a08"} />
+                          <AppText weight="bold" className="text-[11px] text-warn" style={tnum}>
                             {comment.rating}
                           </AppText>
                         </View>
@@ -521,7 +524,7 @@ export function RecipeReviewsSection({ recipe, isCustomRecipe }: RecipeReviewsSe
                       onPress={() => handleDelete(comment)}
                       className="w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
                     >
-                      <LineIcon name="trash" size={16} color="#b92d26" />
+                      <LineIcon name="trash" size={16} color={colors.bad} />
                     </PressableScale>
                   ) : null}
                 </View>

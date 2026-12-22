@@ -4,6 +4,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { View, ScrollView, FlatList, Image, Platform, RefreshControl, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
+import { useTheme } from "@/components/ThemeProvider";
 import {
   AppText,
   RecipeCard,
@@ -110,6 +111,7 @@ RecipeListItem.displayName = "RecipeListItem";
 
 export default function RecipesScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { view } = useLocalSearchParams<{ view?: string }>();
   const { width } = useWindowDimensions();
   const { language, t } = useTranslation();
@@ -576,8 +578,8 @@ export default function RecipesScreen() {
           <RefreshControl
             refreshing={isRefetching && !isLoading}
             onRefresh={() => void refetch()}
-            tintColor="#0e7a52"
-            colors={["#0e7a52"]}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
         showsVerticalScrollIndicator={false}

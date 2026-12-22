@@ -28,10 +28,10 @@ export default function CheckoutReturn() {
         <View style={{ alignItems: "center", paddingBottom: 4 }}>
           <Mascot pose={paid ? "celebrate" : "wave"} size={paid ? 88 : 76} />
         </View>
-        <AppText weight="bold" style={{ fontSize: 24, textAlign: "center" }}>
+        <AppText weight="bold" className="text-ink" style={{ fontSize: 24, textAlign: "center" }}>
           {t(paid ? "checkout.paidTitle" : "checkout.cancelledTitle")}
         </AppText>
-        <AppText style={{ textAlign: "center" }}>{t("checkout.subtitle")}</AppText>
+        <AppText className="text-muted" style={{ textAlign: "center" }}>{t("checkout.subtitle")}</AppText>
         <AppButton title={t("checkout.openAppBtn")} onPress={() => {
           void Linking.openURL(nativeUrl).catch(() => setOpenFailed(true));
         }} />

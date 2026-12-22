@@ -30,7 +30,7 @@ export type AppLanguage = z.infer<typeof AppLanguageSchema>;
 
 export const UserPreferencesSchema = z.object({
   notificationsEnabled: z.boolean().default(true),
-  theme: z.enum(["light", "dark", "system"]).default("light"),
+  theme: z.enum(["light", "dark", "system"]).default("system"),
   unitSystem: z.enum(["metric", "imperial"]).default("metric"),
   language: AppLanguageSchema.default("id"),
 });

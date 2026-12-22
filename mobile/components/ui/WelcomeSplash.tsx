@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { AppText } from "./AppText";
 import { BrandLogo } from "./BrandLogo";
+import { useTheme } from "@/components/ThemeProvider";
 import { useTranslation } from "@/lib/i18n";
 import { useAuthStore } from "@/stores/useAuthStore";
 import {
@@ -75,6 +76,7 @@ function greetingKeyForNow() {
 
 export const WelcomeSplash: React.FC = React.memo(() => {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const user = useAuthStore((state) => state.user);
   const userKey = user ? (user as any).id ?? user.email ?? user.name ?? "user" : null;
   const [visible, setVisible] = useState(
@@ -173,7 +175,7 @@ export const WelcomeSplash: React.FC = React.memo(() => {
     <Animated.View
       pointerEvents="auto"
       className="overflow-hidden"
-      style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle]}
+      style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: colors.canvas }, overlayStyle]}
       accessibilityRole="alert"
       accessibilityLabel={t("splash.a11yGreeting", {
         greeting: greetingText,
@@ -219,7 +221,6 @@ WelcomeSplash.displayName = "WelcomeSplash";
 
 const styles = StyleSheet.create({
   overlay: {
-    backgroundColor: "#edf1ee",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",

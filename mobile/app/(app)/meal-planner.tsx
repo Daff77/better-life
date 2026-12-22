@@ -1,4 +1,3 @@
-import { Colors } from "@/constants/DesignTokens";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
@@ -28,8 +27,8 @@ import {
   PillButton,
   RingButton,
   LineIcon,
-  SURFACE_SHADOW,
 } from "@/components/ui";
+import { useTheme } from "@/components/ThemeProvider";
 import { useMealPlannerStore } from "@/stores/useMealPlannerStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { getMealIllustration } from "@/constants/Assets";
@@ -101,6 +100,7 @@ function formatAllergenOption(allergen: string, lang: AppLanguage): string {
 export default function MealPlannerScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
+  const { colors, isDark } = useTheme();
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
   const {
@@ -244,7 +244,7 @@ export default function MealPlannerScreen() {
 
   if (!isPremium) {
     return (
-      <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
+      <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
         <Header
           onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")}
           title={t("mealPlanner.title")}
@@ -260,21 +260,36 @@ export default function MealPlannerScreen() {
           <View className="max-w-3xl mx-auto w-full gap-4">
             <ColorBlock tone="amber">
               <View className="flex-row items-center gap-2 mb-2">
-                <View className="w-9 h-9 rounded-full bg-[#1b1406]/10 items-center justify-center">
-                  <LineIcon name="crown" size={18} color="#1b1406" />
+                <View
+                  className="w-9 h-9 rounded-full items-center justify-center"
+                  style={{
+                    backgroundColor: isDark
+                      ? "rgba(246, 200, 110, 0.14)"
+                      : "rgba(27, 20, 6, 0.1)",
+                  }}
+                >
+                  <LineIcon name="crown" size={18} color={colors.blockAmberFg} />
                 </View>
-                <AppText weight="bold" className="text-xs uppercase tracking-wider text-[#1b1406]/75">
+                <AppText
+                  weight="bold"
+                  className="text-xs uppercase tracking-wider"
+                  style={{ color: colors.blockAmberSub }}
+                >
                   {t("mealPlanner.premiumEyebrow")}
                 </AppText>
               </View>
               <AppText
                 weight="semibold"
-                className="text-2xl text-[#1b1406] mb-1.5"
-                style={{ letterSpacing: -0.5 }}
+                className="text-2xl mb-1.5"
+                style={{ letterSpacing: -0.5, color: colors.blockAmberFg }}
               >
                 {t("mealPlanner.premiumHeadline")}
               </AppText>
-              <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-4">
+              <AppText
+                weight="regular"
+                className="text-xs leading-relaxed mb-4"
+                style={{ color: colors.blockAmberSub }}
+              >
                 {t("mealPlanner.premiumDesc")}
               </AppText>
               <View className="self-start">
@@ -304,7 +319,7 @@ export default function MealPlannerScreen() {
                   last={idx === 2}
                   left={
                     <RowIcon tone="soft">
-                      <LineIcon name="check" size={15} color="#0e7a52" />
+                      <LineIcon name="check" size={15} color={colors.primary} />
                     </RowIcon>
                   }
                   title={item}
@@ -323,7 +338,7 @@ export default function MealPlannerScreen() {
     : 0;
 
   return (
-    <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
+    <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
       <Header
         onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")}
         title={t("mealPlanner.title")}
@@ -347,8 +362,8 @@ export default function MealPlannerScreen() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={() => void handleRefresh()}
-            tintColor="#0e7a52"
-            colors={["#0e7a52"]}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
       >
@@ -364,7 +379,7 @@ export default function MealPlannerScreen() {
             <LineIcon
               name={plannerNotice.tone === "ok" ? "check" : "close"}
               size={16}
-              color={plannerNotice.tone === "ok" ? "#12714f" : "#b3301b"}
+              color={plannerNotice.tone === "ok" ? colors.good : colors.bad}
             />
             <AppText
               weight="semibold"
@@ -388,14 +403,14 @@ export default function MealPlannerScreen() {
             </View>
             <AppText
               weight="semibold"
-              className="text-xl text-[#121a16] text-center mb-1"
+              className="text-xl text-ink text-center mb-1"
               style={{ letterSpacing: -0.4 }}
             >
               {t("mealPlanner.emptyHeadline")}
             </AppText>
             <AppText
               weight="regular"
-              className="text-xs text-[#56605a] text-center max-w-md mb-5 leading-relaxed"
+              className="text-xs text-muted text-center max-w-md mb-5 leading-relaxed"
             >
               {t("mealPlanner.emptySubtitle", { target: preferences.dailyCalorieTarget })}
             </AppText>
@@ -410,8 +425,8 @@ export default function MealPlannerScreen() {
 
         {isLoading && !activePlan && (
           <Surface className="py-16 items-center justify-center">
-            <ActivityIndicator size="large" color="#0e7a52" />
-            <AppText weight="medium" className="text-xs text-[#56605a] mt-3">
+            <ActivityIndicator size="large" color={colors.primary} />
+            <AppText weight="medium" className="text-xs text-muted mt-3">
               {t("mealPlanner.loadingPlan")}
             </AppText>
           </Surface>
@@ -458,7 +473,7 @@ export default function MealPlannerScreen() {
                           className={`px-4 py-3 rounded-[18px] border min-w-[104px] ${
                             isSelected
                               ? "bg-selected border-selected-line"
-                              : "bg-[#fbfdfc] border-[#e6eae7]"
+                              : "bg-card border-line"
                           }`}
                           accessibilityRole="button"
                           accessibilityState={{ selected: isSelected }}
@@ -473,7 +488,7 @@ export default function MealPlannerScreen() {
                           <AppText
                             weight="semibold"
                             className={`text-xs mt-1 ${
-                              isSelected ? "text-primary-text" : "text-[#56605a]"
+                              isSelected ? "text-primary-text" : "text-muted"
                             }`}
                             style={{ fontVariant: ["tabular-nums"] }}
                           >
@@ -482,7 +497,7 @@ export default function MealPlannerScreen() {
                           <AppText
                             weight="regular"
                             className={`text-[11px] mt-0.5 ${
-                              isSelected ? "text-primary-text" : "text-[#0e7a52]"
+                              isSelected ? "text-primary-text" : "text-primary"
                             }`}
                             style={{ fontVariant: ["tabular-nums"] }}
                           >
@@ -508,14 +523,14 @@ export default function MealPlannerScreen() {
                           <View className="items-end">
                             <AppText
                               weight="bold"
-                              className="text-base text-[#0e7a52]"
+                              className="text-base text-primary"
                               style={{ fontVariant: ["tabular-nums"] }}
                             >
                               {currentDay.totals.calories} kcal
                             </AppText>
                             <AppText
                               weight="medium"
-                              className="text-xs text-[#56605a]"
+                              className="text-xs text-muted"
                               style={{ fontVariant: ["tabular-nums"] }}
                             >
                               {formatIdr(currentDay.totals.estimatedCostIdr)}
@@ -527,9 +542,9 @@ export default function MealPlannerScreen() {
                       <MixBar
                         height={10}
                         segments={[
-                          { value: currentDay.totals.proteinGrams * 4, color: "#0e7a52" },
-                          { value: currentDay.totals.carbsGrams * 4, color: "#f3b23c" },
-                          { value: currentDay.totals.fatGrams * 9, color: Colors.macros.fat },
+                          { value: currentDay.totals.proteinGrams * 4, color: colors.macroProtein },
+                          { value: currentDay.totals.carbsGrams * 4, color: colors.macroCarbs },
+                          { value: currentDay.totals.fatGrams * 9, color: colors.macroFat },
                         ]}
                       />
 
@@ -537,32 +552,32 @@ export default function MealPlannerScreen() {
                       <View className="gap-2.5 mt-3.5">
                         {[
                           [
-                            { label: t("macro.protein"), val: `${currentDay.totals.proteinGrams}g`, color: "#0e7a52" },
-                            { label: t("macro.carbsFull"), val: `${currentDay.totals.carbsGrams}g`, color: "#f3b23c" },
+                            { label: t("macro.protein"), val: `${currentDay.totals.proteinGrams}g`, color: colors.macroProtein },
+                            { label: t("macro.carbsFull"), val: `${currentDay.totals.carbsGrams}g`, color: colors.macroCarbs },
                           ],
                           [
-                            { label: t("macro.fatHealthy"), val: `${currentDay.totals.fatGrams}g`, color: Colors.macros.fat },
-                            { label: t("macro.fiberFull"), val: `${currentDay.totals.fiberGrams}g`, color: "#285c9c" },
+                            { label: t("macro.fatHealthy"), val: `${currentDay.totals.fatGrams}g`, color: colors.macroFat },
+                            { label: t("macro.fiberFull"), val: `${currentDay.totals.fiberGrams}g`, color: colors.macroFiber },
                           ],
                         ].map((row, rowIdx) => (
                           <View key={rowIdx} className="flex-row gap-2.5">
                             {row.map((m) => (
                               <View
                                 key={m.label}
-                                className="flex-1 min-w-0 p-3 rounded-[14px] bg-[#f0f4f1] border border-[#e6eae7]"
+                                className="flex-1 min-w-0 p-3 rounded-[14px] bg-card-2 border border-line"
                               >
                                 <View className="flex-row items-center gap-1.5 mb-0.5">
                                   <View
                                     style={{ backgroundColor: m.color }}
                                     className="w-2 h-2 rounded-[2px]"
                                   />
-                                  <AppText weight="medium" className="text-[11px] text-[#56605a]">
+                                  <AppText weight="medium" className="text-[11px] text-muted">
                                     {m.label}
                                   </AppText>
                                 </View>
                                 <AppText
                                   weight="semibold"
-                                  className="text-sm text-[#121a16]"
+                                  className="text-sm text-ink"
                                   style={{ fontVariant: ["tabular-nums"] }}
                                 >
                                   {m.val}
@@ -616,7 +631,7 @@ export default function MealPlannerScreen() {
                           return (
                             <View
                               key={idx}
-                              className={`py-3.5 gap-2.5 ${idx > 0 ? "border-t border-[#e6eae7]" : ""}`}
+                              className={`py-3.5 gap-2.5 ${idx > 0 ? "border-t border-line" : ""}`}
                             >
                               <View className="flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <PressableScale
@@ -633,14 +648,14 @@ export default function MealPlannerScreen() {
                                 >
                                   <Image
                                     source={dayMealImageSources[idx]}
-                                    className="w-16 h-16 rounded-[14px] bg-[#dfe6e1] flex-shrink-0"
+                                    className="w-16 h-16 rounded-[14px] bg-card-2 flex-shrink-0"
                                     resizeMode="cover"
                                     fadeDuration={ANDROID_ZERO_FADE}
                                   />
 
                                   <View className="flex-1 min-w-0">
                                     <View className="flex-row items-center gap-2 flex-wrap">
-                                      <AppText weight="semibold" className="text-[11.5px] text-[#56605a]">
+                                      <AppText weight="semibold" className="text-[11.5px] text-muted">
                                         {slotDisplay}
                                       </AppText>
                                       {item.recipe.isPremium && (
@@ -649,14 +664,14 @@ export default function MealPlannerScreen() {
                                     </View>
                                     <AppText
                                       weight="semibold"
-                                      className="text-[14px] text-[#121a16] mt-0.5"
+                                      className="text-[14px] text-ink mt-0.5"
                                       numberOfLines={1}
                                     >
                                       {item.recipe.title}
                                     </AppText>
                                     <AppText
                                       weight="regular"
-                                      className="text-xs text-[#56605a] mt-0.5"
+                                      className="text-xs text-muted mt-0.5"
                                       style={{ fontVariant: ["tabular-nums"] }}
                                     >
                                       {item.recipe.calories} kcal · {t("common.minShort", { count: item.recipe.prepTimeMinutes })} ·{" "}
@@ -687,10 +702,10 @@ export default function MealPlannerScreen() {
                                 <View className="pt-2 border-t border-line/60 gap-1.5">
                                   {reasons.length > 0 && (
                                     <View className="flex-row items-start gap-1.5">
-                                      <LineIcon name="check" size={13} color="#0e7a52" />
+                                      <LineIcon name="check" size={13} color={colors.primary} />
                                       <AppText
                                         weight="medium"
-                                        className="text-[11.5px] text-[#121a16] flex-1 leading-4"
+                                        className="text-[11.5px] text-ink flex-1 leading-4"
                                       >
                                         {reasons.join(" · ")}
                                       </AppText>
@@ -698,10 +713,10 @@ export default function MealPlannerScreen() {
                                   )}
                                   {verifyNotes.map((vn, vIdx) => (
                                     <View key={vIdx} className="flex-row items-start gap-1.5">
-                                      <LineIcon name="alert" size={13} color="#946000" />
+                                      <LineIcon name="alert" size={13} color={colors.warn} />
                                       <AppText
                                         weight="medium"
-                                        className="text-[11.5px] text-[#946000] flex-1 leading-4"
+                                        className="text-[11.5px] text-warn flex-1 leading-4"
                                       >
                                         {t("mealPlanner.verifyPrefix", { ingredient: vn.ingredient, note: vn.note })}
                                       </AppText>
@@ -729,14 +744,14 @@ export default function MealPlannerScreen() {
                       last={idx === activePlan.summary.tradeOffNotes.length - 1}
                       left={
                         <RowIcon tone="soft">
-                          <LineIcon name="sparkle" size={14} color="#0e7a52" />
+                          <LineIcon name="sparkle" size={14} color={colors.primary} />
                         </RowIcon>
                       }
                       title={note}
                     />
                   ))}
-                  <View className="mt-3 pt-3 border-t border-[#e6eae7]">
-                    <AppText weight="regular" className="text-[11px] text-[#56605a] leading-relaxed">
+                  <View className="mt-3 pt-3 border-t border-line">
+                    <AppText weight="regular" className="text-[11px] text-muted leading-relaxed">
                       {t("mealPlanner.disclaimer")}
                     </AppText>
                   </View>
@@ -766,19 +781,19 @@ export default function MealPlannerScreen() {
                       <View className="flex-row items-center justify-between mb-2">
                         <AppText
                           weight="bold"
-                          className="text-xs text-[#0e7a52] uppercase tracking-wider"
+                          className="text-xs text-primary uppercase tracking-wider"
                         >
                           {cat.category}
                         </AppText>
                         <AppText
                           weight="regular"
-                          className="text-[11px] text-[#56605a]"
+                          className="text-[11px] text-muted"
                           style={{ fontVariant: ["tabular-nums"] }}
                         >
                           {t("mealPlanner.itemsCount", { count: cat.items.length })}
                         </AppText>
                       </View>
-                      <View className="rounded-[18px] bg-[#f0f4f1] border border-[#e6eae7] px-3.5">
+                      <View className="rounded-[18px] bg-card-2 border border-line px-3.5">
                         {cat.items.map((item, itemIdx) => {
                           const isChecked = checkedShoppingItemIds.includes(item.id);
                           return (
@@ -787,7 +802,7 @@ export default function MealPlannerScreen() {
                               onPress={() => toggleShoppingItem(item.id)}
                               pressedScale={0.99}
                               className={`min-h-[44px] py-3 flex-row items-center justify-between ${
-                                itemIdx > 0 ? "border-t border-[#e6eae7]" : ""
+                                itemIdx > 0 ? "border-t border-line" : ""
                               }`}
                               accessibilityRole="checkbox"
                               accessibilityState={{ checked: isChecked }}
@@ -796,18 +811,18 @@ export default function MealPlannerScreen() {
                                 <View
                                   className={`w-5 h-5 rounded-[6px] border items-center justify-center flex-shrink-0 ${
                                     isChecked
-                                      ? "bg-[#0e7a52] border-[#0e7a52]"
-                                      : "bg-[#fbfdfc] border-[#d5dbd7]"
+                                      ? "bg-primary border-primary"
+                                      : "bg-card border-line-2"
                                   }`}
                                 >
-                                  {isChecked && <LineIcon name="check" size={12} color="#ffffff" />}
+                                  {isChecked && <LineIcon name="check" size={12} color={colors.onPrimary} />}
                                 </View>
                                 <AppText
                                   weight={isChecked ? "regular" : "medium"}
                                   className={`text-[13px] flex-1 ${
                                     isChecked
-                                      ? "text-[#56605a] line-through"
-                                      : "text-[#121a16]"
+                                      ? "text-muted line-through"
+                                      : "text-ink"
                                   }`}
                                 >
                                   {item.name}
@@ -816,7 +831,7 @@ export default function MealPlannerScreen() {
                               <AppText
                                 weight="semibold"
                                 className={`text-xs flex-shrink-0 ${
-                                  isChecked ? "text-[#56605a]" : "text-[#0e7a52]"
+                                  isChecked ? "text-muted" : "text-primary"
                                 }`}
                                 style={{ fontVariant: ["tabular-nums"] }}
                               >
@@ -842,15 +857,15 @@ export default function MealPlannerScreen() {
         variant="dialog"
         showHandle={false}
         accessibilityLabel={t("mealPlanner.prefsModalTitle")}
-        contentClassName="w-full max-w-[500px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5 flex-col"
-        contentStyle={{ boxShadow: SURFACE_SHADOW } as any}
+        contentClassName="w-full max-w-[500px] bg-card rounded-[24px] border border-line p-5 flex-col"
+        contentStyle={{ boxShadow: colors.surfaceShadow } as any}
       >
-            <View className="flex-row justify-between items-center mb-4 pb-3 border-b border-[#e6eae7] gap-2 flex-shrink-0">
+            <View className="flex-row justify-between items-center mb-4 pb-3 border-b border-line gap-2 flex-shrink-0">
               <View className="flex-1 min-w-0">
-                <AppText weight="semibold" className="text-lg text-[#121a16]">
+                <AppText weight="semibold" className="text-lg text-ink">
                   {t("mealPlanner.prefsModalTitle")}
                 </AppText>
-                <AppText weight="regular" className="text-xs text-[#56605a]">
+                <AppText weight="regular" className="text-xs text-muted">
                   {t("mealPlanner.prefsModalSub")}
                 </AppText>
               </View>
@@ -858,7 +873,7 @@ export default function MealPlannerScreen() {
                 onPress={() => setPreferenceModalOpen(false)}
                 accessibilityLabel={t("mealPlanner.closePrefsA11y")}
               >
-                <LineIcon name="close" size={16} color="#121a16" />
+                <LineIcon name="close" size={16} color={colors.ink} />
               </RingButton>
             </View>
 
@@ -868,39 +883,41 @@ export default function MealPlannerScreen() {
             <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1, minHeight: 0 }} className="pr-1">
               {/* Daily Calorie Target */}
               <View className="mb-4">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-1.5">
+                <AppText weight="semibold" className="text-xs text-ink mb-1.5">
                   {t("mealPlanner.calInputLabel")}
                 </AppText>
                 <TextInput
                   value={calorieInput}
                   onChangeText={setCalorieInput}
                   keyboardType="numeric"
+                  keyboardAppearance={colors.keyboardAppearance}
                   style={{ fontSize: 16 }}
-                  className="w-full h-11 px-3.5 bg-[#f0f4f1] border border-[#e6eae7] rounded-[14px] text-[#121a16]"
+                  className="w-full h-11 px-3.5 bg-card-2 border border-line rounded-[14px] text-ink"
                   placeholder="2000"
-                  placeholderTextColor="#7a847e"
+                  placeholderTextColor={colors.placeholder}
                 />
               </View>
 
               {/* Daily Budget Target */}
               <View className="mb-4">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-1.5">
+                <AppText weight="semibold" className="text-xs text-ink mb-1.5">
                   {t("mealPlanner.budgetInputLabel")}
                 </AppText>
                 <TextInput
                   value={budgetInput}
                   onChangeText={setBudgetInput}
                   keyboardType="numeric"
+                  keyboardAppearance={colors.keyboardAppearance}
                   style={{ fontSize: 16 }}
-                  className="w-full h-11 px-3.5 bg-[#f0f4f1] border border-[#e6eae7] rounded-[14px] text-[#121a16]"
+                  className="w-full h-11 px-3.5 bg-card-2 border border-line rounded-[14px] text-ink"
                   placeholder="50000"
-                  placeholderTextColor="#7a847e"
+                  placeholderTextColor={colors.placeholder}
                 />
               </View>
 
               {/* Dietary Restrictions */}
               <View className="mb-4">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-2">
+                <AppText weight="semibold" className="text-xs text-ink mb-2">
                   {t("mealPlanner.dietLabel")}
                 </AppText>
                 <View className="flex-row flex-wrap gap-1.5">
@@ -919,7 +936,7 @@ export default function MealPlannerScreen() {
                         className={`min-h-[44px] px-3.5 py-2 rounded-full border justify-center ${
                           isSelected
                             ? "bg-selected border-selected-line"
-                            : "bg-[#f0f4f1] border-[#e6eae7]"
+                            : "bg-card-2 border-line"
                         }`}
                       >
                         <AppText
@@ -936,7 +953,7 @@ export default function MealPlannerScreen() {
 
               {/* Allergens */}
               <View className="mb-4">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-2">
+                <AppText weight="semibold" className="text-xs text-ink mb-2">
                   {t("mealPlanner.allergyLabel")}
                 </AppText>
                 <View className="flex-row flex-wrap gap-1.5">
@@ -954,13 +971,13 @@ export default function MealPlannerScreen() {
                         }}
                         className={`min-h-[44px] px-3.5 py-2 rounded-full border justify-center ${
                           isSelected
-                            ? "bg-[#f3b23c] border-[#f3b23c]"
-                            : "bg-[#f0f4f1] border-[#e6eae7]"
+                            ? "bg-block-amber border-block-amber"
+                            : "bg-card-2 border-line"
                         }`}
                       >
                         <AppText
                           weight="semibold"
-                          className={`text-xs ${isSelected ? "text-[#1b1406]" : "text-[#121a16]"}`}
+                          className={`text-xs ${isSelected ? "text-block-on-amber" : "text-ink"}`}
                         >
                           {formatAllergenOption(allergen, language)}
                         </AppText>
@@ -972,21 +989,22 @@ export default function MealPlannerScreen() {
 
               {/* Available Pantry Ingredients */}
               <View className="mb-5">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-1.5">
+                <AppText weight="semibold" className="text-xs text-ink mb-1.5">
                   {t("mealPlanner.pantryLabel")}
                 </AppText>
                 <TextInput
                   value={pantryInput}
                   onChangeText={setPantryInput}
+                  keyboardAppearance={colors.keyboardAppearance}
                   style={{ fontSize: 16 }}
-                  className="w-full h-11 px-3.5 bg-[#f0f4f1] border border-[#e6eae7] rounded-[14px] text-[#121a16]"
+                  className="w-full h-11 px-3.5 bg-card-2 border border-line rounded-[14px] text-ink"
                   placeholder={t("mealPlanner.pantryPlaceholder")}
-                  placeholderTextColor="#7a847e"
+                  placeholderTextColor={colors.placeholder}
                 />
               </View>
             </ScrollView>
 
-            <View className="pt-4 border-t border-[#e6eae7] flex-row justify-end flex-wrap gap-2.5 flex-shrink-0">
+            <View className="pt-4 border-t border-line flex-row justify-end flex-wrap gap-2.5 flex-shrink-0">
               <PillButton
                 label={t("mealPlanner.cancelBtn")}
                 variant="soft"
@@ -1008,15 +1026,15 @@ export default function MealPlannerScreen() {
         variant="dialog"
         showHandle={false}
         accessibilityLabel={t("mealPlanner.subModalTitle", { slot: mealLabel(substitutionModal.slot || "", language) })}
-        contentClassName="w-full max-w-[480px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5 flex-col"
-        contentStyle={{ boxShadow: SURFACE_SHADOW } as any}
+        contentClassName="w-full max-w-[480px] bg-card rounded-[24px] border border-line p-5 flex-col"
+        contentStyle={{ boxShadow: colors.surfaceShadow } as any}
       >
-            <View className="flex-row justify-between items-center mb-3 pb-3 border-b border-[#e6eae7] gap-2 flex-shrink-0">
+            <View className="flex-row justify-between items-center mb-3 pb-3 border-b border-line gap-2 flex-shrink-0">
               <View className="flex-1 min-w-0">
-                <AppText weight="semibold" className="text-base text-[#121a16]">
+                <AppText weight="semibold" className="text-base text-ink">
                   {t("mealPlanner.subModalTitle", { slot: mealLabel(substitutionModal.slot || "", language) })}
                 </AppText>
-                <AppText weight="regular" className="text-xs text-[#56605a]">
+                <AppText weight="regular" className="text-xs text-muted">
                   {t("mealPlanner.subModalSub")}
                 </AppText>
               </View>
@@ -1024,7 +1042,7 @@ export default function MealPlannerScreen() {
                 onPress={closeSubstitutionModal}
                 accessibilityLabel={t("mealPlanner.closeSubA11y")}
               >
-                <LineIcon name="close" size={16} color="#121a16" />
+                <LineIcon name="close" size={16} color={colors.ink} />
               </RingButton>
             </View>
 
@@ -1033,14 +1051,14 @@ export default function MealPlannerScreen() {
             )}
             {substitutionModal.isLoading ? (
               <View className="py-12 items-center justify-center">
-                <ActivityIndicator size="large" color="#0e7a52" />
-                <AppText weight="medium" className="text-xs text-[#56605a] mt-2">
+                <ActivityIndicator size="large" color={colors.primary} />
+                <AppText weight="medium" className="text-xs text-muted mt-2">
                   {t("mealPlanner.searchingAlts")}
                 </AppText>
               </View>
             ) : substitutionModal.candidates.length === 0 ? (
               <View className="py-10 items-center">
-                <AppText weight="regular" className="text-xs text-[#56605a] text-center">
+                <AppText weight="regular" className="text-xs text-muted text-center">
                   {t("mealPlanner.noAltsFound")}
                 </AppText>
               </View>

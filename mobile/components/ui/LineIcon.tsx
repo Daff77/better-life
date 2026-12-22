@@ -1,5 +1,6 @@
 import React from "react";
 import Svg, { Path, Circle, Rect } from "react-native-svg";
+import { useTheme } from "@/components/ThemeProvider";
 
 /**
  * Line icons drawn on a 24px grid with a 1.7 stroke, round caps and joins.
@@ -77,8 +78,10 @@ export interface LineIconProps {
   strokeWidth?: number;
 }
 
-export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#121a16", strokeWidth = 1.7 }) => {
-  const p = { stroke: color, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
+export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color, strokeWidth = 1.7 }) => {
+  const { colors } = useTheme();
+  const strokeColor = color ?? colors.ink;
+  const p = { stroke: strokeColor, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
   const body = (() => {
     switch (name) {
       case "arrowUpRight":
@@ -101,9 +104,9 @@ export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#1
       case "dots":
         return (
           <>
-            <Circle cx={5.5} cy={12} r={1.3} fill={color} />
-            <Circle cx={12} cy={12} r={1.3} fill={color} />
-            <Circle cx={18.5} cy={12} r={1.3} fill={color} />
+            <Circle cx={5.5} cy={12} r={1.3} fill={strokeColor} />
+            <Circle cx={12} cy={12} r={1.3} fill={strokeColor} />
+            <Circle cx={18.5} cy={12} r={1.3} fill={strokeColor} />
           </>
         );
       case "search":
@@ -260,7 +263,7 @@ export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#1
           <>
             <Circle {...p} cx={12} cy={12} r={8.5} />
             <Circle {...p} cx={12} cy={12} r={4.5} />
-            <Circle cx={12} cy={12} r={1.2} fill={color} />
+            <Circle cx={12} cy={12} r={1.2} fill={strokeColor} />
           </>
         );
       case "scale":
@@ -356,10 +359,10 @@ export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#1
       case "starFilled":
         return (
           <Path
-            stroke={color}
+            stroke={strokeColor}
             strokeWidth={1.3}
             strokeLinejoin="round"
-            fill={color}
+            fill={strokeColor}
             d="m12 3.8 2.55 5.16 5.7.83-4.12 4.02.97 5.67L12 16.8l-5.1 2.68.97-5.67L3.75 9.8l5.7-.83z"
           />
         );

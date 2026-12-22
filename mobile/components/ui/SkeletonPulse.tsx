@@ -11,6 +11,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { AnimatedView } from "@/lib/nativewindInterop";
+import { useTheme } from "@/components/ThemeProvider";
 import { MotionCurves } from "@/constants/AnimationTokens";
 
 export interface SkeletonPulseProps {
@@ -74,6 +75,7 @@ export const SkeletonPulse: React.FC<SkeletonPulseProps> = React.memo(({
   className = "",
   style,
 }) => {
+  const { colors } = useTheme();
   const reduceMotion = Boolean(useReducedMotion());
   const sharedPulse = useMemo(() => ensureSharedPulse(), []);
 
@@ -100,11 +102,11 @@ export const SkeletonPulse: React.FC<SkeletonPulseProps> = React.memo(({
         width,
         height,
         borderRadius,
-        backgroundColor: "#dfe6e1",
+        backgroundColor: colors.skeleton,
       },
       style,
     ],
-    [width, height, borderRadius, style]
+    [width, height, borderRadius, colors.skeleton, style]
   );
 
   return (

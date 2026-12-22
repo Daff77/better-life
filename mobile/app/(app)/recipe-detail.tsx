@@ -31,8 +31,8 @@ import {
   CookingTimerPanel,
   CookingTimerMiniBar,
   IngredientThumb,
-  SURFACE_SHADOW,
 } from "@/components/ui";
+import { useTheme } from "@/components/ThemeProvider";
 import { Mascot } from "@/components/ui/Mascot";
 import { FoodPostPhoto } from "@/components/FoodPostPhoto";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
@@ -117,6 +117,7 @@ export default function RecipeDetailScreen() {
 
 function RecipeDetail({ recipeId }: { recipeId: string }) {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compactTimer = width < 380;
@@ -445,9 +446,9 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
   if (isLoading && !recipe) {
     return (
-      <ScreenWrapper className="flex-1 bg-[#edf1ee] items-center justify-center">
-        <ActivityIndicator size="large" color="#0e7a52" />
-        <AppText weight="medium" className="text-sm text-[#56605a] mt-3">
+      <ScreenWrapper className="flex-1 bg-canvas items-center justify-center">
+        <ActivityIndicator size="large" color={colors.primary} />
+        <AppText weight="medium" className="text-sm text-muted mt-3">
           {t("cooking.detail.loading")}
         </AppText>
       </ScreenWrapper>
@@ -456,20 +457,20 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
   if (!recipe || !effectiveDraft || !nutritionSummary || !cookingSafety) {
     return (
-      <ScreenWrapper className="flex-1 bg-[#edf1ee]">
+      <ScreenWrapper className="flex-1 bg-canvas">
         <Header
           onBack={() => (router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/recipes"))}
           title={t("cooking.detail.notFoundHeader")}
         />
         <View className="flex-1 items-center justify-center p-6">
           <Surface className="items-center max-w-sm w-full py-8">
-            <View className="w-12 h-12 rounded-2xl bg-[#fde9e7] items-center justify-center mb-3">
-              <LineIcon name="alert" size={22} color="#b92d26" />
+            <View className="w-12 h-12 rounded-2xl bg-bad-soft items-center justify-center mb-3">
+              <LineIcon name="alert" size={22} color={colors.bad} />
             </View>
-            <AppText weight="bold" className="text-lg text-[#121a16] mb-1 text-center">
+            <AppText weight="bold" className="text-lg text-ink mb-1 text-center">
               {t("cooking.detail.notFoundTitle")}
             </AppText>
-            <AppText weight="regular" className="text-xs text-[#56605a] text-center mb-5 max-w-xs leading-relaxed">
+            <AppText weight="regular" className="text-xs text-muted text-center mb-5 max-w-xs leading-relaxed">
               {t("cooking.detail.notFoundBody")}
             </AppText>
             <PillButton
@@ -569,7 +570,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
     : t("cooking.detail.costMarketAvg");
 
   return (
-    <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
+    <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
       <Header
         onBack={() => (router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/recipes"))}
         title={recipe.title}
@@ -580,7 +581,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
               onPress={() => void toggleFavorite(recipe)}
               pressedScale={0.93}
               className={`w-11 h-11 rounded-full items-center justify-center border ${
-                isFavorited ? "bg-[#fde9e7] border-[#f5c2be]" : "bg-card border-line"
+                isFavorited ? "bg-bad-soft border-bad/30" : "bg-card border-line"
               }`}
               accessibilityRole="button"
               accessibilityState={{ selected: isFavorited }}
@@ -593,8 +594,8 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
               <AnimatedHeart
                 filled={isFavorited}
                 size={17}
-                activeColor="#b92d26"
-                inactiveColor="#121a16"
+                activeColor={colors.bad}
+                inactiveColor={colors.ink}
               />
             </PressableScale>
             {isCustomRecipe && (
@@ -650,7 +651,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
               </View>
             )}
             <Surface noPadding className="overflow-hidden">
-              <View className="w-full h-56 sm:h-64 lg:h-72 bg-[#f0f4f1] items-center justify-center relative overflow-hidden">
+              <View className="w-full h-56 sm:h-64 lg:h-72 bg-card-2 items-center justify-center relative overflow-hidden">
                 {recipe.communityPostId && !heroImageSource ? (
                   <FoodPostPhoto id={recipe.communityPostId} title={recipe.title} />
                 ) : heroImageSource ? (
@@ -684,11 +685,11 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     </AppText>
                   </View>
                   {recipe.prepTimeMinutes > 0 ? (
-                    <View className="px-2.5 py-1 rounded-full bg-[#fbfdfc]/92 border border-[#e6eae7] flex-row items-center gap-1">
-                      <LineIcon name="clock" size={12} color="#121a16" />
+                    <View className="px-2.5 py-1 rounded-full bg-card/90 border border-line flex-row items-center gap-1">
+                      <LineIcon name="clock" size={12} color={colors.ink} />
                       <AppText
                         weight="semibold"
-                        className="text-[11px] text-[#121a16]"
+                        className="text-[11px] text-ink"
                         style={TABULAR_NUMS}
                       >
                         {recipe.prepTimeMinutes} {minUnit}
@@ -706,7 +707,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     animated: true,
                   });
                 }}
-                className="px-4 py-3 flex-row items-center justify-between gap-3 border-t border-[#e6eae7] bg-[#fbfdfc] min-h-[44px]"
+                className="px-4 py-3 flex-row items-center justify-between gap-3 border-t border-line bg-card min-h-[44px]"
                 accessibilityRole="button"
                 accessibilityLabel={t("recipes.reviews.jumpA11y")}
               >
@@ -715,7 +716,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     <LineIcon
                       name={hasRating ? "starFilled" : "star"}
                       size={15}
-                      color={hasRating ? "#c47a08" : "#7d8781"}
+                      color={hasRating ? (isDark ? "#F4B956" : "#c47a08") : colors.iconMuted}
                     />
                     <AppText
                       weight="semibold"
@@ -753,28 +754,28 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                     </AppText>
                   </View>
                 ) : (
-                  <LineIcon name="chevronRight" size={16} color="#7d8781" />
+                  <LineIcon name="chevronRight" size={16} color={colors.iconMuted} />
                 )}
               </PressableScale>
 
               {/* Quick recipe metadata strip */}
-              <View className="p-4 flex-row items-center justify-between border-t border-[#e6eae7] bg-[#fbfdfc] gap-2">
+              <View className="p-4 flex-row items-center justify-between border-t border-line bg-card gap-2">
                 <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
                   <RowIcon tone="soft">
-                    <LineIcon name="wallet" size={16} color="#0e7a52" />
+                    <LineIcon name="wallet" size={16} color={colors.primary} />
                   </RowIcon>
                   <View className="flex-1 min-w-0">
-                    <AppText weight="semibold" className="text-[13px] text-[#121a16]">
+                    <AppText weight="semibold" className="text-[13px] text-ink">
                       {t("cooking.detail.costTitle")}
                     </AppText>
-                    <AppText weight="regular" className="text-[11px] text-[#56605a]">
+                    <AppText weight="regular" className="text-[11px] text-muted">
                       {costCaption}
                     </AppText>
                   </View>
                 </View>
                 <AppText
                   weight="bold"
-                  className="text-[15px] text-[#0e7a52] flex-shrink-0"
+                  className="text-[15px] text-primary flex-shrink-0"
                   style={TABULAR_NUMS}
                 >
                   {formatCostDisplay(displayPerServing.estimatedCostIdr)}
@@ -803,7 +804,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                   <LineIcon
                     name="alert"
                     size={15}
-                    color={isLivePartial || isLiveUnavailable ? "#8f4e00" : "#56605a"}
+                    color={isLivePartial || isLiveUnavailable ? colors.warn : colors.muted}
                   />
                   <AppText
                     weight="medium"
@@ -822,9 +823,9 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
               <CardHead title={t("cooking.detail.safetyTitle")} />
               <View className="gap-2.5">
                 {(!cookingSafety.allergy.safe || !cookingSafety.dietary.compliant) && (
-                  <View className="p-3 rounded-[14px] bg-[#fde9e7] border border-[#f5c2be] flex-row items-start gap-2">
-                    <LineIcon name="alert" size={16} color="#b92d26" />
-                    <AppText weight="semibold" className="text-xs text-[#b92d26] flex-1 leading-relaxed">
+                  <View className="p-3 rounded-[14px] bg-bad-soft border border-bad/30 flex-row items-start gap-2">
+                    <LineIcon name="alert" size={16} color={colors.bad} />
+                    <AppText weight="semibold" className="text-xs text-bad flex-1 leading-relaxed">
                       {!cookingSafety.allergy.safe
                         ? t("cooking.detail.allergyAlert", {
                             allergen: cookingSafety.allergy.violatedAllergen ?? "",
@@ -838,23 +839,23 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
                 {fitReasons.map((reason, idx) => (
                   <View key={idx} className="flex-row items-start gap-2">
-                    <LineIcon name="check" size={14} color="#0e7a52" />
-                    <AppText weight="medium" className="text-xs text-[#121a16] flex-1 leading-relaxed">
+                    <LineIcon name="check" size={14} color={colors.primary} />
+                    <AppText weight="medium" className="text-xs text-ink flex-1 leading-relaxed">
                       {reason}
                     </AppText>
                   </View>
                 ))}
 
                 {cookingSafety.cautions.length > 0 && (
-                  <View className="mt-1 pt-2.5 border-t border-[#e6eae7] gap-2">
-                    <AppText weight="semibold" className="text-xs text-[#946000]">
+                  <View className="mt-1 pt-2.5 border-t border-line gap-2">
+                    <AppText weight="semibold" className="text-xs text-warn">
                       {t("cooking.detail.verifyLabelTitle")}
                     </AppText>
                     {cookingSafety.cautions.map((item, idx) => (
                       <View key={idx} className="flex-row items-start gap-2">
-                        <LineIcon name="alert" size={14} color="#946000" />
-                        <AppText weight="regular" className="text-xs text-[#56605a] flex-1 leading-relaxed">
-                          <AppText weight="semibold" className="text-[#121a16]">
+                        <LineIcon name="alert" size={14} color={colors.warn} />
+                        <AppText weight="regular" className="text-xs text-muted flex-1 leading-relaxed">
+                          <AppText weight="semibold" className="text-ink">
                             {item.ingredient} ({item.amount}):
                           </AppText>{" "}
                           {item.note}
@@ -878,7 +879,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                   setIsLogModalVisible(true);
                 }}
                 className={`w-full py-3.5 px-5 rounded-full flex-row items-center justify-center gap-2 min-h-[48px] ${
-                  requiresConnection ? "bg-muted opacity-60" : "bg-[#0e7a52]"
+                  requiresConnection ? "bg-muted opacity-60" : "bg-primary"
                 }`}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: requiresConnection }}
@@ -895,9 +896,9 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                 <LineIcon
                   name={isLocked ? "crown" : requiresConnection ? "alert" : "plus"}
                   size={16}
-                  color="#ffffff"
+                  color={colors.onPrimary}
                 />
-                <AppText weight="semibold" className="text-sm text-white">
+                <AppText weight="semibold" className="text-sm text-on-primary">
                   {isLocked
                     ? t("cooking.detail.premiumBtn")
                     : requiresConnection
@@ -919,12 +920,21 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
             {requiresConnection && (
               <ColorBlock tone="mist">
                 <View className="flex-row items-start gap-2.5">
-                  <LineIcon name="alert" size={16} color="#121a16" />
+                  <LineIcon name="alert" size={16} color={colors.blockMistFg} />
                   <View className="flex-1 min-w-0">
-                    <AppText weight="semibold" className="text-sm text-ink" accessibilityRole="alert">
+                    <AppText
+                      weight="semibold"
+                      className="text-sm"
+                      style={{ color: colors.blockMistFg }}
+                      accessibilityRole="alert"
+                    >
                       {t("cooking.detail.connectionTitle")}
                     </AppText>
-                    <AppText weight="regular" className="text-xs text-muted mt-0.5 leading-relaxed">
+                    <AppText
+                      weight="regular"
+                      className="text-xs mt-0.5 leading-relaxed"
+                      style={{ color: colors.blockMistSub }}
+                    >
                       {t("cooking.detail.connectionBody")}
                     </AppText>
                   </View>
@@ -937,15 +947,27 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                 <View className="flex-row items-start justify-between gap-3">
                   <View className="flex-1">
                     <View className="flex-row items-center gap-1.5 mb-1">
-                      <LineIcon name="crown" size={15} color="#1b1406" />
-                      <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-[#1b1406]/75">
+                      <LineIcon name="crown" size={15} color={colors.blockAmberFg} />
+                      <AppText
+                        weight="bold"
+                        className="text-[11px] uppercase tracking-wider"
+                        style={{ color: colors.blockAmberSub }}
+                      >
                         {t("cooking.detail.premiumEyebrow")}
                       </AppText>
                     </View>
-                    <AppText weight="semibold" className="text-base text-[#1b1406] mb-1">
+                    <AppText
+                      weight="semibold"
+                      className="text-base mb-1"
+                      style={{ color: colors.blockAmberFg }}
+                    >
                       {t("cooking.detail.premiumTitle")}
                     </AppText>
-                    <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-3">
+                    <AppText
+                      weight="regular"
+                      className="text-xs leading-relaxed mb-3"
+                      style={{ color: colors.blockAmberSub }}
+                    >
                       {t("cooking.detail.premiumBody")}
                     </AppText>
                     <View className="self-start">
@@ -1042,13 +1064,13 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                         className={`flex-row items-start p-3.5 rounded-[16px] border ${
                           isStepRunning || isStepPaused
                             ? "bg-primary-light/55 border-primary/40"
-                            : "bg-[#f0f4f1] border-[#e6eae7]"
+                            : "bg-card-2 border-line"
                         }`}
                       >
-                        <View className="w-7 h-7 rounded-full bg-[#0e7a52] items-center justify-center mr-3 mt-0.5 flex-shrink-0">
+                        <View className="w-7 h-7 rounded-full bg-primary items-center justify-center mr-3 mt-0.5 flex-shrink-0">
                           <AppText
                             weight="bold"
-                            className="text-xs text-white"
+                            className="text-xs text-on-primary"
                             style={TABULAR_NUMS}
                           >
                             {step.step}
@@ -1056,7 +1078,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                         </View>
 
                         <View className="flex-1 min-w-0">
-                          <AppText weight="regular" className="text-[13.5px] text-[#121a16] leading-relaxed">
+                          <AppText weight="regular" className="text-[13.5px] text-ink leading-relaxed">
                             {step.text}
                           </AppText>
 
@@ -1067,7 +1089,7 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                               className={`flex-row items-center mt-2 min-h-[44px] px-3.5 py-2 rounded-full self-start gap-1.5 border ${
                                 isStepRunning
                                   ? "bg-primary border-primary"
-                                  : "bg-[#fbfdfc] border-[#e6eae7]"
+                                  : "bg-card border-line"
                               }`}
                               accessibilityRole="button"
                               accessibilityLabel={t("cooking.detail.stepTimerA11y", {
@@ -1078,12 +1100,12 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
                               <LineIcon
                                 name={isStepRunning ? "pause" : "clock"}
                                 size={13}
-                                color={isStepRunning ? "#ffffff" : "#0e7a52"}
+                                color={isStepRunning ? colors.onPrimary : colors.primary}
                               />
                               <AppText
                                 weight="semibold"
                                 className={`text-[12px] ${
-                                  isStepRunning ? "text-white" : "text-[#0e7a52]"
+                                  isStepRunning ? "text-on-primary" : "text-primary"
                                 }`}
                                 style={TABULAR_NUMS}
                               >
@@ -1479,19 +1501,19 @@ function RecipeDetail({ recipeId }: { recipeId: string }) {
 
       {/* Sticky Bottom Dock for Mobile */}
       <View
-        className="lg:hidden -mx-4 px-5 pt-3 bg-[#fbfdfc] border-t border-[#e6eae7]"
-        style={[{ paddingBottom: Math.max(insets.bottom, 12) }, { boxShadow: SURFACE_SHADOW } as any]}
+        className="lg:hidden -mx-4 px-5 pt-3 bg-card border-t border-line"
+        style={[{ paddingBottom: Math.max(insets.bottom, 12) }, { boxShadow: colors.surfaceShadow } as any]}
       >
         <View className="flex-row items-center justify-between gap-3 max-w-md mx-auto w-full">
           <View className="flex-1 min-w-0">
             <AppText
               weight="bold"
-              className="text-lg text-[#121a16]"
+              className="text-lg text-ink"
               style={[TABULAR_NUMS, { letterSpacing: -0.4 }]}
             >
               {displayPerServing.calories} kcal
             </AppText>
-            <AppText weight="regular" numberOfLines={1} className="text-xs text-[#56605a]">
+            <AppText weight="regular" numberOfLines={1} className="text-xs text-muted">
               {isLivePartial
                 ? t("cooking.detail.dockSubtotal", {
                     matched: nutritionSummary.matchedCount,

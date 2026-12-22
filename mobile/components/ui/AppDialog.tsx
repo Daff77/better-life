@@ -12,47 +12,27 @@ import { AppText } from "./AppText";
 import { LineIcon, type LineIconName } from "./LineIcon";
 import { ModalSheet } from "./ModalSheet";
 import { PressableScale } from "./PressableScale";
-import { Colors, Shadows } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
+import { Shadows } from "@/constants/DesignTokens";
+import type { ThemePalette } from "@/constants/Theme";
 
-const TONE_META: Record<
-  DialogTone,
-  { badgeBg: string; iconColor: string; defaultIcon: LineIconName }
-> = {
-  danger: {
-    badgeBg: "bg-bad-soft",
-    iconColor: Colors.status.error,
-    defaultIcon: "alert",
-  },
-  warning: {
-    badgeBg: "bg-warn-soft",
-    iconColor: Colors.status.warning,
-    defaultIcon: "alert",
-  },
-  info: {
-    badgeBg: "bg-info-soft",
-    iconColor: Colors.status.info,
-    defaultIcon: "info",
-  },
-  success: {
-    badgeBg: "bg-primary-light",
-    iconColor: Colors.primary.text,
-    defaultIcon: "checkCircle",
-  },
-  premium: {
-    badgeBg: "bg-warn-soft",
-    iconColor: Colors.status.warning,
-    defaultIcon: "crown",
-  },
-};
-
-const DIALOG_SHADOW: ViewStyle = {
-  ...Shadows.elevated,
-  boxShadow: "0px 16px 36px rgba(16, 22, 40, 0.16)",
-} as ViewStyle;
-
-const PRIMARY_BUTTON_SHADOW: ViewStyle = {
-  boxShadow: "0px 4px 10px rgba(14, 122, 82, 0.2)",
-} as ViewStyle;
+function getToneMeta(
+  tone: DialogTone,
+  colors: ThemePalette
+): { badgeBg: string; iconColor: string; defaultIcon: LineIconName } {
+  switch (tone) {
+    case "danger":
+      return { badgeBg: "bg-bad-soft", iconColor: colors.bad, defaultIcon: "alert" };
+    case "warning":
+      return { badgeBg: "bg-warn-soft", iconColor: colors.warn, defaultIcon: "alert" };
+    case "info":
+      return { badgeBg: "bg-info-soft", iconColor: colors.info, defaultIcon: "info" };
+    case "success":
+      return { badgeBg: "bg-primary-light", iconColor: colors.primaryText, defaultIcon: "checkCircle" };
+    case "premium":
+      return { badgeBg: "bg-warn-soft", iconColor: colors.warn, defaultIcon: "crown" };
+  }
+}
 
 const DANGER_BUTTON_SHADOW: ViewStyle = {
   boxShadow: "0px 4px 10px rgba(179, 48, 27, 0.2)",
@@ -67,6 +47,7 @@ function DialogActionButton({
   stacked: boolean;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
   const style = button.style ?? "primary";
   const isCancel = style === "cancel";
   const isDestructive = style === "destructive";
@@ -74,14 +55,18 @@ function DialogActionButton({
   const containerClass = isCancel
     ? "bg-card-2 border border-line-2"
     : isDestructive
-    ? "bg-bad"
+    ? "bg-bad-solid"
     : "bg-primary";
-  const textClass = isCancel ? "text-ink" : "text-white";
-  const shadow = isCancel
+  const textClass = isCancel
+    ? "text-ink"
+    : isDestructive
+    ? "text-on-bad-solid"
+    : "text-on-primary";
+  const shadow: ViewStyle | undefined = isCancel
     ? undefined
     : isDestructive
     ? DANGER_BUTTON_SHADOW
-    : PRIMARY_BUTTON_SHADOW;
+    : ({ boxShadow: `0px 4px 10px ${colors.primaryGlow}` } as ViewStyle);
 
   return (
     <PressableScale
@@ -111,6 +96,7 @@ function DialogActionButton({
  * Driven by the queue in `lib/confirm.ts` so every platform shares identical UI.
  */
 export const AppDialogHost: React.FC = () => {
+  const { colors } = useTheme();
   const current = useSyncExternalStore(
     subscribeDialog,
     getCurrentDialog,
@@ -135,7 +121,12 @@ export const AppDialogHost: React.FC = () => {
 
   const visible = current !== null;
   const dialog = current ?? displayed;
-  const tone = TONE_META[dialog.tone];
+  const tone = getToneMeta(dialog.tone, colors);
+  const dialogShadow: ViewStyle = {
+    ...Shadows.elevated,
+    shadowColor: colors.shadowColor,
+    boxShadow: colors.elevatedShadow,
+  } as ViewStyle;
   const iconName = dialog.icon ?? tone.defaultIcon;
   const maxLabelLength = dialog.buttons.reduce(
     (max, btn) => Math.max(max, btn.label.length),
@@ -169,7 +160,7 @@ export const AppDialogHost: React.FC = () => {
       dismissible={dialog.dismissible}
       accessibilityLabel={dialog.title}
       contentClassName="w-full max-w-[360px] bg-card rounded-[28px] border border-line-2 px-5 pt-6 pb-5 sm:px-6"
-      contentStyle={DIALOG_SHADOW}
+      contentStyle={dialogShadow}
     >
       <View className="items-center">
         <View

@@ -23,7 +23,7 @@ import {
   FemaleIconSvg,
   MaleIconSvg,
 } from "@/constants/Assets";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import { getBirthMonthOptions, validateBirthDate } from "@/lib/birthDate";
 import { useTranslation } from "@/lib/i18n";
 
@@ -31,6 +31,7 @@ const TOTAL_STEPS = 8;
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { t, language } = useTranslation();
   const monthOptions = useMemo(() => getBirthMonthOptions(language), [language]);
   const personalization = useOnboardingStore((state) => state.personalization);
@@ -259,7 +260,7 @@ export default function OnboardingScreen() {
               caption={t("onboarding.step1.balancedCaption")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-primary-light items-center justify-center">
-                  <LineIcon name="leaf" size={20} color="#0b6b47" />
+                  <LineIcon name="leaf" size={20} color={colors.primaryText} />
                 </View>
               }
               selected={goal === "Eat balanced"}
@@ -271,7 +272,7 @@ export default function OnboardingScreen() {
               caption={t("onboarding.step1.loseCaption")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-warn-soft items-center justify-center">
-                  <LineIcon name="flame" size={20} color="#8f4e00" />
+                  <LineIcon name="flame" size={20} color={colors.warn} />
                 </View>
               }
               selected={goal === "Lose weight"}
@@ -283,7 +284,7 @@ export default function OnboardingScreen() {
               caption={t("onboarding.step1.gainCaption")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-info-soft items-center justify-center">
-                  <LineIcon name="target" size={20} color="#285c9c" />
+                  <LineIcon name="target" size={20} color={colors.info} />
                 </View>
               }
               selected={goal === "Gain muscle"}
@@ -308,7 +309,7 @@ export default function OnboardingScreen() {
               <View className="flex-row items-center justify-between gap-2 mb-2.5">
                 <View className="flex-row items-center gap-2 flex-1 min-w-0">
                   <View className="w-8 h-8 rounded-full bg-primary-light items-center justify-center flex-shrink-0">
-                    <LineIcon name="scale" size={16} color="#0b6b47" />
+                    <LineIcon name="scale" size={16} color={colors.primaryText} />
                   </View>
                   <AppText weight="semibold" numberOfLines={1} className="text-[15px] text-ink flex-1">
                     {t("onboarding.step2.weight")}
@@ -327,7 +328,7 @@ export default function OnboardingScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("onboarding.step2.weightMinusA11y")}
                 >
-                  <LineIcon name="minus" size={18} color="#121a16" />
+                  <LineIcon name="minus" size={18} color={colors.ink} />
                 </PressableScale>
 
                 <View className="flex-1">
@@ -353,7 +354,7 @@ export default function OnboardingScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("onboarding.step2.weightPlusA11y")}
                 >
-                  <LineIcon name="plus" size={18} color="#121a16" />
+                  <LineIcon name="plus" size={18} color={colors.ink} />
                 </PressableScale>
               </View>
             </Surface>
@@ -363,7 +364,7 @@ export default function OnboardingScreen() {
               <View className="flex-row items-center justify-between gap-2 mb-2.5">
                 <View className="flex-row items-center gap-2 flex-1 min-w-0">
                   <View className="w-8 h-8 rounded-full bg-primary-light items-center justify-center flex-shrink-0">
-                    <LineIcon name="target" size={16} color="#0b6b47" />
+                    <LineIcon name="target" size={16} color={colors.primaryText} />
                   </View>
                   <AppText weight="semibold" numberOfLines={1} className="text-[15px] text-ink flex-1">
                     {t("onboarding.step2.targetWeight")}
@@ -382,7 +383,7 @@ export default function OnboardingScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("onboarding.step2.targetMinusA11y")}
                 >
-                  <LineIcon name="minus" size={18} color="#121a16" />
+                  <LineIcon name="minus" size={18} color={colors.ink} />
                 </PressableScale>
 
                 <View className="flex-1">
@@ -408,7 +409,7 @@ export default function OnboardingScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("onboarding.step2.targetPlusA11y")}
                 >
-                  <LineIcon name="plus" size={18} color="#121a16" />
+                  <LineIcon name="plus" size={18} color={colors.ink} />
                 </PressableScale>
               </View>
             </Surface>
@@ -418,7 +419,7 @@ export default function OnboardingScreen() {
               <View className="flex-row items-center justify-between gap-2 mb-2.5">
                 <View className="flex-row items-center gap-2 flex-1 min-w-0">
                   <View className="w-8 h-8 rounded-full bg-primary-light items-center justify-center flex-shrink-0">
-                    <LineIcon name="ruler" size={16} color="#0b6b47" />
+                    <LineIcon name="ruler" size={16} color={colors.primaryText} />
                   </View>
                   <AppText weight="semibold" numberOfLines={1} className="text-[15px] text-ink flex-1">
                     {t("onboarding.step2.height")}
@@ -437,7 +438,7 @@ export default function OnboardingScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("onboarding.step2.heightMinusA11y")}
                 >
-                  <LineIcon name="minus" size={18} color="#121a16" />
+                  <LineIcon name="minus" size={18} color={colors.ink} />
                 </PressableScale>
 
                 <View className="flex-1">
@@ -463,7 +464,7 @@ export default function OnboardingScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("onboarding.step2.heightPlusA11y")}
                 >
-                  <LineIcon name="plus" size={18} color="#121a16" />
+                  <LineIcon name="plus" size={18} color={colors.ink} />
                 </PressableScale>
               </View>
             </Surface>
@@ -506,7 +507,7 @@ export default function OnboardingScreen() {
               title={t("gender.female")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-primary-light items-center justify-center">
-                  <FemaleIconSvg size={22} color="#0b6b47" strokeWidth={2.3} />
+                  <FemaleIconSvg size={22} color={colors.primaryText} strokeWidth={2.3} />
                 </View>
               }
               selected={gender === "Female"}
@@ -517,7 +518,7 @@ export default function OnboardingScreen() {
               title={t("gender.male")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-primary-light items-center justify-center">
-                  <MaleIconSvg size={22} color="#0b6b47" strokeWidth={2.3} />
+                  <MaleIconSvg size={22} color={colors.primaryText} strokeWidth={2.3} />
                 </View>
               }
               selected={gender === "Male"}
@@ -566,7 +567,7 @@ export default function OnboardingScreen() {
                 <AppText weight="semibold" className="text-[15px] text-ink flex-1 min-w-0" numberOfLines={1}>
                   {selectedMonthLabel}
                 </AppText>
-                <LineIcon name="chevronDown" size={16} color="#56605a" />
+                <LineIcon name="chevronDown" size={16} color={colors.muted} />
               </PressableScale>
             </View>
 
@@ -590,7 +591,7 @@ export default function OnboardingScreen() {
             <FadeInView duration={220} translateY={4}>
               <View className="mt-4 px-4 py-3 rounded-[16px] bg-primary-light flex-row items-center justify-between">
                 <View className="flex-row items-center gap-2">
-                  <LineIcon name="calendar" size={17} color="#0b6b47" />
+                  <LineIcon name="calendar" size={17} color={colors.primaryText} />
                   <AppText weight="semibold" className="text-[13.5px] text-primary-text">
                     {t("onboarding.step4.ageLabel")}
                   </AppText>
@@ -778,7 +779,7 @@ export default function OnboardingScreen() {
             accessibilityRole="button"
             accessibilityLabel={t("common.close")}
           >
-            <LineIcon name="close" size={18} color="#56605a" />
+            <LineIcon name="close" size={18} color={colors.muted} />
           </PressableScale>
         </View>
 
@@ -795,8 +796,8 @@ export default function OnboardingScreen() {
                 pressedScale={0.95}
                 style={{
                   width: "31%",
-                  backgroundColor: isSelected ? Colors.primary.DEFAULT : "#f0f4f1",
-                  borderColor: isSelected ? Colors.primary.DEFAULT : "#e6eae7",
+                  backgroundColor: isSelected ? colors.primary : colors.card2,
+                  borderColor: isSelected ? colors.primary : colors.line,
                   borderWidth: 1,
                 }}
                 className="min-h-[44px] py-3 px-2 rounded-[12px] items-center justify-center"
@@ -806,7 +807,7 @@ export default function OnboardingScreen() {
               >
                 <AppText
                   weight="semibold"
-                  className={`text-[13px] ${isSelected ? "text-white" : "text-ink"}`}
+                  className={`text-[13px] ${isSelected ? "text-on-primary" : "text-ink"}`}
                 >
                   {m.shortLabel}
                 </AppText>

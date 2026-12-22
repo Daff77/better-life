@@ -13,7 +13,8 @@ import { LineIcon } from "./LineIcon";
 import { Mascot } from "./Mascot";
 import { FoodPostPhoto } from "@/components/FoodPostPhoto";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
-import { SURFACE_SHADOW, StatusPill } from "./Surface";
+import { StatusPill } from "./Surface";
+import { useTheme } from "@/components/ThemeProvider";
 import { difficultyLabel, mealLabel } from "@/constants/MealLabels";
 import { formatRatingAverage } from "@/lib/recipeSort";
 import { formatCurrencyIdr, useTranslation } from "@/lib/i18n";
@@ -72,6 +73,13 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   className,
 }) => {
   const { language, localeTag, t } = useTranslation();
+  const { colors, isDark } = useTheme();
+  const overlayBg = isDark ? "rgba(29, 36, 33, 0.92)" : "rgba(251, 253, 252, 0.94)";
+  const overlayFavoriteBg = isFavorite
+    ? isDark
+      ? "rgba(54, 29, 26, 0.95)"
+      : "rgba(253, 233, 231, 0.96)"
+    : overlayBg;
   const [imgFailed, setImgFailed] = useState(false);
   const [authorImgFailed, setAuthorImgFailed] = useState(false);
 
@@ -102,7 +110,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   return (
     <View
       className={`grow shrink-0 bg-card rounded-[20px] border border-line overflow-hidden ${className || ""}`}
-      style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
+      style={{ boxShadow: colors.surfaceShadow } as ViewStyle}
     >
       <View className="relative">
         <PressableScale
@@ -153,11 +161,11 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
               <PressableScale
                 onPress={onDelete}
                 className="w-11 h-11 rounded-full items-center justify-center border border-line"
-                style={{ backgroundColor: "rgba(251, 253, 252, 0.94)" }}
+                style={{ backgroundColor: overlayBg }}
                 accessibilityRole="button"
                 accessibilityLabel={t("ui.deleteTitleA11y", { title })}
               >
-                <LineIcon name="trash" size={16} color="#b92d26" />
+                <LineIcon name="trash" size={16} color={colors.bad} />
               </PressableScale>
             ) : null}
             {onToggleFavorite ? (
@@ -165,9 +173,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
                 onPress={onToggleFavorite}
                 className="w-11 h-11 rounded-full items-center justify-center border border-line"
                 style={{
-                  backgroundColor: isFavorite
-                    ? "rgba(253, 233, 231, 0.96)"
-                    : "rgba(251, 253, 252, 0.94)",
+                  backgroundColor: overlayFavoriteBg,
                 }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isFavorite }}
@@ -180,8 +186,8 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
                 <AnimatedHeart
                   filled={isFavorite}
                   size={17}
-                  activeColor="#b92d26"
-                  inactiveColor="#20382e"
+                  activeColor={colors.bad}
+                  inactiveColor={colors.ink}
                 />
               </PressableScale>
             ) : null}
@@ -226,7 +232,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
               <LineIcon
                 name={hasRating ? "starFilled" : "star"}
                 size={13}
-                color={hasRating ? "#c47a08" : "#7d8781"}
+                color={hasRating ? colors.warn : colors.iconMuted}
               />
               <AppText
                 weight={hasRating ? "semibold" : "medium"}
@@ -270,7 +276,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
                   />
                 ) : (
                   <View className="w-5 h-5 rounded-full bg-primary-light items-center justify-center">
-                    <AppText weight="bold" className="text-[10px] text-primary-dark">
+                    <AppText weight="bold" className="text-[10px] text-primary-text">
                       {authorInitial}
                     </AppText>
                   </View>
@@ -283,7 +289,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
           </View>
 
           <View className="w-8 h-8 rounded-full border border-line-2 items-center justify-center flex-shrink-0">
-            <LineIcon name={isLocked ? "lock" : "arrowUpRight"} size={14} color="#20382e" />
+            <LineIcon name={isLocked ? "lock" : "arrowUpRight"} size={14} color={colors.ink} />
           </View>
         </View>
       </PressableScale>

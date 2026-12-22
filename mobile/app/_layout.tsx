@@ -9,6 +9,7 @@ import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { usePreferencesStore } from "@/stores/usePreferencesStore";
 import { CookingTimerEffects } from "@/components/CookingTimerEffects";
+import { ThemeProvider, useTheme } from "@/components/ThemeProvider";
 import { LaunchTransition } from "@/components/ui/LaunchTransition";
 import { AppDialogHost } from "@/components/ui/AppDialog";
 import { SheetBackground } from "@/components/ui/SheetBackdrop";
@@ -17,11 +18,35 @@ import "@/lib/nativewindInterop";
 
 const SPLASH_SAFETY_TIMEOUT_MS = 2000;
 const ROOT_CONTAINER_STYLE = { flex: 1 } as const;
-const STACK_SCREEN_OPTIONS = {
-  headerShown: false,
-  // Native fade transitions on Android provide 60 FPS performance without sliding heavy cards
-  animation: Platform.OS === "android" ? "none" : "slide_from_right",
-} as const;
+
+function RootNavigator({ onReady }: { onReady: () => void }) {
+  const { colors } = useTheme();
+  const stackOptions = React.useMemo(
+    () => ({
+      headerShown: false,
+      animation: (Platform.OS === "android" ? "none" : "slide_from_right") as "none" | "slide_from_right",
+      contentStyle: { backgroundColor: colors.canvas },
+    }),
+    [colors.canvas]
+  );
+
+  return (
+    <>
+      <SheetBackground>
+        <Stack screenOptions={stackOptions}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
+          <Stack.Screen name="(app)" options={{ headerShown: false }} />
+          <Stack.Screen name="+not-found" options={{ headerShown: false }} />
+        </Stack>
+        <AppDialogHost />
+      </SheetBackground>
+      <CookingTimerEffects />
+      {Platform.OS === "android" && <LaunchTransition onReady={onReady} />}
+    </>
+  );
+}
 
 if (__DEV__) {
   // Filter out benign React Native, Reanimated, and dependency warnings from terminal/console
@@ -99,18 +124,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={ROOT_CONTAINER_STYLE}>
       <QueryClientProvider client={queryClient}>
-        <SheetBackground>
-          <Stack screenOptions={STACK_SCREEN_OPTIONS}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-            <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
-            <Stack.Screen name="(app)" options={{ headerShown: false }} />
-            <Stack.Screen name="+not-found" options={{ headerShown: false }} />
-          </Stack>
-          <AppDialogHost />
-        </SheetBackground>
-        <CookingTimerEffects />
-        {Platform.OS === "android" && <LaunchTransition onReady={hideSplash} />}
+        <ThemeProvider>
+          <RootNavigator onReady={hideSplash} />
+        </ThemeProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>
   );

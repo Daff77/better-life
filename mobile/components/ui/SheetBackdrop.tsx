@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useRef } from "react";
 import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import { BlurTargetView, BlurView } from "expo-blur";
+import { useTheme } from "@/components/ThemeProvider";
 
 type BlurTarget = React.ComponentRef<typeof View>;
 const Background = createContext<React.RefObject<BlurTarget | null> | undefined>(undefined);
@@ -22,6 +23,7 @@ const webBlur = {
 
 export function SheetBackdrop() {
   const target = useContext(Background);
+  const { colors } = useTheme();
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {Platform.OS === "web" ? (
@@ -31,11 +33,11 @@ export function SheetBackdrop() {
           style={StyleSheet.absoluteFill}
           blurTarget={target}
           blurMethod="dimezisBlurViewSdk31Plus"
-          tint="light"
-          intensity={14}
+          tint={colors.blurTint}
+          intensity={colors.blurIntensity}
         />
       )}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(20, 20, 24, 0.16)" }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
     </View>
   );
 }

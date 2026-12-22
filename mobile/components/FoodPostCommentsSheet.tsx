@@ -8,6 +8,7 @@ import { foodPostsApi } from "@/lib/api/foodPostsApi";
 import { confirmDestructive, showAlert } from "@/lib/confirm";
 import { useTranslation } from "@/lib/i18n";
 import { AppText, LineIcon, ModalSheet, PillButton, PressableScale } from "./ui";
+import { useTheme } from "@/components/ThemeProvider";
 
 const STARS = [1, 2, 3, 4, 5] as const;
 const numberStyle = { fontVariant: ["tabular-nums" as const] };
@@ -29,6 +30,7 @@ interface Props {
 
 export function FoodPostCommentsSheet({ post, onClose }: Props) {
   const { t, localeTag } = useTranslation();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
   const revision = accountRevision();
@@ -185,7 +187,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
           onPress={onClose}
           className="min-w-[44px] min-h-[44px] rounded-full items-center justify-center"
         >
-          <LineIcon name="close" size={20} color="#121a16" />
+          <LineIcon name="close" size={20} color={colors.ink} />
         </PressableScale>
       </View>
 
@@ -234,7 +236,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
                       <LineIcon
                         name={selected ? "starFilled" : "star"}
                         size={26}
-                        color={selected ? "#c47a08" : "#95a39b"}
+                        color={selected ? (isDark ? colors.warn : "#c47a08") : colors.iconMuted}
                       />
                     </PressableScale>
                   );
@@ -264,7 +266,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
 
           {commentsQuery.isPending ? (
             <View className="py-6 items-center">
-              <ActivityIndicator color="#0e7a52" accessibilityLabel={t("community.comments.loading")} />
+              <ActivityIndicator color={colors.primary} accessibilityLabel={t("community.comments.loading")} />
             </View>
           ) : commentsQuery.isError ? (
             <View className="py-4 items-center gap-2">
@@ -303,7 +305,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
                       onPress={() => handleDelete(comment)}
                       className="min-w-[44px] min-h-[44px] items-center justify-center rounded-full"
                     >
-                      <LineIcon name="trash" size={17} color="#b92d26" />
+                      <LineIcon name="trash" size={17} color={colors.bad} />
                     </PressableScale>
                   )}
                 </View>
@@ -342,7 +344,8 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
                   if (submitError) setSubmitError("");
                 }}
                 placeholder={t("community.comments.inputPlaceholder")}
-                placeholderTextColor="#607468"
+                placeholderTextColor={colors.placeholder}
+                keyboardAppearance={colors.keyboardAppearance}
                 multiline
                 maxLength={500}
                 editable={!addComment.isPending}
@@ -350,7 +353,7 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
                 style={{
                   fontFamily: "Urbanist-Medium",
                   fontSize: 14,
-                  color: "#121a16",
+                  color: colors.ink,
                   minHeight: 44,
                   maxHeight: 96,
                   paddingVertical: 10,
@@ -370,12 +373,12 @@ export function FoodPostCommentsSheet({ post, onClose }: Props) {
               }`}
             >
               {addComment.isPending ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={colors.onPrimary} />
               ) : (
                 <LineIcon
                   name="send"
                   size={18}
-                  color={draft.trim() ? "#ffffff" : "#607468"}
+                  color={draft.trim() ? colors.onPrimary : colors.muted}
                 />
               )}
             </PressableScale>
