@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Keyboard,
   Modal,
   PanResponder,
   Platform,
@@ -8,7 +9,9 @@ import {
   StyleSheet,
   View,
   ViewStyle,
+  useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Easing,
   cancelAnimation,
@@ -20,6 +23,8 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { AnimatedView } from "@/lib/nativewindInterop";
+import { useTheme } from "@/components/ThemeProvider";
+import { SheetBackdrop } from "./SheetBackdrop";
 import {
   AnimationEasings,
   MotionCurves,
@@ -51,12 +56,18 @@ const SHEET_SPRING = {
 const drawerEase = Easing.bezier(...MotionCurves.drawer);
 const outEase = Easing.bezier(...MotionCurves.out);
 
+const SHEET_HANDLE_STYLE = {
+  width: 38,
+  height: 4,
+  borderRadius: 999,
+} as const;
+
 /**
  * Shared animated modal/sheet wrapper with smooth enter & exit transitions,
  * NativeWind-safe `AnimatedView`, Web Escape + backdrop dismissal, mobile swipe-to-dismiss
  * (`PanResponder` with rubber-band overshoot resistance), and full reduced-motion support.
  */
-export const ModalSheet: React.FC<ModalSheetProps> = ({
+export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
   visible,
   onClose,
   variant = "sheet",
@@ -69,8 +80,14 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
   statusBarTranslucent = true,
   children,
 }) => {
+  const { colors } = useTheme();
   const reduceMotion = Boolean(useReducedMotion());
+  const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [mounted, setMounted] = useState(visible);
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  const [layoutHeight, setLayoutHeight] = useState(0);
+  const mountedRef = useRef(visible);
 
   const backdropProgress = useSharedValue(visible ? 1 : 0);
   const panelProgress = useSharedValue(visible ? 1 : 0);
@@ -80,6 +97,8 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
   onCloseRef.current = onClose;
   const dismissibleRef = useRef(dismissible);
   dismissibleRef.current = dismissible;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const isDismissingByDragRef = useRef(false);
 
   const handleCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -92,6 +111,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
 
     if (visible) {
       isDismissingByDragRef.current = false;
+      mountedRef.current = true;
       setMounted(true);
       dragY.value = 0;
 
@@ -108,8 +128,12 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
             ? withSpring(1, SHEET_SPRING)
             : withSpring(1, AnimationEasings.entranceSpringConfig);
       }
-    } else if (mounted) {
+    } else if (mountedRef.current) {
       if (isDismissingByDragRef.current) {
+        cancelAnimation(backdropProgress);
+        cancelAnimation(panelProgress);
+        cancelAnimation(dragY);
+        mountedRef.current = false;
         setMounted(false);
         dragY.value = 0;
         isDismissingByDragRef.current = false;
@@ -127,18 +151,21 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
       });
 
       handleCloseTimerRef.current = setTimeout(() => {
+        mountedRef.current = false;
         setMounted(false);
         dragY.value = 0;
         isDismissingByDragRef.current = false;
+        handleCloseTimerRef.current = null;
       }, exitDuration + 16);
     }
 
     return () => {
       if (handleCloseTimerRef.current) {
         clearTimeout(handleCloseTimerRef.current);
+        handleCloseTimerRef.current = null;
       }
     };
-  }, [visible, reduceMotion, variant, mounted, backdropProgress, panelProgress, dragY]);
+  }, [visible, reduceMotion, variant, backdropProgress, panelProgress, dragY]);
 
   useEffect(() => {
     return () => {
@@ -163,59 +190,83 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
     };
   }, [visible, dismissible]);
 
+  useEffect(() => {
+    if (!visible || Platform.OS === "web") {
+      setKeyboardTop(null);
+      return;
+    }
+
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardTop(e.endCoordinates.screenY);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardTop(null);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
+
   const finishDragDismiss = () => {
     onCloseRef.current();
   };
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () =>
-          variant === "sheet" && dismissibleRef.current && !reduceMotion,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          variant === "sheet" &&
-          dismissibleRef.current &&
-          !reduceMotion &&
-          Math.abs(gesture.dy) > 4 &&
-          Math.abs(gesture.dy) > Math.abs(gesture.dx),
-        onPanResponderMove: (_, gesture) => {
-          if (gesture.dy >= 0) {
-            dragY.value = gesture.dy;
-          } else {
-            dragY.value = rubberband(gesture.dy, 56, 0.35);
-          }
-        },
-        onPanResponderRelease: (_, gesture) => {
-          if (gesture.dy > 90 || gesture.vy > 0.65) {
-            isDismissingByDragRef.current = true;
-            backdropProgress.value = withTiming(0, {
-              duration: MotionDurations.exit,
-              easing: outEase,
-            });
-            dragY.value = withTiming(
-              380,
-              { duration: MotionDurations.exit, easing: drawerEase },
-              (finished) => {
-                if (finished) {
-                  runOnJS(finishDragDismiss)();
-                }
+  const panResponder = useMemo(() => {
+    if (!mounted || variant !== "sheet" || !dismissible || reduceMotion) {
+      return null;
+    }
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () =>
+        visibleRef.current && variant === "sheet" && dismissibleRef.current && !reduceMotion,
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        visibleRef.current &&
+        variant === "sheet" &&
+        dismissibleRef.current &&
+        !reduceMotion &&
+        Math.abs(gesture.dy) > 4 &&
+        Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderMove: (_, gesture) => {
+        if (gesture.dy >= 0) {
+          dragY.value = gesture.dy;
+        } else {
+          dragY.value = rubberband(gesture.dy, 56, 0.35);
+        }
+      },
+      onPanResponderRelease: (_, gesture) => {
+        if (gesture.dy > 90 || gesture.vy > 0.65) {
+          isDismissingByDragRef.current = true;
+          backdropProgress.value = withTiming(0, {
+            duration: MotionDurations.exit,
+            easing: outEase,
+          });
+          dragY.value = withTiming(
+            380,
+            { duration: MotionDurations.exit, easing: drawerEase },
+            (finished) => {
+              if (finished) {
+                runOnJS(finishDragDismiss)();
               }
-            );
-          } else {
-            dragY.value = withSpring(0, {
-              ...SHEET_SPRING,
-              velocity: gesture.vy,
-            });
-          }
-        },
-        onPanResponderTerminate: () => {
-          if (!isDismissingByDragRef.current) {
-            dragY.value = withSpring(0, SHEET_SPRING);
-          }
-        },
-      }),
-    [variant, reduceMotion, dragY, backdropProgress]
-  );
+            }
+          );
+        } else {
+          dragY.value = withSpring(0, {
+            ...SHEET_SPRING,
+            velocity: gesture.vy,
+          });
+        }
+      },
+      onPanResponderTerminate: () => {
+        if (!isDismissingByDragRef.current) {
+          dragY.value = withSpring(0, SHEET_SPRING);
+        }
+      },
+    });
+  }, [mounted, variant, dismissible, reduceMotion, dragY, backdropProgress]);
 
   const backdropAnimatedStyle = useAnimatedStyle(() => {
     const dragFade = Math.max(0, Math.min(1, dragY.value / 240));
@@ -257,6 +308,40 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
       ? "justify-center items-center p-5"
       : "justify-end sm:justify-center sm:items-center sm:p-6";
 
+  // Explicit pixel maxHeight ensures nested ScrollViews receive a firm constraint
+  // across Web, Android, and iOS while reserving space for safe areas and the keyboard.
+  // Android can already resize the modal for the IME. Reserve only the part
+  // overlapping its measured bounds to avoid subtracting the keyboard twice.
+  const panelHeight = layoutHeight || windowHeight;
+  const keyboardHeight = keyboardTop == null ? 0 : Math.max(0, panelHeight - keyboardTop);
+  const topReserve = variant === "dialog" ? Math.max(insets.top, 20) : Math.max(insets.top, 16);
+  const bottomReserve =
+    keyboardHeight > 0
+      ? keyboardHeight
+      : variant === "dialog"
+      ? Math.max(insets.bottom, 20)
+      : 0;
+  const maxPanelHeight = Math.max(
+    0,
+    Math.floor(
+      Math.min(
+        panelHeight - topReserve - bottomReserve - (variant === "dialog" ? 16 : 8),
+        panelHeight * (variant === "dialog" ? 0.9 : 0.92)
+      )
+    )
+  );
+
+  const resolvedPanelStyle: StyleProp<ViewStyle> = [
+    {
+      display: "flex",
+      flexDirection: "column",
+      flexShrink: 1,
+      minHeight: 0,
+      maxHeight: maxPanelHeight,
+    },
+    contentStyle,
+  ];
+
   return (
     <Modal
       visible={mounted}
@@ -268,9 +353,12 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
       }}
     >
       <AnimatedView
+        onLayout={event => setLayoutHeight(event.nativeEvent.layout.height)}
         animatedStyle={backdropAnimatedStyle}
-        className={`flex-1 bg-black/50 ${alignmentClasses} ${backdropClassName}`.trim()}
+        className={`flex-1 ${alignmentClasses} ${backdropClassName}`.trim()}
+        style={keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
       >
+        <SheetBackdrop />
         <Pressable
           style={StyleSheet.absoluteFill}
           accessible={false}
@@ -282,23 +370,16 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
         <AnimatedView
           animatedStyle={panelAnimatedStyle}
           className={contentClassName}
-          style={contentStyle}
+          style={resolvedPanelStyle}
           accessibilityViewIsModal
           accessibilityLabel={accessibilityLabel}
         >
           {resolvedShowHandle ? (
             <View
-              {...panResponder.panHandlers}
-              className="items-center pt-3 pb-2.5 sm:hidden"
+              {...(panResponder ? panResponder.panHandlers : undefined)}
+              className="items-center pt-3 pb-2.5 sm:hidden flex-shrink-0"
             >
-              <View
-                style={{
-                  width: 38,
-                  height: 4,
-                  borderRadius: 999,
-                  backgroundColor: "#cbd5e1",
-                }}
-              />
+              <View style={[SHEET_HANDLE_STYLE, { backgroundColor: colors.sheetHandle }]} />
             </View>
           ) : null}
           {children}
@@ -306,4 +387,6 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
       </AnimatedView>
     </Modal>
   );
-};
+});
+
+ModalSheet.displayName = "ModalSheet";

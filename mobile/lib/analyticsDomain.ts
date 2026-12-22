@@ -118,30 +118,34 @@ export function formatGrams(grams: number): string {
 /**
  * Get adherence status label and design-system colors.
  */
-export function getAdherenceBadge(status: DailyAnalyticsPoint["adherenceStatus"]): {
+export function getAdherenceBadge(
+  status: DailyAnalyticsPoint["adherenceStatus"],
+  lang: "id" | "en" = "en"
+): {
   label: string;
   bgColor: string;
   textColor: string;
   borderColor: string;
 } {
+  const isId = lang === "id";
   switch (status) {
     case "on_target":
       return {
-        label: "On Target",
+        label: isId ? "Sesuai target" : "On Target",
         bgColor: "#eaf2ec",
         textColor: "#153e28",
         borderColor: "#d6e4db",
       };
     case "under_target":
       return {
-        label: "Under Target",
+        label: isId ? "Di bawah target" : "Under Target",
         bgColor: "#eff6ff",
         textColor: "#1d4ed8",
         borderColor: "#bfdbfe",
       };
     case "over_target":
       return {
-        label: "Above Target",
+        label: isId ? "Di atas target" : "Above Target",
         bgColor: "#fffbeb",
         textColor: "#b45309",
         borderColor: "#fde68a",
@@ -149,7 +153,7 @@ export function getAdherenceBadge(status: DailyAnalyticsPoint["adherenceStatus"]
     case "no_data":
     default:
       return {
-        label: "No Data Logged",
+        label: isId ? "Belum tercatat" : "No Data Logged",
         bgColor: "#f4f3ed",
         textColor: "#787670",
         borderColor: "#eae8e1",
@@ -160,14 +164,25 @@ export function getAdherenceBadge(status: DailyAnalyticsPoint["adherenceStatus"]
 /**
  * Builds an accessible narrative for screen readers describing a daily point.
  */
-export function buildAccessibleDayDescription(point: DailyAnalyticsPoint): string {
+export function buildAccessibleDayDescription(
+  point: DailyAnalyticsPoint,
+  lang: "id" | "en" = "en"
+): string {
+  const isId = lang === "id";
   if (!point.hasData) {
-    return `${point.dayLabel}: No meals were logged for this day.`;
+    return isId
+      ? `${point.dayLabel}: Belum ada catatan makanan untuk hari ini.`
+      : `${point.dayLabel}: No meals were logged for this day.`;
   }
-  const deltaText =
-    point.calorieDelta >= 0
-      ? `${point.calorieDelta} calories above target`
-      : `${Math.abs(point.calorieDelta)} calories below target`;
+  const deltaText = isId
+    ? point.calorieDelta >= 0
+      ? `${point.calorieDelta} kalori di atas target`
+      : `${Math.abs(point.calorieDelta)} kalori di bawah target`
+    : point.calorieDelta >= 0
+    ? `${point.calorieDelta} calories above target`
+    : `${Math.abs(point.calorieDelta)} calories below target`;
 
-  return `${point.dayLabel}: ${point.calories} calories logged from ${point.mealCount} meals. Protein: ${point.proteinGrams} grams, Carbohydrates: ${point.carbsGrams} grams, Fat: ${point.fatGrams} grams. Status: ${deltaText}.`;
+  return isId
+    ? `${point.dayLabel}: ${point.calories} kalori tercatat dari ${point.mealCount} makanan. Protein: ${point.proteinGrams} gram, Karbohidrat: ${point.carbsGrams} gram, Lemak: ${point.fatGrams} gram. Status: ${deltaText}.`
+    : `${point.dayLabel}: ${point.calories} calories logged from ${point.mealCount} meals. Protein: ${point.proteinGrams} grams, Carbohydrates: ${point.carbsGrams} grams, Fat: ${point.fatGrams} grams. Status: ${deltaText}.`;
 }

@@ -6,6 +6,7 @@ import {
   boolean,
   jsonb,
   doublePrecision,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 // 1. Users table
@@ -15,6 +16,8 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   phone: text("phone").notNull().default(""),
   passwordHash: text("password_hash").notNull(),
+  hasPassword: boolean("has_password").default(true).notNull(),
+  photoUrl: text("photo_url"),
   googleSubject: text("google_subject").unique(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -73,6 +76,9 @@ export const recipes = pgTable("recipes", {
   instructions: jsonb("instructions").notNull(), // [{ step, text, timerMinutes? }]
   dietaryTags: jsonb("dietary_tags"), // string[]
   allergens: jsonb("allergens"), // string[]
+  verified: boolean("verified").notNull().default(false),
+  verifiedBy: text("verified_by").references(() => users.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -201,3 +207,66 @@ export const assistantChats = pgTable("assistant_chats", {
  updatedAt: text("updated_at").notNull(),
  deleted: boolean("deleted").notNull().default(false),
 });
+
+export const foodPosts = pgTable("food_posts", {
+  id: text("id").primaryKey(),
+  authorId: text("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  hidden: boolean("hidden").notNull().default(false),
+  reviewVersion: integer("review_version").notNull().default(0),
+  content: jsonb("content").$type<import("@better-life/shared").FoodPostContent>().notNull(),
+  photo: text("photo").notNull(),
+  chefTemplate: boolean("chef_template").notNull().default(false),
+  verified: boolean("verified").notNull().default(false),
+  verifiedBy: text("verified_by").references(() => users.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
+export const postReports = pgTable("food_post_reports", {
+  id: text("id").primaryKey(),
+  postId: text("post_id").notNull().references(() => foodPosts.id, { onDelete: "cascade" }),
+  reporterId: text("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  decision: text("decision"),
+  reviewedBy: text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  restoredBy: text("restored_by").references(() => users.id, { onDelete: "set null" }),
+  restoredAt: timestamp("restored_at", { withTimezone: true }),
+});
+
+export const postComments = pgTable("food_post_comments", {
+  id: text("id").primaryKey(),
+  postId: text("post_id").notNull().references(() => foodPosts.id, { onDelete: "cascade" }),
+  authorId: text("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const postRatings = pgTable("food_post_ratings", {
+  postId: text("post_id").notNull().references(() => foodPosts.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.postId, table.userId] }),
+}));
+
+export const recipeComments = pgTable("recipe_comments", {
+  id: text("id").primaryKey(),
+  recipeId: text("recipe_id").notNull().references(() => recipes.id, { onDelete: "cascade" }),
+  authorId: text("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const recipeRatings = pgTable("recipe_ratings", {
+  recipeId: text("recipe_id").notNull().references(() => recipes.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.recipeId, table.userId] }),
+}));

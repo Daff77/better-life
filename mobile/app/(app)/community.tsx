@@ -1,7 +1,12 @@
+import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo } from "react";
 import { View, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
+import { Mascot } from "@/components/ui/Mascot";
+import { Illustration } from "@/components/ui/Illustration";
+import { TunasCovers } from "@/constants/TunasCovers";
+import type { MascotImages } from "@/constants/Assets";
 import {
   AppText,
   FadeInView,
@@ -12,10 +17,15 @@ import {
   StatusPill,
   Surface,
 } from "@/components/ui";
+import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 interface ArticleItem {
   id: string;
-  type: "Artikel" | "Tips & Trick";
+  cover: keyof typeof TunasCovers;
+  mascot: keyof typeof MascotImages;
+  isTips: boolean;
+  typeLabel: string;
   title: string;
   readTime: string;
   source: string;
@@ -23,89 +33,102 @@ interface ArticleItem {
   points: string[];
 }
 
-const ARTICLES_AND_TIPS: ArticleItem[] = [
-  {
-    id: "art-1",
-    type: "Tips & Trick",
-    title: "5 Trik Defisit Kalori Tanpa Rasa Lapar untuk Pemula",
-    readTime: "3 mnt baca",
-    source: "Kemenkes RI · Pedoman Gizi Seimbang (Permenkes No. 41/2014)",
-    summary:
-      "Menurunkan berat badan bukan berarti menahan lapar seharian. Kuncinya ada pada kepadatan nutrisi, protein cukup, serat, dan hidrasi.",
-    points: [
-      "Minum 1 gelas air putih sebelum waktu makan utama untuk membantu rasa kenyang.",
-      "Utamakan sumber protein (telur, dada ayam, tempe, ikan) di setiap porsi makan.",
-      "Penuhi setengah piring dengan sayuran dan buah sesuai prinsip Isi Piringku.",
-      "Pilih metode masak kukus, rebus, atau tumis dengan minyak secukupnya.",
-    ],
-  },
-  {
-    id: "art-2",
-    type: "Artikel",
-    title: "Mengapa Hidrasi 8 Gelas Sehari Mendukung Kinerja Tubuh?",
-    readTime: "4 mnt baca",
-    source: "Kemenkes RI · Panduan Konsumsi Air Putih Harian (2 Liter/Hari)",
-    summary:
-      "Kekurangan cairan ringan sering memicu rasa lelah, kurang fokus, dan dorongan makan berlebih.",
-    points: [
-      "Kebutuhan cairan orang dewasa umumnya sekitar 8 gelas berukuran 230 ml atau total 2 liter per hari.",
-      "Memenuhi hidrasi membantu menjaga konsentrasi dan fungsi pencernaan.",
-      "Gunakan pelacak air di Beranda untuk mencatat setiap gelas yang diminum.",
-    ],
-  },
-  {
-    id: "art-3",
-    type: "Tips & Trick",
-    title: "Panduan Meal Prep Hemat Bahan Lokal di Bawah Rp 25.000",
-    readTime: "3 mnt baca",
-    source: "WHO · Healthy Diet Fact Sheet & Isi Piringku Kemenkes RI",
-    summary:
-      "Kombinasi bahan lokal yang mudah ditemukan di pasar atau minimarket dengan komposisi karbohidrat kompleks, protein nabati/hewani, dan sayuran.",
-    points: [
-      "Kombinasi tempe, telur, dan sayuran hijau memberi asupan protein dan serat yang saling melengkapi.",
-      "Simpan potongan sayur bersih di wadah tertutup agar lebih cepat diolah.",
-      "Manfaatkan fitur Timer Memasak di halaman Resep agar waktu masak lebih terukur.",
-    ],
-  },
-  {
-    id: "art-4",
-    type: "Artikel",
-    title: "Sinergi Aktivitas Jalan Kaki Harian & Pola Makan Seimbang",
-    readTime: "4 mnt baca",
-    source: "WHO · Guidelines on Physical Activity (150–300 menit/minggu)",
-    summary:
-      "Aktivitas fisik intensitas sedang yang dilakukan rutin membantu menjaga kesehatan kardiometabolik dan kualitas tidur.",
-    points: [
-      "Jalan kaki 15–20 menit setelah makan membantu menjaga kestabilan gula darah pasca makan.",
-      "Konsistensi langkah harian lebih berkelanjutan daripada olahraga berat yang jarang dilakukan.",
-    ],
-  },
-];
-
 export default function CommunityArticlesScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
   const [searchQuery, setSearchQuery] = useState("");
-  const [expandedArticleId, setExpandedArticleId] = useState<string | null>(
-    ARTICLES_AND_TIPS[0].id
+  const [expandedArticleId, setExpandedArticleId] = useState<string | null>("art-1");
+
+  const articlesAndTips = useMemo<ArticleItem[]>(
+    () => [
+      {
+        id: "art-1",
+        cover: "balancedBowl",
+        mascot: "carrot",
+        isTips: true,
+        typeLabel: t("articles.type.tips"),
+        title: t("articles.art1.title"),
+        readTime: t("articles.art1.readTime"),
+        source: t("articles.art1.source"),
+        summary: t("articles.art1.summary"),
+        points: [
+          t("articles.art1.p1"),
+          t("articles.art1.p2"),
+          t("articles.art1.p3"),
+          t("articles.art1.p4"),
+        ],
+      },
+      {
+        id: "art-2",
+        cover: "waterfallGlass",
+        mascot: "waterSprout",
+        isTips: false,
+        typeLabel: t("articles.type.article"),
+        title: t("articles.art2.title"),
+        readTime: t("articles.art2.readTime"),
+        source: t("articles.art2.source"),
+        summary: t("articles.art2.summary"),
+        points: [
+          t("articles.art2.p1"),
+          t("articles.art2.p2"),
+          t("articles.art2.p3"),
+        ],
+      },
+      {
+        id: "art-3",
+        cover: "marketBasket",
+        mascot: "shop",
+        isTips: true,
+        typeLabel: t("articles.type.tips"),
+        title: t("articles.art3.title"),
+        readTime: t("articles.art3.readTime"),
+        source: t("articles.art3.source"),
+        summary: t("articles.art3.summary"),
+        points: [
+          t("articles.art3.p1"),
+          t("articles.art3.p2"),
+          t("articles.art3.p3"),
+        ],
+      },
+      {
+        id: "art-4",
+        cover: "morningWalk",
+        mascot: "heart",
+        isTips: false,
+        typeLabel: t("articles.type.article"),
+        title: t("articles.art4.title"),
+        readTime: t("articles.art4.readTime"),
+        source: t("articles.art4.source"),
+        summary: t("articles.art4.summary"),
+        points: [
+          t("articles.art4.p1"),
+          t("articles.art4.p2"),
+        ],
+      },
+    ],
+    [t]
   );
 
   const filteredArticles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return ARTICLES_AND_TIPS;
-    return ARTICLES_AND_TIPS.filter(
+    if (!q) return articlesAndTips;
+    return articlesAndTips.filter(
       (a) =>
         a.title.toLowerCase().includes(q) ||
         a.summary.toLowerCase().includes(q) ||
         a.source.toLowerCase().includes(q) ||
-        a.type.toLowerCase().includes(q)
+        a.typeLabel.toLowerCase().includes(q)
     );
-  }, [searchQuery]);
+  }, [articlesAndTips, searchQuery]);
 
   return (
     <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
       <Header
-        onBack={() => router.back()}
-        title="Artikel & Tips Sehat"
+        onBack={() =>
+          router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/profile")
+        }
+        title={t("articles.title")}
       />
 
       <ScrollView
@@ -114,23 +137,40 @@ export default function CommunityArticlesScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <FadeInView index={0} className="mb-3.5">
+        <View className="mb-3"><FoodPostLinks /></View>
+
+        <FadeInView index={0} className="mb-3.5 max-w-[720px] mx-auto w-full gap-3">
+          <Surface>
+            <View className="flex-row items-center gap-3.5">
+              <Mascot pose="focus" size={62} />
+              <View className="flex-1 min-w-0">
+                <AppText weight="semibold" className="text-[15.5px] text-ink leading-5">
+                  {t("articles.companionTitle")}
+                </AppText>
+                <AppText weight="medium" className="text-[12.5px] text-muted mt-0.5 leading-[18px]">
+                  {t("articles.companionBody")}
+                </AppText>
+              </View>
+            </View>
+          </Surface>
+
           <SearchField
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Cari artikel kesehatan, sumber, atau tips diet..."
-            accessibilityLabel="Cari artikel dan tips sehat"
+            placeholder={t("articles.searchPlaceholder")}
+            accessibilityLabel={t("articles.searchA11y")}
           />
         </FadeInView>
 
         <View className="gap-3.5 max-w-[720px] mx-auto w-full">
           {filteredArticles.length === 0 ? (
             <Surface className="items-center py-8 px-5">
+              <Mascot pose="map" size={84} marginBottom={12} />
               <AppText weight="semibold" className="text-base text-ink text-center">
-                Artikel tidak ditemukan
+                {t("articles.notFoundTitle")}
               </AppText>
               <AppText weight="regular" className="text-[13px] text-muted text-center mt-1">
-                Coba kata kunci lain seperti hidrasi atau protein.
+                {t("articles.notFoundBody")}
               </AppText>
             </Surface>
           ) : (
@@ -147,10 +187,15 @@ export default function CommunityArticlesScreen() {
                       accessibilityState={{ expanded }}
                       accessibilityLabel={art.title}
                     >
+                      {expanded && (
+                        <View className="mb-3">
+                          <Illustration source={TunasCovers[art.cover]} aspectRatio={16 / 9} />
+                        </View>
+                      )}
                       <View className="flex-row items-center justify-between gap-2 mb-2 flex-wrap">
                         <StatusPill
-                          label={art.type}
-                          tone={art.type === "Tips & Trick" ? "warn" : "accent"}
+                          label={art.typeLabel}
+                          tone={art.isTips ? "warn" : "accent"}
                           dot={false}
                         />
                         <AppText weight="medium" className="text-[11.5px] text-muted">
@@ -158,15 +203,20 @@ export default function CommunityArticlesScreen() {
                         </AppText>
                       </View>
 
-                      <AppText weight="bold" className="text-[16px] text-ink leading-snug">
-                        {art.title}
-                      </AppText>
-                      <AppText weight="regular" className="text-[13px] text-muted mt-1 leading-relaxed">
-                        {art.summary}
-                      </AppText>
+                      <View className="flex-row items-start gap-3">
+                        <View className="flex-1 min-w-0">
+                          <AppText weight="bold" className="text-[16px] text-ink leading-snug">
+                            {art.title}
+                          </AppText>
+                          <AppText weight="regular" className="text-[13px] text-muted mt-1 leading-relaxed">
+                            {art.summary}
+                          </AppText>
+                        </View>
+                        <Mascot pose={art.mascot} size={48} />
+                      </View>
 
                       <View className="mt-2.5 flex-row items-center gap-1.5">
-                        <LineIcon name="book" size={13} color="#0b6b47" />
+                        <LineIcon name="book" size={13} color={colors.blockMintFg} />
                         <AppText weight="semibold" className="text-[11.5px] text-primary-text flex-1 min-w-0">
                           {art.source}
                         </AppText>
@@ -174,10 +224,13 @@ export default function CommunityArticlesScreen() {
 
                       {expanded && (
                         <View className="mt-3 pt-3 border-t border-line gap-2">
+                          <AppText weight="semibold" className="text-[12px] text-muted">
+                            {t("articles.keyTakeaways")}
+                          </AppText>
                           {art.points.map((pt, i) => (
                             <View key={i} className="flex-row items-start gap-2.5">
                               <View className="w-5 h-5 rounded-full bg-primary-light items-center justify-center mt-0.5 flex-shrink-0">
-                                <LineIcon name="check" size={11} color="#0e7a52" strokeWidth={2.5} />
+                                <LineIcon name="check" size={11} color={colors.primary} strokeWidth={2.5} />
                               </View>
                               <AppText weight="medium" className="text-[13px] text-ink flex-1 leading-relaxed">
                                 {pt}

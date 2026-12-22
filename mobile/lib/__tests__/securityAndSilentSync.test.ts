@@ -581,7 +581,6 @@ describe("Mobile Security & Silent Background Sync Acceptance Suite", () => {
         configureJournalSync,
         flushJournalSyncQueue,
         getJournalSyncQueueSnapshot,
-        abortActiveJournalSync,
       } = require("../journalSync");
       const {
         chatHistoryKey,
@@ -724,7 +723,7 @@ describe("Mobile Security & Silent Background Sync Acceptance Suite", () => {
       );
     } finally {
       try {
-        abortActiveJournalSync?.();
+        require("../journalSync").abortActiveJournalSync();
       } catch {
         // ignore
       }
@@ -777,7 +776,7 @@ describe("Mobile Security & Silent Background Sync Acceptance Suite", () => {
     const putStarted = new Promise<void>((resolve) => {
       putStartedResolve = resolve;
     });
-    let resumePutResolve: (() => void) | null = null;
+    let resumePutResolve!: () => void;
     const resumePut = new Promise<void>((resolve) => {
       resumePutResolve = resolve;
     });
@@ -857,7 +856,7 @@ describe("Mobile Security & Silent Background Sync Acceptance Suite", () => {
         },
       ]);
 
-      resumePutResolve?.();
+      resumePutResolve();
       await syncPromise;
 
       const stored = await localHistory(key);

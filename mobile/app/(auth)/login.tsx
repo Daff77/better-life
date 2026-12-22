@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { View, Image } from "react-native";
+import { View, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import {
   AppText,
@@ -14,11 +14,21 @@ import {
   TextLink,
   PressableScale,
 } from "@/components/ui";
+import { supportsGoogleSignIn } from "@/lib/googleAuth";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { BrandImages, IconRenderer } from "@/constants/Assets";
+import { useTheme } from "@/components/ThemeProvider";
+import { useTranslation } from "@/lib/i18n";
+
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const WORDMARK_STYLE = { width: 132, height: 42 } as const;
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const { height } = useWindowDimensions();
+  const shortScreen = height < 640;
   const login = useAuthStore((state) => state.login);
   const sessionNotice = useAuthStore((state) => state.sessionNotice);
   const clearSessionNotice = useAuthStore((state) => state.clearSessionNotice);
@@ -40,21 +50,21 @@ export default function LoginScreen() {
 
     const trimmed = identifier.trim();
     if (!trimmed) {
-      setIdentifierError("Masukkan email atau username Anda.");
+      setIdentifierError(t("auth.login.errIdentifierReq"));
       isValid = false;
     } else if (trimmed.includes("@") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setIdentifierError("Format alamat email belum valid.");
+      setIdentifierError(t("auth.login.errIdentifierEmail"));
       isValid = false;
     } else if (trimmed.length < 2) {
-      setIdentifierError("Masukkan minimal 2 karakter.");
+      setIdentifierError(t("auth.login.errIdentifierMin"));
       isValid = false;
     }
 
     if (!password) {
-      setPasswordError("Kata sandi wajib diisi.");
+      setPasswordError(t("auth.login.errPasswordReq"));
       isValid = false;
     } else if (password.length < 6) {
-      setPasswordError("Kata sandi minimal 6 karakter.");
+      setPasswordError(t("auth.login.errPasswordMin"));
       isValid = false;
     }
 
@@ -73,7 +83,7 @@ export default function LoginScreen() {
       setIsLoading(false);
 
       if (!result.success) {
-        setGeneralError(result.error || "Email/username atau kata sandi tidak sesuai.");
+        setGeneralError(result.error || t("auth.login.errInvalidCreds"));
         return;
       }
 
@@ -85,7 +95,7 @@ export default function LoginScreen() {
       }
     } catch {
       setIsLoading(false);
-      setGeneralError("Terjadi kendala saat masuk. Silakan coba kembali.");
+      setGeneralError(t("auth.login.errGeneric"));
     }
   };
 
@@ -97,59 +107,56 @@ export default function LoginScreen() {
     }
   };
 
+  const wordmark = (
+    <Image
+      source={BrandImages.wordmarkPng}
+      style={WORDMARK_STYLE}
+      resizeMode="contain"
+      fadeDuration={ANDROID_ZERO_FADE}
+      accessibilityLabel={t("ui.brandLogoA11y")}
+    />
+  );
+
   return (
     <FlowScreen
       onBack={handleBack}
-      topRight={
-        <TextLink
-          label="Buat akun"
-          onPress={() => router.push("/(auth)/signup")}
-        />
-      }
+      topRight={shortScreen ? wordmark : undefined}
       footer={
         <View className="gap-2.5">
           <Button
-            title={isLoading ? "Memverifikasi..." : "Masuk ke Akun"}
+            title={isLoading ? t("auth.login.submitting") : t("auth.login.submitBtn")}
             size="lg"
             loading={isLoading}
             onPress={handleLogin}
-            accessibilityLabel="Masuk ke akun Better Life"
+            accessibilityLabel={t("auth.login.submitA11y")}
           />
           <View className="flex-row items-center justify-center gap-1.5 pt-1">
             <AppText weight="medium" className="text-[14px] text-muted">
-              Belum punya akun?
+              {t("auth.login.noAccount")}
             </AppText>
             <TextLink
-              label="Daftar sekarang"
-              onPress={() => router.push("/(auth)/signup")}
+              label={t("auth.login.signupLink")}
+              onPress={() => router.replace("/(auth)/signup")}
             />
           </View>
         </View>
       }
     >
       <FadeInView index={0}>
-        <View className="flex-row items-center gap-2.5 mb-4">
-          <Image
-            source={BrandImages.wordmarkPng}
-            style={{ width: 132, height: 42 }}
-            resizeMode="contain"
-            accessibilityLabel="Better Life Logo"
-          />
-        </View>
-
+        {!shortScreen && <View className="mb-4">{wordmark}</View>}
         <FlowTitle
-          title="Masuk ke akun Anda"
+          title={t("auth.login.title")}
         />
       </FadeInView>
 
       <FormAlert message={generalError || sessionNotice || ""} />
 
       <FadeInView index={1}>
-        <View className="gap-4">
+        <View className={shortScreen ? "gap-2.5" : "gap-4"}>
           <TextField
-            label="Email atau Username"
+            label={t("auth.login.identifierLabel")}
             icon="user"
-            placeholder="nama@email.com"
+            placeholder={t("auth.login.identifierPlaceholder")}
             value={identifier}
             onChangeText={(text) => {
               setIdentifier(text);
@@ -163,15 +170,15 @@ export default function LoginScreen() {
             autoCorrect={false}
             returnKeyType="next"
             onSubmitEditing={() => passwordRef.current?.focus()}
-            accessibilityLabel="Input email atau username"
+            accessibilityLabel={t("auth.login.identifierA11y")}
           />
 
           <TextField
             ref={passwordRef}
-            label="Kata Sandi"
+            label={t("auth.login.passwordLabel")}
             icon="lock"
             password
-            placeholder="Masukkan kata sandi"
+            placeholder={t("auth.login.passwordPlaceholder")}
             value={password}
             onChangeText={(text) => {
               setPassword(text);
@@ -182,29 +189,33 @@ export default function LoginScreen() {
             error={passwordError}
             returnKeyType="done"
             onSubmitEditing={handleLogin}
-            accessibilityLabel="Input kata sandi"
+            accessibilityLabel={t("auth.login.passwordA11y")}
           />
         </View>
 
-        <Divider label="ATAU" className="my-5" />
+        {supportsGoogleSignIn() && (
+          <>
+            <Divider label={t("auth.login.orDivider")} className={shortScreen ? "my-3" : "my-5"} />
 
-        <PressableScale
-          onPress={() => setShowGoogleModal(true)}
-          pressedScale={0.98}
-          style={{
-            backgroundColor: "#fbfdfc",
-            borderWidth: 1,
-            borderColor: "#d5dbd7",
-          }}
-          className="w-full h-[52px] flex-row items-center justify-center rounded-full gap-x-3 mt-1"
-          accessibilityRole="button"
-          accessibilityLabel="Masuk dengan Google"
-        >
-          <IconRenderer name="Google" size={20} />
-          <AppText weight="bold" className="text-[15px] text-ink">
-            Lanjutkan dengan Google
-          </AppText>
-        </PressableScale>
+            <PressableScale
+              onPress={() => setShowGoogleModal(true)}
+              pressedScale={0.98}
+              style={{
+                backgroundColor: colors.card,
+                borderWidth: 1,
+                borderColor: colors.line2,
+              }}
+              className={`w-full ${shortScreen ? "h-[48px]" : "h-[52px]"} flex-row items-center justify-center rounded-full gap-x-3 mt-0.5`}
+              accessibilityRole="button"
+              accessibilityLabel={t("auth.login.googleA11y")}
+            >
+              <IconRenderer name="Google" size={20} />
+              <AppText weight="bold" className="text-[15px] text-ink">
+                {t("auth.login.googleBtn")}
+              </AppText>
+            </PressableScale>
+          </>
+        )}
       </FadeInView>
 
       <GoogleSignInModal

@@ -6,6 +6,7 @@ export type TrackingStatus =
 
 export const useStepTrackerStore = create<{
   status: TrackingStatus;
+  enabled: boolean;
   historyAvailable: boolean;
   error: string | null;
   requestVersion: number;
@@ -14,6 +15,7 @@ export const useStepTrackerStore = create<{
   stopTracking: () => void;
 }>((set) => ({
   status: "idle",
+  enabled: false,
   historyAvailable: false,
   error: null,
   requestVersion: 0,

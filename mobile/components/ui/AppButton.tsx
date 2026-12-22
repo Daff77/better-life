@@ -2,6 +2,7 @@ import React from "react";
 import { ActivityIndicator, StyleProp, ViewStyle } from "react-native";
 import { AppText } from "./AppText";
 import { PressableScale, PressableScaleProps } from "./PressableScale";
+import { useTheme } from "@/components/ThemeProvider";
 
 interface AppButtonProps extends Omit<PressableScaleProps, "children"> {
   title: string;
@@ -19,6 +20,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
   style,
   ...props
 }) => {
+  const { colors } = useTheme();
   const getVariantStyles = () => {
     switch (variant) {
       case "primary":
@@ -33,18 +35,20 @@ export const AppButton: React.FC<AppButtonProps> = ({
   const getTextColor = () => {
     switch (variant) {
       case "primary":
-        return "text-white";
+        return "text-on-primary";
       case "secondary":
-        return "text-accent-teal";
+        return "text-primary-text";
       case "outline":
-        return "text-primary";
+        return "text-primary-text";
     }
   };
 
   return (
     <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={title}
       pressedScale={0.97}
-      className={`h-[52px] rounded-xl flex-row items-center justify-center px-4 ${getVariantStyles()} ${
+      className={`min-h-[52px] py-2 rounded-xl flex-row items-center justify-center px-4 ${getVariantStyles()} ${
         className || ""
       }`}
       style={style}
@@ -52,9 +56,9 @@ export const AppButton: React.FC<AppButtonProps> = ({
       {...props}
     >
       {loading ? (
-        <ActivityIndicator color={variant === "primary" ? "#ffffff" : "#0e7a52"} />
+        <ActivityIndicator color={variant === "primary" ? colors.onPrimary : colors.primary} />
       ) : (
-        <AppText weight="bold" className={`text-[17px] ${getTextColor()}`}>
+        <AppText weight="bold" className={`text-[17px] flex-shrink text-center ${getTextColor()}`}>
           {title}
         </AppText>
       )}

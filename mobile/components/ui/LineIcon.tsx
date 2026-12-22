@@ -1,5 +1,6 @@
 import React from "react";
 import Svg, { Path, Circle, Rect } from "react-native-svg";
+import { useTheme } from "@/components/ThemeProvider";
 
 /**
  * Line icons drawn on a 24px grid with a 1.7 stroke, round caps and joins.
@@ -59,7 +60,16 @@ export type LineIconName =
   | "mail"
   | "ruler"
   | "image"
-  | "camera";
+  | "camera"
+  | "star"
+  | "starFilled"
+  | "comment"
+  | "send"
+  | "checkCircle"
+  | "play"
+  | "pause"
+  | "globe"
+  | "info";
 
 export interface LineIconProps {
   name: LineIconName;
@@ -68,8 +78,10 @@ export interface LineIconProps {
   strokeWidth?: number;
 }
 
-export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#121a16", strokeWidth = 1.7 }) => {
-  const p = { stroke: color, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
+export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color, strokeWidth = 1.7 }) => {
+  const { colors } = useTheme();
+  const strokeColor = color ?? colors.ink;
+  const p = { stroke: strokeColor, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
   const body = (() => {
     switch (name) {
       case "arrowUpRight":
@@ -92,9 +104,9 @@ export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#1
       case "dots":
         return (
           <>
-            <Circle cx={5.5} cy={12} r={1.3} fill={color} />
-            <Circle cx={12} cy={12} r={1.3} fill={color} />
-            <Circle cx={18.5} cy={12} r={1.3} fill={color} />
+            <Circle cx={5.5} cy={12} r={1.3} fill={strokeColor} />
+            <Circle cx={12} cy={12} r={1.3} fill={strokeColor} />
+            <Circle cx={18.5} cy={12} r={1.3} fill={strokeColor} />
           </>
         );
       case "search":
@@ -251,7 +263,7 @@ export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#1
           <>
             <Circle {...p} cx={12} cy={12} r={8.5} />
             <Circle {...p} cx={12} cy={12} r={4.5} />
-            <Circle cx={12} cy={12} r={1.2} fill={color} />
+            <Circle cx={12} cy={12} r={1.2} fill={strokeColor} />
           </>
         );
       case "scale":
@@ -335,6 +347,62 @@ export const LineIcon: React.FC<LineIconProps> = ({ name, size = 20, color = "#1
               d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z"
             />
             <Circle {...p} cx={12} cy={13} r={3.5} />
+          </>
+        );
+      case "star":
+        return (
+          <Path
+            {...p}
+            d="m12 3.8 2.55 5.16 5.7.83-4.12 4.02.97 5.67L12 16.8l-5.1 2.68.97-5.67L3.75 9.8l5.7-.83z"
+          />
+        );
+      case "starFilled":
+        return (
+          <Path
+            stroke={strokeColor}
+            strokeWidth={1.3}
+            strokeLinejoin="round"
+            fill={strokeColor}
+            d="m12 3.8 2.55 5.16 5.7.83-4.12 4.02.97 5.67L12 16.8l-5.1 2.68.97-5.67L3.75 9.8l5.7-.83z"
+          />
+        );
+      case "comment":
+        return (
+          <Path
+            {...p}
+            d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16h-5.5L7 19.5V16A2.5 2.5 0 0 1 4.5 13.5z"
+          />
+        );
+      case "send":
+        return <Path {...p} d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z" />;
+      case "checkCircle":
+        return (
+          <>
+            <Circle {...p} cx={12} cy={12} r={8.5} />
+            <Path {...p} d="m8.6 12.2 2.3 2.3 4.6-4.8" />
+          </>
+        );
+      case "play":
+        return <Path {...p} d="M8 6.5v11l9.5-5.5z" />;
+      case "pause":
+        return (
+          <>
+            <Path {...p} d="M8.5 6.5v11" />
+            <Path {...p} d="M15.5 6.5v11" />
+          </>
+        );
+      case "globe":
+        return (
+          <>
+            <Circle {...p} cx={12} cy={12} r={8.5} />
+            <Path {...p} d="M3.8 12h16.4M12 3.5a12 12 0 0 1 0 17M12 3.5a12 12 0 0 0 0 17" />
+          </>
+        );
+      case "info":
+        return (
+          <>
+            <Circle {...p} cx={12} cy={12} r={8.5} />
+            <Path {...p} d="M12 11v5M12 8h.01" />
           </>
         );
     }

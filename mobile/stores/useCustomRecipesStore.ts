@@ -4,6 +4,21 @@ import { accountStorageKey, accountRevision } from "@/lib/accountScope";
 import { getStorageItem, setStorageItem } from "@/lib/journalStorage";
 
 const CUSTOM_RECIPES_KEY = "betterlife_custom_recipes_v1";
+let pendingWrite = Promise.resolve();
+
+function persistChange(change: (current: FoodItem[]) => FoodItem[]): Promise<void> {
+  const revision = accountRevision();
+  const key = accountStorageKey(CUSTOM_RECIPES_KEY);
+  const write = pendingWrite.then(async () => {
+    if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+    const customRecipes = change(useCustomRecipesStore.getState().customRecipes);
+    await setStorageItem(key, JSON.stringify(customRecipes));
+    if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+    useCustomRecipesStore.setState({ customRecipes });
+  });
+  pendingWrite = write.catch(() => {});
+  return write;
+}
 
 interface CustomRecipesState {
   customRecipes: FoodItem[];
@@ -36,24 +51,10 @@ export const useCustomRecipesStore = create<CustomRecipesState>((set, get) => ({
     set({ isHydrated: true });
   },
 
-  addCustomRecipe: async (recipe: FoodItem) => {
-    const updated = [recipe, ...get().customRecipes.filter((r) => r.id !== recipe.id)];
-    set({ customRecipes: updated });
-    try {
-      await setStorageItem(accountStorageKey(CUSTOM_RECIPES_KEY), JSON.stringify(updated));
-    } catch {
-      // Non-fatal storage error
-    }
-  },
+  addCustomRecipe: (recipe: FoodItem) =>
+    persistChange((current) => [recipe, ...current.filter((r) => r.id !== recipe.id)]),
 
-  removeCustomRecipe: async (id: string) => {
-    const updated = get().customRecipes.filter((r) => r.id !== id);
-    set({ customRecipes: updated });
-    try {
-      await setStorageItem(accountStorageKey(CUSTOM_RECIPES_KEY), JSON.stringify(updated));
-    } catch {
-      // Non-fatal storage error
-    }
-  },
+  removeCustomRecipe: (id: string) =>
+    persistChange((current) => current.filter((r) => r.id !== id)),
 }));
 

@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
   ScrollView,
   TextInput,
   ActivityIndicator,
   Image,
+  Platform,
+  RefreshControl,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
@@ -25,13 +27,14 @@ import {
   PillButton,
   RingButton,
   LineIcon,
-  SURFACE_SHADOW,
 } from "@/components/ui";
+import { useTheme } from "@/components/ThemeProvider";
 import { useMealPlannerStore } from "@/stores/useMealPlannerStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { getMealIllustration } from "@/constants/Assets";
+import { Mascot } from "@/components/ui/Mascot";
+import { Illustration } from "@/components/ui/Illustration";
 import {
-  MealSlot,
   DIETARY_RESTRICTION_OPTIONS,
   COMMON_ALLERGENS,
   DEFAULT_MEAL_SLOTS,
@@ -41,23 +44,63 @@ import {
   explainRecipeSelection,
   inspectIngredientsToVerify,
 } from "@better-life/shared";
+import { mealLabel } from "@/constants/MealLabels";
+import { useTranslation, type AppLanguage, type TranslationKey } from "@/lib/i18n";
 
-const DAY_NAME_ID: Record<string, string> = {
-  Monday: "Senin",
-  Tuesday: "Selasa",
-  Wednesday: "Rabu",
-  Thursday: "Kamis",
-  Friday: "Jumat",
-  Saturday: "Sabtu",
-  Sunday: "Minggu",
+const DAY_NAME_KEYS: Record<string, TranslationKey> = {
+  Monday: "mealPlanner.day.Monday",
+  Tuesday: "mealPlanner.day.Tuesday",
+  Wednesday: "mealPlanner.day.Wednesday",
+  Thursday: "mealPlanner.day.Thursday",
+  Friday: "mealPlanner.day.Friday",
+  Saturday: "mealPlanner.day.Saturday",
+  Sunday: "mealPlanner.day.Sunday",
 };
 
-function formatDayNameId(day: string): string {
-  return DAY_NAME_ID[day] || day;
+const ALLERGEN_DISPLAY_ID: Record<string, string> = {
+  Dairy: "Susu",
+  Eggs: "Telur",
+  Seafood: "Makanan laut",
+  Fish: "Ikan",
+  Shellfish: "Kerang",
+  "Tree Nuts": "Kacang pohon",
+  Peanuts: "Kacang tanah",
+  "Wheat/Gluten": "Gandum/Gluten",
+  Soy: "Kedelai",
+  Lactose: "Laktosa",
+  Gluten: "Gluten",
+  Nuts: "Kacang",
+};
+
+const DIET_DISPLAY_ID: Record<string, string> = {
+  Vegetarian: "Vegetarian",
+  Vegan: "Vegan",
+  Pescatarian: "Pescatarian",
+  Halal: "Halal",
+  Keto: "Keto",
+  "Gluten-Free": "Bebas Gluten",
+  "Dairy-Free": "Bebas Susu",
+};
+
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+
+function formatDayName(day: string, t: (key: TranslationKey) => string): string {
+  const key = DAY_NAME_KEYS[day];
+  return key ? t(key) : day;
+}
+
+function formatDietOption(opt: string, lang: AppLanguage): string {
+  return lang === "id" ? (DIET_DISPLAY_ID[opt] || opt) : opt;
+}
+
+function formatAllergenOption(allergen: string, lang: AppLanguage): string {
+  return lang === "id" ? (ALLERGEN_DISPLAY_ID[allergen] || allergen) : allergen;
 }
 
 export default function MealPlannerScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
+  const { colors, isDark } = useTheme();
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
   const {
@@ -73,7 +116,6 @@ export default function MealPlannerScreen() {
     substitutionModal,
     setSelectedDayIndex,
     setPreferenceModalOpen,
-    updatePreferences,
     loadSavedPlan,
     generatePlan,
     savePlan,
@@ -85,6 +127,17 @@ export default function MealPlannerScreen() {
   } = useMealPlannerStore();
 
   const [activeTab, setActiveTab] = useState<"schedule" | "shopping">("schedule");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await loadSavedPlan();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   // Local preferences form state
   const [calorieInput, setCalorieInput] = useState<string>(
@@ -99,9 +152,9 @@ export default function MealPlannerScreen() {
   const [selectedAllergies, setSelectedAllergies] = useState<string[]>(
     preferences.allergies || []
   );
-  const [selectedSlots] = useState<MealSlot[]>(
-    preferences.preferredMealSlots || DEFAULT_MEAL_SLOTS
-  );
+  const selectedSlots = preferences.preferredMealSlots?.length
+    ? preferences.preferredMealSlots
+    : DEFAULT_MEAL_SLOTS;
   const [pantryInput, setPantryInput] = useState<string>(
     (preferences.availableIngredients || []).join(", ")
   );
@@ -114,7 +167,7 @@ export default function MealPlannerScreen() {
     if (isPremium) {
       loadSavedPlan();
     }
-  }, [isPremium]);
+  }, [isPremium, loadSavedPlan]);
 
   useEffect(() => {
     setCalorieInput(String(preferences.dailyCalorieTarget || 2000));
@@ -122,7 +175,7 @@ export default function MealPlannerScreen() {
     setSelectedRestrictions(preferences.dietaryRestrictions || []);
     setSelectedAllergies(preferences.allergies || []);
     setPantryInput((preferences.availableIngredients || []).join(", "));
-  }, [preferences]);
+  }, [preferences, preferenceModalOpen]);
 
   const showPlannerFeedback = (tone: "ok" | "bad", text: string) => {
     setPlannerNotice({ tone, text });
@@ -130,14 +183,23 @@ export default function MealPlannerScreen() {
   };
 
   const handleGenerateSubmit = async () => {
-    const cals = Math.min(6000, Math.max(800, parseInt(calorieInput, 10) || 2000));
-    const budget = Math.max(0, Number(budgetInput.trim() || 50000));
+    const cals = Number(calorieInput.trim());
+    const budget = Number(budgetInput.trim());
+    if (!Number.isInteger(cals) || cals < 800 || cals > 6000) {
+      showPlannerFeedback("bad", t("mealPlanner.errCalorieRange"));
+      return;
+    }
+    if (!budgetInput.trim() || !Number.isSafeInteger(budget) || budget < 0) {
+      showPlannerFeedback("bad", t("mealPlanner.errBudgetInt"));
+      return;
+    }
     const pantry = pantryInput
       .split(",")
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
 
-    updatePreferences({
+    const draft = {
+      ...preferences,
       dailyCalorieTarget: cals,
       dailyBudgetIdr: budget,
       dietaryRestrictions: selectedRestrictions,
@@ -145,41 +207,49 @@ export default function MealPlannerScreen() {
       preferredMealSlots: selectedSlots,
       availableIngredients: pantry,
       mealsPerDay: selectedSlots.length,
-    });
+    };
 
     try {
-      await generatePlan();
+      await generatePlan(draft);
       showPlannerFeedback(
         "ok",
         useMealPlannerStore.getState().hasUnsavedChanges
-          ? "Draf jadwal 7 hari tersedia di layar ini."
-          : "Jadwal 7 hari telah disimpan ke akun."
+          ? t("mealPlanner.draftReady")
+          : t("mealPlanner.savedToAccount")
       );
     } catch (err: any) {
-      showPlannerFeedback("bad", err.message || "Gagal menyusun rencana makan.");
+      showPlannerFeedback("bad", err.message || t("mealPlanner.errGenerate"));
     }
   };
 
   const handleSavePlan = async () => {
     try {
       await savePlan();
-      showPlannerFeedback("ok", "Jadwal makan 7 hari Anda telah disimpan ke akun.");
+      showPlannerFeedback("ok", t("mealPlanner.savedToast"));
     } catch (err: any) {
-      showPlannerFeedback("bad", err.message || "Tidak dapat menyimpan rencana makan.");
+      showPlannerFeedback("bad", err.message || t("mealPlanner.errSave"));
     }
   };
 
   const currentDay = activePlan?.days?.[selectedDayIndex] || null;
+  const dayMealImageSources = useMemo(
+    () =>
+      (currentDay?.meals ?? []).map((item) =>
+        item.recipe.imageUrl
+          ? { uri: item.recipe.imageUrl }
+          : getMealIllustration(item.slot)
+      ),
+    [currentDay]
+  );
 
-  // Free Teaser / Preview View
   if (!isPremium) {
     return (
-      <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
+      <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
         <Header
-          onBack={() => router.back()}
-          title="Rencana makan 7 hari"
-          subtitle="Menu sesuai target, alergi, dan anggaran"
-          rightComponent={<StatusPill tone="warn" label="Premium" />}
+          onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")}
+          title={t("mealPlanner.title")}
+          subtitle={t("mealPlanner.subtitle")}
+          rightComponent={<StatusPill tone="warn" label={t("common.premium")} />}
         />
 
         <ScrollView
@@ -190,118 +260,58 @@ export default function MealPlannerScreen() {
           <View className="max-w-3xl mx-auto w-full gap-4">
             <ColorBlock tone="amber">
               <View className="flex-row items-center gap-2 mb-2">
-                <View className="w-9 h-9 rounded-full bg-[#1b1406]/10 items-center justify-center">
-                  <LineIcon name="crown" size={18} color="#1b1406" />
+                <View
+                  className="w-9 h-9 rounded-full items-center justify-center"
+                  style={{
+                    backgroundColor: isDark
+                      ? "rgba(246, 200, 110, 0.14)"
+                      : "rgba(27, 20, 6, 0.1)",
+                  }}
+                >
+                  <LineIcon name="crown" size={18} color={colors.blockAmberFg} />
                 </View>
-                <AppText weight="bold" className="text-xs uppercase tracking-wider text-[#1b1406]/75">
-                  Perencana Nutrisi Otomatis
+                <AppText
+                  weight="bold"
+                  className="text-xs uppercase tracking-wider"
+                  style={{ color: colors.blockAmberSub }}
+                >
+                  {t("mealPlanner.premiumEyebrow")}
                 </AppText>
               </View>
               <AppText
                 weight="semibold"
-                className="text-2xl text-[#1b1406] mb-1.5"
-                style={{ letterSpacing: -0.5 }}
+                className="text-2xl mb-1.5"
+                style={{ letterSpacing: -0.5, color: colors.blockAmberFg }}
               >
-                Susun menu mingguan sesuai kalori & anggaran pasar lokal
+                {t("mealPlanner.premiumHeadline")}
               </AppText>
-              <AppText weight="regular" className="text-xs text-[#1b1406]/80 leading-relaxed mb-4">
-                Tanpa tebak-tebakan. Setiap sesi makan dihitung lengkap dengan kalori terverifikasi, makronutrisi presisi, dan daftar belanja terintegrasi.
+              <AppText
+                weight="regular"
+                className="text-xs leading-relaxed mb-4"
+                style={{ color: colors.blockAmberSub }}
+              >
+                {t("mealPlanner.premiumDesc")}
               </AppText>
               <View className="self-start">
                 <PillButton
-                  label="Tingkatkan ke Premium"
-                  variant="dark"
-                  icon={<LineIcon name="arrow-up-right" size={14} color="#ffffff" />}
+                  label={t("mealPlanner.upgradeBtn")}
+                  variant="primary"
                   onPress={() => router.push("/(app)/upgrade")}
-                  accessibilityLabel="Upgrade to Premium to Unlock Meal Planner"
+                  accessibilityLabel={t("mealPlanner.upgradeA11y")}
                 />
               </View>
             </ColorBlock>
 
-            {/* Sample 1-Day Schedule Preview */}
-            <Surface>
-              <CardHead
-                title="Contoh jadwal makan 1 hari"
-                subtitle="Total 1.540 kcal · Protein 100g · Estimasi Rp 83.000"
-                right={<StatusPill tone="ok" label="Pratinjau" />}
-              />
-
-              {[
-                {
-                  slot: "Sarapan",
-                  title: "Greek Yogurt Berry Bowl",
-                  meta: "Protein 22g · Karbo 38g · Lemak 6g",
-                  kcal: "320 kcal",
-                  cost: "Rp 28.000",
-                },
-                {
-                  slot: "Makan Siang",
-                  title: "Mediterranean Herb Chicken Bowl",
-                  meta: "Protein 48g · Karbo 45g · Lemak 18g",
-                  kcal: "580 kcal",
-                  cost: "Rp 24.000",
-                },
-                {
-                  slot: "Makan Malam",
-                  title: "Turmeric Coconut Tofu & Veg Curry",
-                  meta: "Protein 24g · Karbo 52g · Lemak 18g",
-                  kcal: "480 kcal",
-                  cost: "Rp 22.000",
-                },
-                {
-                  slot: "Camilan",
-                  title: "Cucumber Spears & Garlic Hummus",
-                  meta: "Protein 6g · Karbo 16g · Lemak 8g",
-                  kcal: "160 kcal",
-                  cost: "Rp 9.000",
-                },
-              ].map((sample, idx) => (
-                <ListRow
-                  key={sample.slot}
-                  first={idx === 0}
-                  last={idx === 3}
-                  left={
-                    <View className="w-12 h-12 rounded-[14px] overflow-hidden bg-[#dfe6e1] border border-[#e6eae7]">
-                      <Image
-                        source={getMealIllustration(sample.slot)}
-                        style={{ width: "100%", height: "100%" }}
-                        resizeMode="cover"
-                      />
-                    </View>
-                  }
-                  title={`${sample.slot} · ${sample.title}`}
-                  subtitle={sample.meta}
-                  right={
-                    <View className="items-end">
-                      <AppText
-                        weight="semibold"
-                        className="text-xs text-[#121a16]"
-                        style={{ fontVariant: ["tabular-nums"] }}
-                      >
-                        {sample.kcal}
-                      </AppText>
-                      <AppText
-                        weight="regular"
-                        className="text-[11px] text-[#0e7a52]"
-                        style={{ fontVariant: ["tabular-nums"] }}
-                      >
-                        {sample.cost}
-                      </AppText>
-                    </View>
-                  }
-                />
-              ))}
-            </Surface>
-
             {/* Capabilities checklist */}
             <Surface>
               <CardHead
-                title="Keunggulan Meal Planner Premium"
+                title={t("mealPlanner.featuresTitle")}
+                right={<Mascot pose="chef" size={64} />}
               />
               {[
-                "Jadwal menu 7 hari sesuai kalori & anggaran",
-                "Filter alergi dan preferensi diet otomatis",
-                "Daftar belanja harian terkonsolidasi",
+                t("mealPlanner.feat1"),
+                t("mealPlanner.feat2"),
+                t("mealPlanner.feat3"),
               ].map((item, idx) => (
                 <ListRow
                   key={idx}
@@ -309,7 +319,7 @@ export default function MealPlannerScreen() {
                   last={idx === 2}
                   left={
                     <RowIcon tone="soft">
-                      <LineIcon name="check" size={15} color="#0e7a52" />
+                      <LineIcon name="check" size={15} color={colors.primary} />
                     </RowIcon>
                   }
                   title={item}
@@ -328,18 +338,18 @@ export default function MealPlannerScreen() {
     : 0;
 
   return (
-    <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
+    <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
       <Header
-        onBack={() => router.back()}
-        title="Rencana makan 7 hari"
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")}
+        title={t("mealPlanner.title")}
         rightComponent={
-          <PillButton
-            label="Preferensi"
-            size="sm"
-            variant="ghost"
-            icon={<LineIcon name="sliders" size={14} color="#121a16" />}
+          <RingButton
+            icon="sliders"
+            variant="solid"
+            size="md"
             onPress={() => setPreferenceModalOpen(true)}
-            accessibilityLabel="Preferences"
+            disabled={isLoading || isGenerating}
+            accessibilityLabel={t("mealPlanner.prefsA11y")}
           />
         }
       />
@@ -348,6 +358,14 @@ export default function MealPlannerScreen() {
         className="flex-1 pt-1"
         contentContainerStyle={{ paddingBottom: 100 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
       >
         {plannerNotice && (
           <View
@@ -361,7 +379,7 @@ export default function MealPlannerScreen() {
             <LineIcon
               name={plannerNotice.tone === "ok" ? "check" : "close"}
               size={16}
-              color={plannerNotice.tone === "ok" ? "#12714f" : "#b3301b"}
+              color={plannerNotice.tone === "ok" ? colors.good : colors.bad}
             />
             <AppText
               weight="semibold"
@@ -376,27 +394,29 @@ export default function MealPlannerScreen() {
 
         {/* If no plan generated yet, show prompt to generate */}
         {!activePlan && !isLoading && (
-          <Surface className="my-4 py-10 items-center">
-            <View className="w-12 h-12 rounded-2xl bg-[#e2f2ec] items-center justify-center mb-3">
-              <LineIcon name="calendar" size={22} color="#0e7a52" />
+          <Surface className="my-4 py-6 items-center">
+            <View className="w-full mb-4">
+              <Illustration
+                source={require("../../assets/images/features/feature-weekly-planner.png")}
+                maxWidth={252}
+              />
             </View>
             <AppText
               weight="semibold"
-              className="text-xl text-[#121a16] text-center mb-1"
+              className="text-xl text-ink text-center mb-1"
               style={{ letterSpacing: -0.4 }}
             >
-              Susun jadwal makan 7 hari Anda
+              {t("mealPlanner.emptyHeadline")}
             </AppText>
             <AppText
               weight="regular"
-              className="text-xs text-[#56605a] text-center max-w-md mb-5 leading-relaxed"
+              className="text-xs text-muted text-center max-w-md mb-5 leading-relaxed"
             >
-              Susun menu 7 hari sesuai target {preferences.dailyCalorieTarget} kcal dan anggaran Anda.
+              {t("mealPlanner.emptySubtitle", { target: preferences.dailyCalorieTarget })}
             </AppText>
             <PillButton
-              label={isGenerating ? "Menyusun jadwal..." : "Buat rencana 7 hari"}
+              label={isGenerating ? t("mealPlanner.generatingBtn") : t("mealPlanner.generateBtn")}
               variant="primary"
-              icon={<LineIcon name="sparkle" size={15} color="#ffffff" />}
               onPress={handleGenerateSubmit}
               disabled={isGenerating}
             />
@@ -405,9 +425,9 @@ export default function MealPlannerScreen() {
 
         {isLoading && !activePlan && (
           <Surface className="py-16 items-center justify-center">
-            <ActivityIndicator size="large" color="#0e7a52" />
-            <AppText weight="medium" className="text-xs text-[#56605a] mt-3">
-              Memuat rencana makan Anda...
+            <ActivityIndicator size="large" color={colors.primary} />
+            <AppText weight="medium" className="text-xs text-muted mt-3">
+              {t("mealPlanner.loadingPlan")}
             </AppText>
           </Surface>
         )}
@@ -420,19 +440,18 @@ export default function MealPlannerScreen() {
                 value={activeTab}
                 onChange={setActiveTab}
                 options={[
-                  { value: "schedule", label: "Jadwal 7 Hari" },
-                  { value: "shopping", label: `Daftar Belanja (${totalShoppingItems})` },
+                  { value: "schedule", label: t("mealPlanner.tabSchedule") },
+                  { value: "shopping", label: t("mealPlanner.tabShopping", { count: totalShoppingItems }) },
                 ]}
               />
-              <PillButton
-                label={isSaving ? "Menyimpan..." : hasUnsavedChanges ? "Simpan perubahan" : "Tersimpan"}
+              {hasUnsavedChanges ? <PillButton
+                label={isSaving ? t("mealPlanner.savingBtn") : t("mealPlanner.saveChangesBtn")}
                 size="sm"
-                variant={hasUnsavedChanges ? "primary" : "soft"}
-                icon={<LineIcon name="check" size={14} color={hasUnsavedChanges ? "#ffffff" : "#121a16"} />}
+                variant="primary"
                 onPress={handleSavePlan}
                 disabled={isSaving}
-                accessibilityLabel="Save plan"
-              />
+                accessibilityLabel={t("mealPlanner.savePlanA11y")}
+              /> : <StatusPill tone="ok" label={t("mealPlanner.savedBadge")} />}
             </View>
 
             {activeTab === "schedule" ? (
@@ -445,6 +464,7 @@ export default function MealPlannerScreen() {
                   <View className="flex-row gap-2.5 pr-4">
                     {activePlan.days.map((day, idx) => {
                       const isSelected = selectedDayIndex === idx;
+                      const dayDisplay = formatDayName(day.day, t);
                       return (
                         <PressableScale
                           key={idx}
@@ -452,22 +472,23 @@ export default function MealPlannerScreen() {
                           pressedScale={0.97}
                           className={`px-4 py-3 rounded-[18px] border min-w-[104px] ${
                             isSelected
-                              ? "bg-[#141c18] border-[#141c18]"
-                              : "bg-[#fbfdfc] border-[#e6eae7]"
+                              ? "bg-selected border-selected-line"
+                              : "bg-card border-line"
                           }`}
                           accessibilityRole="button"
-                          accessibilityLabel={`Select ${day.day}`}
+                          accessibilityState={{ selected: isSelected }}
+                          accessibilityLabel={t("mealPlanner.selectDayA11y", { day: dayDisplay })}
                         >
                           <AppText
                             weight="bold"
-                            className={`text-xs ${isSelected ? "text-white" : "text-[#121a16]"}`}
+                            className={`text-xs ${isSelected ? "text-primary-dark" : "text-ink"}`}
                           >
-                            {formatDayNameId(day.day)}
+                            {dayDisplay}
                           </AppText>
                           <AppText
                             weight="semibold"
                             className={`text-xs mt-1 ${
-                              isSelected ? "text-[#f3b23c]" : "text-[#56605a]"
+                              isSelected ? "text-primary-text" : "text-muted"
                             }`}
                             style={{ fontVariant: ["tabular-nums"] }}
                           >
@@ -476,7 +497,7 @@ export default function MealPlannerScreen() {
                           <AppText
                             weight="regular"
                             className={`text-[11px] mt-0.5 ${
-                              isSelected ? "text-white/75" : "text-[#0e7a52]"
+                              isSelected ? "text-primary-text" : "text-primary"
                             }`}
                             style={{ fontVariant: ["tabular-nums"] }}
                           >
@@ -493,20 +514,23 @@ export default function MealPlannerScreen() {
                   <FadeInView key={`day-summary-${selectedDayIndex}`} index={0}>
                     <Surface>
                       <CardHead
-                        title={`Ringkasan ${formatDayNameId(currentDay.day)}`}
-                        subtitle={`Target ${preferences.dailyCalorieTarget} kcal · Anggaran ${formatIdr(preferences.dailyBudgetIdr)}`}
+                        title={t("mealPlanner.daySummaryTitle", { day: formatDayName(currentDay.day, t) })}
+                        subtitle={t("mealPlanner.dayTargetBudgetSub", {
+                          calories: preferences.dailyCalorieTarget,
+                          budget: formatIdr(preferences.dailyBudgetIdr),
+                        })}
                         right={
                           <View className="items-end">
                             <AppText
                               weight="bold"
-                              className="text-base text-[#0e7a52]"
+                              className="text-base text-primary"
                               style={{ fontVariant: ["tabular-nums"] }}
                             >
                               {currentDay.totals.calories} kcal
                             </AppText>
                             <AppText
                               weight="medium"
-                              className="text-xs text-[#56605a]"
+                              className="text-xs text-muted"
                               style={{ fontVariant: ["tabular-nums"] }}
                             >
                               {formatIdr(currentDay.totals.estimatedCostIdr)}
@@ -518,9 +542,9 @@ export default function MealPlannerScreen() {
                       <MixBar
                         height={10}
                         segments={[
-                          { value: currentDay.totals.proteinGrams * 4, color: "#0e7a52" },
-                          { value: currentDay.totals.carbsGrams * 4, color: "#f3b23c" },
-                          { value: currentDay.totals.fatGrams * 9, color: "#141c18" },
+                          { value: currentDay.totals.proteinGrams * 4, color: colors.macroProtein },
+                          { value: currentDay.totals.carbsGrams * 4, color: colors.macroCarbs },
+                          { value: currentDay.totals.fatGrams * 9, color: colors.macroFat },
                         ]}
                       />
 
@@ -528,32 +552,32 @@ export default function MealPlannerScreen() {
                       <View className="gap-2.5 mt-3.5">
                         {[
                           [
-                            { label: "Protein", val: `${currentDay.totals.proteinGrams}g`, color: "#0e7a52" },
-                            { label: "Karbohidrat", val: `${currentDay.totals.carbsGrams}g`, color: "#f3b23c" },
+                            { label: t("macro.protein"), val: `${currentDay.totals.proteinGrams}g`, color: colors.macroProtein },
+                            { label: t("macro.carbsFull"), val: `${currentDay.totals.carbsGrams}g`, color: colors.macroCarbs },
                           ],
                           [
-                            { label: "Lemak sehat", val: `${currentDay.totals.fatGrams}g`, color: "#141c18" },
-                            { label: "Serat pangan", val: `${currentDay.totals.fiberGrams}g`, color: "#285c9c" },
+                            { label: t("macro.fatHealthy"), val: `${currentDay.totals.fatGrams}g`, color: colors.macroFat },
+                            { label: t("macro.fiberFull"), val: `${currentDay.totals.fiberGrams}g`, color: colors.macroFiber },
                           ],
                         ].map((row, rowIdx) => (
                           <View key={rowIdx} className="flex-row gap-2.5">
                             {row.map((m) => (
                               <View
                                 key={m.label}
-                                className="flex-1 min-w-0 p-3 rounded-[14px] bg-[#f0f4f1] border border-[#e6eae7]"
+                                className="flex-1 min-w-0 p-3 rounded-[14px] bg-card-2 border border-line"
                               >
                                 <View className="flex-row items-center gap-1.5 mb-0.5">
                                   <View
                                     style={{ backgroundColor: m.color }}
                                     className="w-2 h-2 rounded-[2px]"
                                   />
-                                  <AppText weight="medium" className="text-[11px] text-[#56605a]">
+                                  <AppText weight="medium" className="text-[11px] text-muted">
                                     {m.label}
                                   </AppText>
                                 </View>
                                 <AppText
                                   weight="semibold"
-                                  className="text-sm text-[#121a16]"
+                                  className="text-sm text-ink"
                                   style={{ fontVariant: ["tabular-nums"] }}
                                 >
                                   {m.val}
@@ -572,36 +596,42 @@ export default function MealPlannerScreen() {
                   <FadeInView key={`day-meals-${selectedDayIndex}`} index={1}>
                     <Surface>
                       <CardHead
-                        title={`Susunan menu ${formatDayNameId(currentDay.day)}`}
-                        subtitle="Ketuk hidangan untuk melihat resep atau ganti sesuai selera"
+                        title={t("mealPlanner.dayMenuTitle", { day: formatDayName(currentDay.day, t) })}
+                        subtitle={t("mealPlanner.dayMenuSubtitle")}
                       />
 
                       <View>
                         {currentDay.meals.map((item, idx) => {
+                          const slotDisplay = mealLabel(item.slot, language);
                           const reasons =
                             item.selectionReasons && item.selectionReasons.length > 0
                               ? item.selectionReasons
-                              : explainRecipeSelection(item.recipe, {
-                                  slotCalorieTarget: Math.round(
-                                    (activePlan.preferences.dailyCalorieTarget || 2000) /
-                                      Math.max(1, activePlan.preferences.preferredMealSlots.length)
-                                  ),
-                                  dailyBudgetIdr: activePlan.preferences.dailyBudgetIdr,
-                                  allergies: activePlan.preferences.allergies,
-                                  dietaryRestrictions: activePlan.preferences.dietaryRestrictions,
-                                });
+                              : explainRecipeSelection(
+                                  item.recipe,
+                                  {
+                                    slotCalorieTarget: Math.round(
+                                      (activePlan.preferences.dailyCalorieTarget || 2000) /
+                                        Math.max(1, activePlan.preferences.preferredMealSlots.length)
+                                    ),
+                                    dailyBudgetIdr: activePlan.preferences.dailyBudgetIdr,
+                                    allergies: activePlan.preferences.allergies,
+                                    dietaryRestrictions: activePlan.preferences.dietaryRestrictions,
+                                  },
+                                  language
+                                );
                           const verifyNotes =
                             item.ingredientsToVerify && item.ingredientsToVerify.length > 0
                               ? item.ingredientsToVerify
                               : inspectIngredientsToVerify(
                                   item.recipe,
-                                  activePlan.preferences.allergies
+                                  activePlan.preferences.allergies,
+                                  language
                                 );
 
                           return (
                             <View
                               key={idx}
-                              className={`py-3.5 gap-2.5 ${idx > 0 ? "border-t border-[#e6eae7]" : ""}`}
+                              className={`py-3.5 gap-2.5 ${idx > 0 ? "border-t border-line" : ""}`}
                             >
                               <View className="flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <PressableScale
@@ -614,40 +644,37 @@ export default function MealPlannerScreen() {
                                   pressedScale={0.99}
                                   className="flex-row items-center gap-3.5 flex-1 min-w-0"
                                   accessibilityRole="button"
-                                  accessibilityLabel={`Lihat resep ${item.recipe.title}`}
+                                  accessibilityLabel={t("mealPlanner.viewRecipeA11y", { title: item.recipe.title })}
                                 >
                                   <Image
-                                    source={
-                                      item.recipe.imageUrl
-                                        ? { uri: item.recipe.imageUrl }
-                                        : getMealIllustration(item.slot)
-                                    }
-                                    className="w-16 h-16 rounded-[14px] bg-[#dfe6e1] flex-shrink-0"
+                                    source={dayMealImageSources[idx]}
+                                    className="w-16 h-16 rounded-[14px] bg-card-2 flex-shrink-0"
                                     resizeMode="cover"
+                                    fadeDuration={ANDROID_ZERO_FADE}
                                   />
 
                                   <View className="flex-1 min-w-0">
                                     <View className="flex-row items-center gap-2 flex-wrap">
-                                      <AppText weight="semibold" className="text-[11.5px] text-[#56605a]">
-                                        {item.slot}
+                                      <AppText weight="semibold" className="text-[11.5px] text-muted">
+                                        {slotDisplay}
                                       </AppText>
                                       {item.recipe.isPremium && (
-                                        <StatusPill tone="warn" label="Koleksi Chef" />
+                                        <StatusPill tone="warn" label={t("common.premium")} />
                                       )}
                                     </View>
                                     <AppText
                                       weight="semibold"
-                                      className="text-[14px] text-[#121a16] mt-0.5"
+                                      className="text-[14px] text-ink mt-0.5"
                                       numberOfLines={1}
                                     >
                                       {item.recipe.title}
                                     </AppText>
                                     <AppText
                                       weight="regular"
-                                      className="text-xs text-[#56605a] mt-0.5"
+                                      className="text-xs text-muted mt-0.5"
                                       style={{ fontVariant: ["tabular-nums"] }}
                                     >
-                                      {item.recipe.calories} kcal · {item.recipe.prepTimeMinutes} mnt ·{" "}
+                                      {item.recipe.calories} kcal · {t("common.minShort", { count: item.recipe.prepTimeMinutes })} ·{" "}
                                       {formatIdr(item.recipe.estimatedCostIdr || 0)}
                                     </AppText>
                                   </View>
@@ -655,10 +682,9 @@ export default function MealPlannerScreen() {
 
                                 <View className="self-end sm:self-center">
                                   <PillButton
-                                    label="Ganti menu"
+                                    label={t("mealPlanner.swapMenuBtn")}
                                     size="sm"
                                     variant="ghost"
-                                    icon={<LineIcon name="swap" size={13} color="#121a16" />}
                                     onPress={() =>
                                       openSubstitutionModal(
                                         selectedDayIndex,
@@ -666,7 +692,7 @@ export default function MealPlannerScreen() {
                                         item.recipe.id
                                       )
                                     }
-                                    accessibilityLabel={`Ganti menu ${item.slot}`}
+                                    accessibilityLabel={t("mealPlanner.swapMenuA11y", { slot: slotDisplay })}
                                   />
                                 </View>
                               </View>
@@ -676,10 +702,10 @@ export default function MealPlannerScreen() {
                                 <View className="pt-2 border-t border-line/60 gap-1.5">
                                   {reasons.length > 0 && (
                                     <View className="flex-row items-start gap-1.5">
-                                      <LineIcon name="check" size={13} color="#0e7a52" />
+                                      <LineIcon name="check" size={13} color={colors.primary} />
                                       <AppText
                                         weight="medium"
-                                        className="text-[11.5px] text-[#121a16] flex-1 leading-4"
+                                        className="text-[11.5px] text-ink flex-1 leading-4"
                                       >
                                         {reasons.join(" · ")}
                                       </AppText>
@@ -687,12 +713,12 @@ export default function MealPlannerScreen() {
                                   )}
                                   {verifyNotes.map((vn, vIdx) => (
                                     <View key={vIdx} className="flex-row items-start gap-1.5">
-                                      <LineIcon name="alert" size={13} color="#946000" />
+                                      <LineIcon name="alert" size={13} color={colors.warn} />
                                       <AppText
                                         weight="medium"
-                                        className="text-[11.5px] text-[#946000] flex-1 leading-4"
+                                        className="text-[11.5px] text-warn flex-1 leading-4"
                                       >
-                                        Periksa ({vn.ingredient}): {vn.note}
+                                        {t("mealPlanner.verifyPrefix", { ingredient: vn.ingredient, note: vn.note })}
                                       </AppText>
                                     </View>
                                   ))}
@@ -709,7 +735,7 @@ export default function MealPlannerScreen() {
                 {/* Solver Notes & Wellness Disclaimer */}
                 <Surface>
                   <CardHead
-                    title="Catatan kalibrasi & nutrisi"
+                    title={t("mealPlanner.calibrationNotesTitle")}
                   />
                   {activePlan.summary.tradeOffNotes.map((note, idx) => (
                     <ListRow
@@ -718,15 +744,15 @@ export default function MealPlannerScreen() {
                       last={idx === activePlan.summary.tradeOffNotes.length - 1}
                       left={
                         <RowIcon tone="soft">
-                          <LineIcon name="sparkle" size={14} color="#0e7a52" />
+                          <LineIcon name="sparkle" size={14} color={colors.primary} />
                         </RowIcon>
                       }
                       title={note}
                     />
                   ))}
-                  <View className="mt-3 pt-3 border-t border-[#e6eae7]">
-                    <AppText weight="regular" className="text-[11px] text-[#56605a] leading-relaxed">
-                      Estimasi nutrisi dan biaya sebagai panduan harian.
+                  <View className="mt-3 pt-3 border-t border-line">
+                    <AppText weight="regular" className="text-[11px] text-muted leading-relaxed">
+                      {t("mealPlanner.disclaimer")}
                     </AppText>
                   </View>
                 </Surface>
@@ -735,17 +761,17 @@ export default function MealPlannerScreen() {
               /* Shopping List Mode */
               <Surface>
                 <CardHead
-                  title="Daftar belanja terkonsolidasi"
-                  subtitle="Total bahan untuk 7 hari"
+                  title={t("mealPlanner.shoppingTitle")}
+                  subtitle={t("mealPlanner.shoppingSubtitle")}
                   right={
                     checkedShoppingItemIds.length > 0 ? (
                       <PillButton
-                        label={`Bersihkan (${checkedShoppingItemIds.length})`}
+                        label={t("mealPlanner.clearCheckedBtn", { count: checkedShoppingItemIds.length })}
                         size="sm"
                         variant="soft"
                         onPress={clearCheckedShoppingItems}
                       />
-                    ) : undefined
+                      ) : <Mascot pose="shop" size={60} />
                   }
                 />
 
@@ -755,19 +781,19 @@ export default function MealPlannerScreen() {
                       <View className="flex-row items-center justify-between mb-2">
                         <AppText
                           weight="bold"
-                          className="text-xs text-[#0e7a52] uppercase tracking-wider"
+                          className="text-xs text-primary uppercase tracking-wider"
                         >
                           {cat.category}
                         </AppText>
                         <AppText
                           weight="regular"
-                          className="text-[11px] text-[#56605a]"
+                          className="text-[11px] text-muted"
                           style={{ fontVariant: ["tabular-nums"] }}
                         >
-                          {cat.items.length} bahan
+                          {t("mealPlanner.itemsCount", { count: cat.items.length })}
                         </AppText>
                       </View>
-                      <View className="rounded-[18px] bg-[#f0f4f1] border border-[#e6eae7] px-3.5">
+                      <View className="rounded-[18px] bg-card-2 border border-line px-3.5">
                         {cat.items.map((item, itemIdx) => {
                           const isChecked = checkedShoppingItemIds.includes(item.id);
                           return (
@@ -776,7 +802,7 @@ export default function MealPlannerScreen() {
                               onPress={() => toggleShoppingItem(item.id)}
                               pressedScale={0.99}
                               className={`min-h-[44px] py-3 flex-row items-center justify-between ${
-                                itemIdx > 0 ? "border-t border-[#e6eae7]" : ""
+                                itemIdx > 0 ? "border-t border-line" : ""
                               }`}
                               accessibilityRole="checkbox"
                               accessibilityState={{ checked: isChecked }}
@@ -785,18 +811,18 @@ export default function MealPlannerScreen() {
                                 <View
                                   className={`w-5 h-5 rounded-[6px] border items-center justify-center flex-shrink-0 ${
                                     isChecked
-                                      ? "bg-[#0e7a52] border-[#0e7a52]"
-                                      : "bg-[#fbfdfc] border-[#d5dbd7]"
+                                      ? "bg-primary border-primary"
+                                      : "bg-card border-line-2"
                                   }`}
                                 >
-                                  {isChecked && <LineIcon name="check" size={12} color="#ffffff" />}
+                                  {isChecked && <LineIcon name="check" size={12} color={colors.onPrimary} />}
                                 </View>
                                 <AppText
                                   weight={isChecked ? "regular" : "medium"}
                                   className={`text-[13px] flex-1 ${
                                     isChecked
-                                      ? "text-[#56605a] line-through"
-                                      : "text-[#121a16]"
+                                      ? "text-muted line-through"
+                                      : "text-ink"
                                   }`}
                                 >
                                   {item.name}
@@ -805,7 +831,7 @@ export default function MealPlannerScreen() {
                               <AppText
                                 weight="semibold"
                                 className={`text-xs flex-shrink-0 ${
-                                  isChecked ? "text-[#56605a]" : "text-[#0e7a52]"
+                                  isChecked ? "text-muted" : "text-primary"
                                 }`}
                                 style={{ fontVariant: ["tabular-nums"] }}
                               >
@@ -830,64 +856,69 @@ export default function MealPlannerScreen() {
         onClose={() => setPreferenceModalOpen(false)}
         variant="dialog"
         showHandle={false}
-        accessibilityLabel="Preferensi rencana makan"
-        contentClassName="w-full max-w-[500px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5 max-h-[90%] flex-col"
-        contentStyle={{ boxShadow: SURFACE_SHADOW } as any}
+        accessibilityLabel={t("mealPlanner.prefsModalTitle")}
+        contentClassName="w-full max-w-[500px] bg-card rounded-[24px] border border-line p-5 flex-col"
+        contentStyle={{ boxShadow: colors.surfaceShadow } as any}
       >
-            <View className="flex-row justify-between items-center mb-4 pb-3 border-b border-[#e6eae7] gap-2">
+            <View className="flex-row justify-between items-center mb-4 pb-3 border-b border-line gap-2 flex-shrink-0">
               <View className="flex-1 min-w-0">
-                <AppText weight="semibold" className="text-lg text-[#121a16]">
-                  Preferensi rencana makan
+                <AppText weight="semibold" className="text-lg text-ink">
+                  {t("mealPlanner.prefsModalTitle")}
                 </AppText>
-                <AppText weight="regular" className="text-xs text-[#56605a]">
-                  Sesuaikan target kalori, anggaran, dan pantangan
+                <AppText weight="regular" className="text-xs text-muted">
+                  {t("mealPlanner.prefsModalSub")}
                 </AppText>
               </View>
               <RingButton
                 onPress={() => setPreferenceModalOpen(false)}
-                accessibilityLabel="Tutup preferensi"
+                accessibilityLabel={t("mealPlanner.closePrefsA11y")}
               >
-                <LineIcon name="close" size={16} color="#121a16" />
+                <LineIcon name="close" size={16} color={colors.ink} />
               </RingButton>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} className="flex-1 pr-1">
+            {plannerNotice?.tone === "bad" && (
+              <AppText accessibilityRole="alert" className="text-bad mb-2">{plannerNotice.text}</AppText>
+            )}
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1, minHeight: 0 }} className="pr-1">
               {/* Daily Calorie Target */}
               <View className="mb-4">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-1.5">
-                  Target kalori harian (kcal)
+                <AppText weight="semibold" className="text-xs text-ink mb-1.5">
+                  {t("mealPlanner.calInputLabel")}
                 </AppText>
                 <TextInput
                   value={calorieInput}
                   onChangeText={setCalorieInput}
                   keyboardType="numeric"
+                  keyboardAppearance={colors.keyboardAppearance}
                   style={{ fontSize: 16 }}
-                  className="w-full h-11 px-3.5 bg-[#f0f4f1] border border-[#e6eae7] rounded-[14px] text-[#121a16]"
+                  className="w-full h-11 px-3.5 bg-card-2 border border-line rounded-[14px] text-ink"
                   placeholder="2000"
-                  placeholderTextColor="#7a847e"
+                  placeholderTextColor={colors.placeholder}
                 />
               </View>
 
               {/* Daily Budget Target */}
               <View className="mb-4">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-1.5">
-                  Anggaran belanja harian (IDR)
+                <AppText weight="semibold" className="text-xs text-ink mb-1.5">
+                  {t("mealPlanner.budgetInputLabel")}
                 </AppText>
                 <TextInput
                   value={budgetInput}
                   onChangeText={setBudgetInput}
                   keyboardType="numeric"
+                  keyboardAppearance={colors.keyboardAppearance}
                   style={{ fontSize: 16 }}
-                  className="w-full h-11 px-3.5 bg-[#f0f4f1] border border-[#e6eae7] rounded-[14px] text-[#121a16]"
+                  className="w-full h-11 px-3.5 bg-card-2 border border-line rounded-[14px] text-ink"
                   placeholder="50000"
-                  placeholderTextColor="#7a847e"
+                  placeholderTextColor={colors.placeholder}
                 />
               </View>
 
               {/* Dietary Restrictions */}
               <View className="mb-4">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-2">
-                  Pola diet khusus
+                <AppText weight="semibold" className="text-xs text-ink mb-2">
+                  {t("mealPlanner.dietLabel")}
                 </AppText>
                 <View className="flex-row flex-wrap gap-1.5">
                   {DIETARY_RESTRICTION_OPTIONS.map((opt) => {
@@ -904,15 +935,15 @@ export default function MealPlannerScreen() {
                         }}
                         className={`min-h-[44px] px-3.5 py-2 rounded-full border justify-center ${
                           isSelected
-                            ? "bg-[#141c18] border-[#141c18]"
-                            : "bg-[#f0f4f1] border-[#e6eae7]"
+                            ? "bg-selected border-selected-line"
+                            : "bg-card-2 border-line"
                         }`}
                       >
                         <AppText
                           weight="semibold"
-                          className={`text-xs ${isSelected ? "text-white" : "text-[#121a16]"}`}
+                          className={`text-xs ${isSelected ? "text-primary-dark" : "text-ink"}`}
                         >
-                          {opt}
+                          {formatDietOption(opt, language)}
                         </AppText>
                       </PressableScale>
                     );
@@ -922,8 +953,8 @@ export default function MealPlannerScreen() {
 
               {/* Allergens */}
               <View className="mb-4">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-2">
-                  Alergen yang dihindari
+                <AppText weight="semibold" className="text-xs text-ink mb-2">
+                  {t("mealPlanner.allergyLabel")}
                 </AppText>
                 <View className="flex-row flex-wrap gap-1.5">
                   {Array.from(new Set([...COMMON_ALLERGENS, ...selectedAllergies])).map((allergen) => {
@@ -940,15 +971,15 @@ export default function MealPlannerScreen() {
                         }}
                         className={`min-h-[44px] px-3.5 py-2 rounded-full border justify-center ${
                           isSelected
-                            ? "bg-[#f3b23c] border-[#f3b23c]"
-                            : "bg-[#f0f4f1] border-[#e6eae7]"
+                            ? "bg-block-amber border-block-amber"
+                            : "bg-card-2 border-line"
                         }`}
                       >
                         <AppText
                           weight="semibold"
-                          className={`text-xs ${isSelected ? "text-[#1b1406]" : "text-[#121a16]"}`}
+                          className={`text-xs ${isSelected ? "text-block-on-amber" : "text-ink"}`}
                         >
-                          {allergen}
+                          {formatAllergenOption(allergen, language)}
                         </AppText>
                       </PressableScale>
                     );
@@ -958,30 +989,30 @@ export default function MealPlannerScreen() {
 
               {/* Available Pantry Ingredients */}
               <View className="mb-5">
-                <AppText weight="semibold" className="text-xs text-[#121a16] mb-1.5">
-                  Bahan dapur yang tersedia (pisahkan dengan koma)
+                <AppText weight="semibold" className="text-xs text-ink mb-1.5">
+                  {t("mealPlanner.pantryLabel")}
                 </AppText>
                 <TextInput
                   value={pantryInput}
                   onChangeText={setPantryInput}
+                  keyboardAppearance={colors.keyboardAppearance}
                   style={{ fontSize: 16 }}
-                  className="w-full h-11 px-3.5 bg-[#f0f4f1] border border-[#e6eae7] rounded-[14px] text-[#121a16]"
-                  placeholder="Contoh: Telur, Tempe, Alpukat, Dada Ayam"
-                  placeholderTextColor="#7a847e"
+                  className="w-full h-11 px-3.5 bg-card-2 border border-line rounded-[14px] text-ink"
+                  placeholder={t("mealPlanner.pantryPlaceholder")}
+                  placeholderTextColor={colors.placeholder}
                 />
               </View>
             </ScrollView>
 
-            <View className="pt-4 border-t border-[#e6eae7] flex-row justify-end gap-2.5">
+            <View className="pt-4 border-t border-line flex-row justify-end flex-wrap gap-2.5 flex-shrink-0">
               <PillButton
-                label="Batal"
+                label={t("mealPlanner.cancelBtn")}
                 variant="soft"
                 onPress={() => setPreferenceModalOpen(false)}
               />
               <PillButton
-                label={isGenerating ? "Menyusun..." : "Susun jadwal baru"}
+                label={isGenerating ? t("mealPlanner.generatingShortBtn") : t("mealPlanner.generateNewBtn")}
                 variant="primary"
-                icon={<LineIcon name="sparkle" size={14} color="#ffffff" />}
                 onPress={handleGenerateSubmit}
                 disabled={isGenerating}
               />
@@ -994,42 +1025,45 @@ export default function MealPlannerScreen() {
         onClose={closeSubstitutionModal}
         variant="dialog"
         showHandle={false}
-        accessibilityLabel={`Ganti menu ${substitutionModal.slot}`}
-        contentClassName="w-full max-w-[480px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5 max-h-[85%] flex-col"
-        contentStyle={{ boxShadow: SURFACE_SHADOW } as any}
+        accessibilityLabel={t("mealPlanner.subModalTitle", { slot: mealLabel(substitutionModal.slot || "", language) })}
+        contentClassName="w-full max-w-[480px] bg-card rounded-[24px] border border-line p-5 flex-col"
+        contentStyle={{ boxShadow: colors.surfaceShadow } as any}
       >
-            <View className="flex-row justify-between items-center mb-3 pb-3 border-b border-[#e6eae7] gap-2">
+            <View className="flex-row justify-between items-center mb-3 pb-3 border-b border-line gap-2 flex-shrink-0">
               <View className="flex-1 min-w-0">
-                <AppText weight="semibold" className="text-base text-[#121a16]">
-                  Ganti menu {substitutionModal.slot}
+                <AppText weight="semibold" className="text-base text-ink">
+                  {t("mealPlanner.subModalTitle", { slot: mealLabel(substitutionModal.slot || "", language) })}
                 </AppText>
-                <AppText weight="regular" className="text-xs text-[#56605a]">
-                  Pilih hidangan pengganti yang sesuai dengan filter alergi Anda
+                <AppText weight="regular" className="text-xs text-muted">
+                  {t("mealPlanner.subModalSub")}
                 </AppText>
               </View>
               <RingButton
                 onPress={closeSubstitutionModal}
-                accessibilityLabel="Tutup modal pengganti"
+                accessibilityLabel={t("mealPlanner.closeSubA11y")}
               >
-                <LineIcon name="close" size={16} color="#121a16" />
+                <LineIcon name="close" size={16} color={colors.ink} />
               </RingButton>
             </View>
 
+            {plannerNotice?.tone === "bad" && (
+              <AppText accessibilityRole="alert" className="text-bad mb-2">{plannerNotice.text}</AppText>
+            )}
             {substitutionModal.isLoading ? (
               <View className="py-12 items-center justify-center">
-                <ActivityIndicator size="large" color="#0e7a52" />
-                <AppText weight="medium" className="text-xs text-[#56605a] mt-2">
-                  Mencari alternatif resep...
+                <ActivityIndicator size="large" color={colors.primary} />
+                <AppText weight="medium" className="text-xs text-muted mt-2">
+                  {t("mealPlanner.searchingAlts")}
                 </AppText>
               </View>
             ) : substitutionModal.candidates.length === 0 ? (
               <View className="py-10 items-center">
-                <AppText weight="regular" className="text-xs text-[#56605a] text-center">
-                  Tidak ada resep alternatif yang cocok dengan filter alergi dan diet untuk sesi makan ini.
+                <AppText weight="regular" className="text-xs text-muted text-center">
+                  {t("mealPlanner.noAltsFound")}
                 </AppText>
               </View>
             ) : (
-              <ScrollView showsVerticalScrollIndicator={false} className="flex-1">
+              <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1, minHeight: 0 }}>
                 {substitutionModal.candidates.map((cand, idx) => (
                   <ListRow
                     key={idx}
@@ -1039,10 +1073,13 @@ export default function MealPlannerScreen() {
                     subtitle={`${cand.recipe.calories} kcal · ${formatIdr(cand.recipe.estimatedCostIdr || 0)} (${cand.calorieDiff > 0 ? `+${cand.calorieDiff}` : cand.calorieDiff} kcal)`}
                     right={
                       <PillButton
-                        label="Pilih"
+                        label={t("mealPlanner.chooseBtn")}
                         size="sm"
                         variant="primary"
-                        onPress={() => replaceMeal(cand.recipe.id)}
+                        disabled={isLoading}
+                        onPress={() => void replaceMeal(cand.recipe.id).catch((error) => {
+                          showPlannerFeedback("bad", error.message || t("mealPlanner.errReplace"));
+                        })}
                       />
                     }
                   />

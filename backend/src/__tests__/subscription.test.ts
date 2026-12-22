@@ -344,6 +344,11 @@ describe("Backend Premium Membership & Entitlements Security Suite", () => {
         return Response.json({ id: "cs_test_return", url: "https://checkout.stripe.com/fixture" });
       });
       assert.equal(subscriptionService.getPaymentReadiness().canCheckout, true);
+      process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+      assert.equal(subscriptionService.getPaymentReadiness().liveCheckoutAvailable, false);
+      process.env.STRIPE_SECRET_KEY = "sk_live_fixture";
+      assert.equal(subscriptionService.getPaymentReadiness().liveCheckoutAvailable, true);
+      process.env.STRIPE_SECRET_KEY = overrides.STRIPE_SECRET_KEY;
       const checkout = await subscriptionService.checkout(freeUserId, "monthly");
       assert.equal(stripe.mock.callCount(), 1);
       assert.equal(checkout.isPremium, false);
@@ -479,6 +484,31 @@ describe("Backend Premium Membership & Entitlements Security Suite", () => {
       assert.equal(collectionsPremRes.status, 200);
       assert.ok(collectionsPremRes.body.recipes.length > 0);
       assert.equal(collectionsPremRes.body.recipes[0].isLocked, false);
+    });
+
+    it("grants premium entitlements only to user IDs listed in BETTER_LIFE_PREMIUM_TEST_IDS", async (t) => {
+      const prev = process.env.BETTER_LIFE_PREMIUM_TEST_IDS;
+      process.env.BETTER_LIFE_PREMIUM_TEST_IDS = freeUserId;
+      t.after(() => {
+        if (prev === undefined) delete process.env.BETTER_LIFE_PREMIUM_TEST_IDS;
+        else process.env.BETTER_LIFE_PREMIUM_TEST_IDS = prev;
+      });
+
+      const granted = await request(app)
+        .get("/api/subscription/status")
+        .set("Authorization", `Bearer ${freeToken}`);
+      assert.equal(granted.status, 200);
+      assert.equal(granted.body.isPremium, true);
+      assert.equal(granted.body.tier, "premium");
+      assert.equal(granted.body.status, "premium_active");
+      assert.equal(JSON.stringify(granted.body).includes("BETTER_LIFE_PREMIUM_TEST_IDS"), false);
+
+      const other = await subscriptionService.getStatusResponse(freeUserId);
+      assert.equal(other.isPremium, true);
+
+      delete process.env.BETTER_LIFE_PREMIUM_TEST_IDS;
+      const reverted = await subscriptionService.getStatusResponse(freeUserId);
+      assert.equal(reverted.isPremium, false);
     });
   });
 });

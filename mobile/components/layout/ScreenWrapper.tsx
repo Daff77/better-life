@@ -3,6 +3,7 @@ import { View } from "react-native";
 import Animated from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, SafeAreaViewProps } from "react-native-safe-area-context";
+import { useTheme } from "@/components/ThemeProvider";
 import { TabSwipeSceneContext } from "@/lib/tabSwipeGuard";
 
 interface ScreenWrapperProps extends SafeAreaViewProps {
@@ -22,6 +23,7 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
   edges = ["top", "left", "right"],
   ...props
 }) => {
+  const { colors } = useTheme();
   const tabSwipeStyle = useContext(TabSwipeSceneContext);
 
   const getMaxWidthClass = () => {
@@ -61,7 +63,7 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
       edges={edges}
       {...props}
     >
-      <StatusBar style={statusBarStyle || (isDarkBg ? "light" : "dark")} />
+      <StatusBar style={statusBarStyle ?? (isDarkBg ? "light" : colors.statusBarStyle)} />
       {tabSwipeStyle ? (
         <Animated.View
           renderToHardwareTextureAndroid

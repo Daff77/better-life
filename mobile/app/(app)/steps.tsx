@@ -1,130 +1,119 @@
 import React, { useState } from "react";
 import { Linking, Platform, ScrollView, View } from "react-native";
+import { Mascot } from "@/components/ui/Mascot";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
-import { AnimatedNumber, AppText, Button, Header, Input, ProgressBar, Surface } from "@/components/ui";
 import {
-  useActivityIdentity,
-  useActivityStats,
-  useSetStepsMutation,
-} from "@/hooks/useActivityQuery";
+  AnimatedNumber,
+  AppText,
+  Button,
+  Header,
+  LineIcon,
+  ListRow,
+  ProgressBar,
+  RowIcon,
+  StatusPill,
+  Surface,
+} from "@/components/ui";
+import { useActivityStats } from "@/hooks/useActivityQuery";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
+import { formatNumber, useTranslation, type TranslationKey } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 function trackingDescription(
   status: TrackingStatus,
   historyAvailable: boolean,
-  error: string | null
+  error: string | null,
+  t: (key: TranslationKey) => string
 ) {
-  if (Platform.OS === "web")
-    return "Sensor langkah tersedia di aplikasi ponsel. Isi total langkah secara manual.";
+  if (Platform.OS === "web") return t("steps.descWeb");
   if (status === "tracking") {
-    if (historyAvailable)
-      return "Sensor aktif. Riwayat langkah Health Connect dapat tertunda.";
-    return "Sensor aktif selama aplikasi terbuka.";
+    if (historyAvailable) {
+      return Platform.OS === "ios"
+        ? t("steps.descTrackingHistoryIos")
+        : t("steps.descTrackingHistoryAndroid");
+    }
+    return t("steps.descTrackingLive");
   }
-  if (status === "build-required")
-    return "Pelacakan otomatis memerlukan build aplikasi Android.";
-  if (status === "unavailable")
-    return "Sensor tidak tersedia. Catat total harian secara manual.";
-  if (status === "denied" || status === "blocked")
-    return "Izinkan akses aktivitas fisik untuk menghitung langkah otomatis.";
-  return (
-    error ??
-    "Aktifkan penghitung langkah otomatis atau masukkan manual."
-  );
-}
-
-function ManualStepsForm({ disabled }: { disabled: boolean }) {
-  const mutation = useSetStepsMutation();
-  const [input, setInput] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-  const [validation, setValidation] = useState<string | null>(null);
-
-  const save = async () => {
-    setMessage(null);
-    const trimmed = input.trim();
-    const numeric = Number(trimmed);
-    if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(numeric) || numeric > 200000) {
-      setValidation("Isi total langkah dengan angka bulat antara 0 hingga 200.000.");
-      return;
-    }
-    setValidation(null);
-    try {
-      const updated = await mutation.mutateAsync(numeric);
-      setMessage(
-        `Tersimpan. Total hari ini ${updated.steps.toLocaleString("id-ID")} langkah.`
-      );
-    } catch {
-      setValidation("Langkah belum tersimpan. Coba simpan lagi.");
-    }
-  };
-
-  return (
-    <View style={{ gap: 12 }}>
-      <AppText weight="semibold" className="text-[18px] text-ink">
-        Catat total manual
-      </AppText>
-      <AppText className="text-muted">
-        Angka terbesar antara manual dan sensor digunakan.
-      </AppText>
-      <Input
-        label="Total langkah hari ini"
-        accessibilityLabel="Total langkah hari ini"
-        placeholder="Contoh: 4350"
-        keyboardType="number-pad"
-        value={input}
-        onChangeText={(value) => {
-          setInput(value);
-          setValidation(null);
-          setMessage(null);
-        }}
-        error={validation ?? undefined}
-        editable={!mutation.isPending}
-        onSubmitEditing={() => void save()}
-      />
-      <Button
-        title="Simpan total langkah"
-        variant="outline"
-        loading={mutation.isPending}
-        disabled={disabled}
-        onPress={() => void save()}
-      />
-      {message && (
-        <AppText accessibilityLiveRegion="polite" className="text-primary">
-          {message}
-        </AppText>
-      )}
-    </View>
-  );
+  if (status === "history-only") return t("steps.descHistoryOnly");
+  if (status === "build-required") return t("steps.descBuildRequired");
+  if (status === "unavailable") {
+    return Platform.OS === "android"
+      ? t("steps.descUnavailableAndroid")
+      : t("steps.descUnavailableOther");
+  }
+  if (status === "denied" || status === "blocked") return t("steps.descDenied");
+  return error ?? t("steps.descDefault");
 }
 
 export default function StepsScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
+  const { colors } = useTheme();
   const activity = useActivityStats();
-  const { account, date } = useActivityIdentity();
-  const { status, historyAvailable, error, requestTracking, stopTracking } =
+  const { status, enabled, historyAvailable, error, requestTracking, stopTracking } =
     useStepTrackerStore();
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const steps = activity.data?.steps ?? 0;
   const goal = activity.data?.stepGoal ?? 6000;
   const busy = status === "checking";
   const unsupported =
-    status === "unavailable" || status === "build-required" || Platform.OS === "web";
-  const description = trackingDescription(status, historyAvailable, error);
+    (status === "unavailable" && Platform.OS !== "android") ||
+    status === "build-required" || Platform.OS === "web";
+  const active = status === "tracking" || status === "history-only";
+  const description = trackingDescription(status, historyAvailable, error, t);
 
   const handleBack = () => {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/(app)/(tabs)");
+      router.replace("/(app)/settings" as any);
     }
   };
+
+  const sensorProviderLabel =
+    Platform.OS === "ios"
+      ? t("steps.providerIos")
+      : Platform.OS === "android"
+      ? t("steps.providerAndroid")
+      : t("steps.providerWeb");
+
+  const permissionStatusText =
+    Platform.OS === "web"
+      ? t("steps.statusWeb")
+      : status === "build-required"
+      ? t("steps.statusUnavailable")
+      : status === "tracking"
+      ? t("steps.statusTracking")
+      : status === "history-only"
+      ? t("steps.statusHistoryOnly")
+      : status === "denied"
+      ? t("steps.statusDenied")
+      : status === "blocked"
+      ? t("steps.statusBlocked")
+      : status === "unavailable"
+      ? Platform.OS === "android"
+        ? t("steps.statusNeedHc")
+        : t("steps.statusUnavailable")
+      : status === "checking"
+      ? t("steps.statusChecking")
+      : t("steps.statusReady");
+
+  const permissionTone =
+    active
+      ? "good"
+      : status === "denied" || status === "blocked"
+      ? "bad"
+      : status === "unavailable"
+      ? "warn"
+      : "plain";
 
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas">
       <Header
         onBack={handleBack}
-        title="Langkah hari ini"
+        title={t("steps.title")}
+        rightComponent={<StatusPill label={permissionStatusText} tone={permissionTone} />}
       />
       <ScrollView
         contentContainerStyle={{
@@ -134,7 +123,6 @@ export default function StepsScreen() {
           paddingBottom: 64,
         }}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
       >
         <Surface style={{ gap: 12 }}>
           {activity.isPending ? (
@@ -143,12 +131,13 @@ export default function StepsScreen() {
               className="text-[36px] text-ink"
               style={{ fontVariant: ["tabular-nums"] }}
             >
-              Memuat…
+              {t("steps.loading")}
             </AppText>
           ) : (
             <AnimatedNumber
               value={steps}
-              formatter={(v) => Math.round(v).toLocaleString("id-ID")}
+              accessibilityLabel={t("steps.stepsTodayA11y", { count: formatNumber(steps, language) })}
+              formatter={(v) => formatNumber(Math.round(v), language)}
               duration={420}
               weight="bold"
               className="text-[36px] text-ink"
@@ -156,16 +145,16 @@ export default function StepsScreen() {
             />
           )}
           <AppText className="text-muted" style={{ fontVariant: ["tabular-nums"] }}>
-            Target {goal.toLocaleString("id-ID")} langkah per hari
+            {t("steps.dailyGoal", { goal: formatNumber(goal, language) })}
           </AppText>
           <ProgressBar progress={Math.min(100, (steps / Math.max(1, goal)) * 100)} />
           {activity.isError && (
             <>
               <AppText accessibilityRole="alert" className="text-bad text-sm">
-                Data belum bisa dimuat.
+                {t("steps.loadError")}
               </AppText>
               <Button
-                title="Muat ulang"
+                title={t("steps.reload")}
                 variant="outline"
                 onPress={() => void activity.refetch()}
               />
@@ -173,29 +162,32 @@ export default function StepsScreen() {
           )}
         </Surface>
         <Surface style={{ gap: 12 }}>
-          <AppText weight="semibold" className="text-[18px] text-ink">
-            {status === "tracking" ? "Pelacakan aktif" : "Pelacakan otomatis"}
-          </AppText>
-          <AppText className="text-muted leading-5" accessibilityLiveRegion="polite">
-            {busy ? "Memeriksa izin dan sensor…" : description}
-          </AppText>
-          {!unsupported && (
+          <View className="flex-row items-center gap-3">
+            <View className="flex-1 min-w-0 gap-2">
+              <AppText weight="semibold" className="text-[18px] text-ink">
+                {active ? t("steps.trackingActive") : t("steps.trackingAuto")}
+              </AppText>
+              <AppText className="text-muted leading-5" accessibilityLiveRegion="polite">
+                {busy ? t("steps.checkingPerms") : description}
+              </AppText>
+            </View>
+            <Mascot pose={goal > 0 && steps >= goal ? "reach" : "runner"} size={80} />
+          </View>
+          {!unsupported && !active && (
             <Button
               title={
                 status === "blocked"
-                  ? "Buka pengaturan izin"
-                  : status === "tracking"
-                    ? "Perbarui langkah"
-                    : "Aktifkan pelacakan langkah"
+                  ? t("steps.btnOpenPermSettings")
+                  : status === "unavailable"
+                    ? t("steps.btnRetryHc")
+                    : t("steps.btnEnable")
               }
               loading={busy}
               onPress={() => {
                 setSettingsError(null);
                 if (status === "blocked")
                   void Linking.openSettings().catch(() =>
-                    setSettingsError(
-                      "Pengaturan tidak bisa dibuka. Buka izin Better Life dari pengaturan HP."
-                    )
+                    setSettingsError(t("steps.errOpenSettings"))
                   );
                 else requestTracking();
               }}
@@ -206,18 +198,52 @@ export default function StepsScreen() {
               {settingsError}
             </AppText>
           )}
-          {status === "tracking" && (
-            <Button title="Hentikan pelacakan" variant="ghost" onPress={stopTracking} />
+          {enabled && !busy && Platform.OS !== "web" && (
+            <Button title={t("steps.btnStop")} variant="ghost" onPress={stopTracking} />
           )}
-          <AppText className="text-[12px] text-muted leading-4">
-            Data langkah tersimpan per hari dan tidak menulis balik ke Health Connect.
-          </AppText>
+          {active && Platform.OS === "android" && (
+            <AppText className="text-[12px] text-muted leading-4">
+              {historyAvailable ? t("steps.hcConnectedNote") : t("steps.hcConnectPrompt")}
+            </AppText>
+          )}
+          {status === "tracking" && !historyAvailable && Platform.OS === "android" && (
+            <Button title={t("steps.btnConnectHc")} variant="outline" onPress={requestTracking} />
+          )}
         </Surface>
-        <Surface>
-          <ManualStepsForm
-            key={`${account}-${date}`}
-            disabled={activity.isPending || activity.isError}
+
+        <Surface dense>
+          <AppText weight="semibold" className="text-[15px] text-ink px-4 pt-3 pb-1">
+            {t("steps.sectionSensors")}
+          </AppText>
+          <ListRow
+            first
+            last={Platform.OS === "web"}
+            leading={<RowIcon icon="steps" tone="green" />}
+            title={t("steps.sourceTitle")}
+            caption={sensorProviderLabel}
           />
+          {Platform.OS !== "web" && (
+            <>
+              <ListRow
+                leading={<RowIcon icon="shield" tone={active ? "accent" : "plain"} />}
+                title={t("steps.permStatusTitle")}
+                caption={permissionStatusText}
+              />
+              <ListRow
+                last
+                onPress={() => {
+                  setSettingsError(null);
+                  void Linking.openSettings().catch(() =>
+                    setSettingsError(t("steps.errOpenSettings"))
+                  );
+                }}
+                accessibilityLabel={t("steps.systemSettingsA11y")}
+                leading={<RowIcon icon="settings" tone="plain" />}
+                title={t("steps.systemSettingsTitle")}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
+              />
+            </>
+          )}
         </Surface>
       </ScrollView>
     </ScreenWrapper>

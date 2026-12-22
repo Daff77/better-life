@@ -2,7 +2,8 @@ import React from "react";
 import { View, Pressable, TextInput, Platform, ViewStyle } from "react-native";
 import { PressableScale } from "./PressableScale";
 import { LineIcon } from "./LineIcon";
-import { SURFACE_SHADOW } from "./Surface";
+import { useTheme } from "@/components/ThemeProvider";
+import { useTranslation } from "@/lib/i18n";
 
 export interface SearchFieldProps {
   value: string;
@@ -23,6 +24,8 @@ export const SearchField: React.FC<SearchFieldProps> = ({
   accessibilityLabel,
   onSubmit,
 }) => {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
   const [focused, setFocused] = React.useState(false);
   const inputRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   return (
@@ -33,15 +36,16 @@ export const SearchField: React.FC<SearchFieldProps> = ({
       className={`flex-row items-center bg-card rounded-full px-4 min-h-[48px] border ${
         focused ? "border-primary" : "border-line"
       }`}
-      style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
+      style={{ boxShadow: colors.surfaceShadow } as ViewStyle}
     >
-      <LineIcon name="search" size={18} color={focused ? "#0e7a52" : "#56605a"} />
+      <LineIcon name="search" size={18} color={focused ? colors.primaryText : colors.muted} />
       <TextInput
         ref={inputRef}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#7b837c"
+        placeholderTextColor={colors.placeholder}
+        keyboardAppearance={colors.keyboardAppearance}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onSubmitEditing={onSubmit}
@@ -61,13 +65,13 @@ export const SearchField: React.FC<SearchFieldProps> = ({
           onPress={() => onChangeText("")}
           className="w-11 h-11 rounded-full items-center justify-center ml-0.5 -mr-1.5"
           accessibilityRole="button"
-          accessibilityLabel="Hapus pencarian"
+          accessibilityLabel={t("common.clearSearch")}
         >
           <View
             accessible={false}
             className="w-9 h-9 rounded-full bg-card-2 items-center justify-center"
           >
-            <LineIcon name="close" size={13} color="#56605a" />
+            <LineIcon name="close" size={13} color={colors.muted} />
           </View>
         </PressableScale>
       )}

@@ -24,7 +24,8 @@ import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
 import { FadeInView } from "./FadeInView";
 import { LineIcon, LineIconName } from "./LineIcon";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
+import { useTranslation } from "@/lib/i18n";
 import {
   AnimationEasings,
   MotionCurves,
@@ -37,12 +38,12 @@ import {
  * action area that stays above the keyboard and the home indicator.
  */
 
-const INK = Colors.neutral.dark;
 const easeOut = Easing.bezier(...MotionCurves.out);
 
 /* ---------------------------------------------------------- StepProgress */
 
 const StepProgressSegment: React.FC<{ active: boolean }> = ({ active }) => {
+  const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
   const trackWidthSV = useSharedValue(0);
   const fill = useSharedValue(active ? 1 : 0);
@@ -89,13 +90,13 @@ const StepProgressSegment: React.FC<{ active: boolean }> = ({ active }) => {
         }
       }}
       className="flex-1 h-1.5 rounded-full overflow-hidden"
-      style={{ backgroundColor: "#d5dbd7" }}
+      style={{ backgroundColor: colors.line2 }}
     >
       <Animated.View
         style={[
           {
             height: "100%",
-            backgroundColor: Colors.primary.DEFAULT,
+            backgroundColor: colors.primary,
             borderRadius: 999,
           },
           fillStyle,
@@ -105,18 +106,21 @@ const StepProgressSegment: React.FC<{ active: boolean }> = ({ active }) => {
   );
 };
 
-export const StepProgress: React.FC<{ current: number; total: number }> = ({ current, total }) => (
+export const StepProgress: React.FC<{ current: number; total: number }> = ({ current, total }) => {
+  const { t } = useTranslation();
+  return (
   <View
     className="flex-row gap-1.5 flex-1"
     accessibilityRole="progressbar"
     accessibilityValue={{ min: 1, max: total, now: current }}
-    accessibilityLabel={`Langkah ${current} dari ${total}`}
+    accessibilityLabel={t("flow.stepProgressA11y", { current, total })}
   >
     {Array.from({ length: total }).map((_, i) => (
       <StepProgressSegment key={i} active={i < current} />
     ))}
   </View>
-);
+  );
+};
 
 /* ------------------------------------------------------------ FlowScreen */
 
@@ -133,9 +137,12 @@ export interface FlowScreenProps {
   centered?: boolean;
 }
 
-export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, footer, children, centered }) => (
+export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, footer, children, centered }) => {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  return (
   <SafeAreaView className="flex-1 bg-canvas" edges={["top", "bottom", "left", "right"]}>
-    <StatusBar style="dark" />
+    <StatusBar style={colors.statusBarStyle} />
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
       <View className="flex-1 w-full max-w-[520px] self-center">
         {(onBack || step || topRight) && (
@@ -147,9 +154,9 @@ export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, 
                 hitSlop={4}
                 className="w-11 h-11 -ml-2 rounded-full items-center justify-center"
                 accessibilityRole="button"
-                accessibilityLabel="Kembali"
+                accessibilityLabel={t("common.back")}
               >
-                <LineIcon name="arrowLeft" size={22} color={INK} />
+                <LineIcon name="arrowLeft" size={22} color={colors.ink} />
               </PressableScale>
             ) : null}
             {step ? (
@@ -185,7 +192,8 @@ export const FlowScreen: React.FC<FlowScreenProps> = ({ onBack, step, topRight, 
       </View>
     </KeyboardAvoidingView>
   </SafeAreaView>
-);
+  );
+};
 
 /* -------------------------------------------------------------- FlowTitle */
 
@@ -227,9 +235,11 @@ export interface TextFieldProps extends Omit<TextInputProps, "style"> {
 
 export const TextField = React.forwardRef<any, TextFieldProps>(
   ({ label, error, hint, icon, password, suffix, big, editable = true, ...props }, ref) => {
+    const { t } = useTranslation();
+    const { colors } = useTheme();
     const [focused, setFocused] = useState(false);
     const [visible, setVisible] = useState(false);
-    const borderColor = error ? "#b3301b" : focused ? Colors.primary.DEFAULT : "#d5dbd7";
+    const borderColor = error ? colors.bad : focused ? colors.primary : colors.line2;
 
     return (
       <View>
@@ -246,7 +256,7 @@ export const TextField = React.forwardRef<any, TextFieldProps>(
         >
           {icon ? (
             <View className="mr-3">
-              <LineIcon name={icon} size={19} color={focused ? Colors.primary.DEFAULT : "#7d8781"} />
+              <LineIcon name={icon} size={19} color={focused ? colors.primaryText : colors.iconMuted} />
             </View>
           ) : null}
           <TextInput
@@ -262,7 +272,8 @@ export const TextField = React.forwardRef<any, TextFieldProps>(
               setFocused(false);
               props.onBlur?.(e);
             }}
-            placeholderTextColor="#8a938d"
+            placeholderTextColor={colors.placeholder}
+            keyboardAppearance={colors.keyboardAppearance}
             accessibilityLabel={props.accessibilityLabel ?? label}
             className="flex-1 text-ink h-full"
             style={{
@@ -283,15 +294,15 @@ export const TextField = React.forwardRef<any, TextFieldProps>(
               hitSlop={4}
               className="ml-2 w-11 h-11 items-center justify-center rounded-full"
               accessibilityRole="button"
-              accessibilityLabel={visible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+              accessibilityLabel={visible ? t("ui.hidePassword") : t("ui.showPassword")}
             >
-              <LineIcon name={visible ? "eyeOff" : "eye"} size={20} color="#56605a" />
+              <LineIcon name={visible ? "eyeOff" : "eye"} size={20} color={colors.muted} />
             </Pressable>
           ) : null}
         </View>
         {error ? (
           <View className="flex-row items-center gap-1.5 mt-1.5" accessibilityLiveRegion="polite">
-            <LineIcon name="alert" size={14} color="#b3301b" />
+            <LineIcon name="alert" size={14} color={colors.bad} />
             <AppText weight="medium" className="text-[13px] text-bad flex-1">
               {error}
             </AppText>
@@ -320,6 +331,7 @@ export interface ChoiceTileProps {
 
 /** Single- or multi-select row. Selection reads from border, fill and the indicator. */
 export const ChoiceTile: React.FC<ChoiceTileProps> = ({ title, caption, leading, selected, multi, onPress }) => {
+  const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
   const checkScale = useSharedValue(reduceMotion ? 1 : selected ? 1 : 0.9);
 
@@ -346,9 +358,9 @@ export const ChoiceTile: React.FC<ChoiceTileProps> = ({ title, caption, leading,
       pressedScale={0.985}
       className="flex-row items-center gap-3.5 rounded-[18px] px-4 py-3.5 min-h-[64px]"
       style={{
-        backgroundColor: selected ? "#e8f3ed" : "#fbfdfc",
+        backgroundColor: selected ? colors.selected : colors.card,
         borderWidth: selected ? 1.5 : 1,
-        borderColor: selected ? Colors.primary.DEFAULT : "#e1e6e2",
+        borderColor: selected ? colors.primary : colors.line,
       }}
       accessibilityRole={multi ? "checkbox" : "radio"}
       accessibilityState={multi ? { checked: selected } : { selected }}
@@ -374,14 +386,14 @@ export const ChoiceTile: React.FC<ChoiceTileProps> = ({ title, caption, leading,
             alignItems: "center",
             justifyContent: "center",
             flexShrink: 0,
-            backgroundColor: selected ? Colors.primary.DEFAULT : "transparent",
+            backgroundColor: selected ? colors.primary : "transparent",
             borderWidth: selected ? 0 : 1.5,
-            borderColor: "#c3cbc6",
+            borderColor: colors.line2,
           },
           indicatorAnimatedStyle,
         ]}
       >
-        {selected ? <LineIcon name="check" size={14} color="#ffffff" strokeWidth={2.6} /> : null}
+        {selected ? <LineIcon name="check" size={14} color={colors.onPrimary} strokeWidth={2.6} /> : null}
       </Animated.View>
     </PressableScale>
   );
@@ -389,8 +401,9 @@ export const ChoiceTile: React.FC<ChoiceTileProps> = ({ title, caption, leading,
 
 /* --------------------------------------------------------------- FormAlert */
 
-export const FormAlert: React.FC<{ message?: string | null }> = ({ message }) =>
-  message ? (
+export const FormAlert: React.FC<{ message?: string | null }> = ({ message }) => {
+  const { colors } = useTheme();
+  return message ? (
     <FadeInView index={0} distance={6} duration={220}>
       <View
         className="flex-row items-start gap-2.5 p-3.5 mb-5 rounded-[14px] bg-bad-soft"
@@ -398,7 +411,7 @@ export const FormAlert: React.FC<{ message?: string | null }> = ({ message }) =>
         accessibilityLiveRegion="assertive"
       >
         <View className="mt-px">
-          <LineIcon name="alert" size={17} color="#b3301b" />
+          <LineIcon name="alert" size={17} color={colors.bad} />
         </View>
         <AppText weight="semibold" className="text-[14px] text-bad flex-1" style={{ lineHeight: 19 }}>
           {message}
@@ -406,6 +419,7 @@ export const FormAlert: React.FC<{ message?: string | null }> = ({ message }) =>
       </View>
     </FadeInView>
   ) : null;
+};
 
 /* -------------------------------------------------------------- TextLink */
 

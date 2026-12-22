@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import Animated, {
@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { AppText } from "./AppText";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import {
   AnimationEasings,
   MotionCurves,
@@ -21,6 +21,9 @@ import {
 } from "@/constants/AnimationTokens";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const easeOut = Easing.bezier(...MotionCurves.out);
+const SVG_ROTATE_STYLE = { transform: [{ rotate: "-90deg" }] } as const;
+const POINTER_NONE_STYLE = { pointerEvents: "none" } as const;
 
 export interface ProgressRingProps {
   progress: number; // 0 to 100
@@ -35,34 +38,51 @@ export interface ProgressRingProps {
   children?: React.ReactNode;
 }
 
-export const ProgressRing: React.FC<ProgressRingProps> = ({
+export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
   progress,
   size = 124,
   strokeWidth = 10,
-  color = Colors.primary.DEFAULT,
-  backgroundColor = Colors.secondary.DEFAULT,
+  color,
+  backgroundColor,
   label = "Progress",
   showPercent = true,
   textColor,
   labelColor,
   children,
 }) => {
-  const reduceMotion = useReducedMotion();
+  const { colors } = useTheme();
+  const resolvedColor = color ?? colors.primary;
+  const resolvedBg = backgroundColor ?? colors.macroTrack;
+  const reduceMotion = Boolean(useReducedMotion());
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clampedProgress = Math.min(100, Math.max(0, Number.isFinite(progress) ? progress : 0));
 
   const animatedProgress = useSharedValue(reduceMotion ? clampedProgress : 0);
   const ringScale = useSharedValue(1);
+  const hasAnimatedMountRef = useRef(false);
   const prevProgressRef = useRef(clampedProgress);
+  const prevReduceMotionRef = useRef(reduceMotion);
 
   useEffect(() => {
+    const isFirstSync = !hasAnimatedMountRef.current;
+    const progressChanged = prevProgressRef.current !== clampedProgress;
+    const motionChanged = prevReduceMotionRef.current !== reduceMotion;
+
+    if (!isFirstSync && !progressChanged && !motionChanged) {
+      return;
+    }
+
+    const previousProgress = prevProgressRef.current;
+    hasAnimatedMountRef.current = true;
+    prevProgressRef.current = clampedProgress;
+    prevReduceMotionRef.current = reduceMotion;
+
     if (reduceMotion) {
       cancelAnimation(animatedProgress);
       cancelAnimation(ringScale);
       animatedProgress.value = clampedProgress;
       ringScale.value = 1;
-      prevProgressRef.current = clampedProgress;
       return;
     }
 
@@ -70,25 +90,26 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
     // so logging a meal reads as immediate feedback.
     animatedProgress.value = withTiming(clampedProgress, {
       duration: MotionDurations.fill,
-      easing: Easing.bezier(...MotionCurves.out),
+      easing: easeOut,
     });
 
-    if (prevProgressRef.current < 100 && clampedProgress >= 100) {
+    if (previousProgress < 100 && clampedProgress >= 100) {
       ringScale.value = withSequence(
         withTiming(1.045, {
           duration: 140,
-          easing: Easing.bezier(...MotionCurves.out),
+          easing: easeOut,
         }),
         withSpring(1, AnimationEasings.celebrationSpringConfig)
       );
     }
-    prevProgressRef.current = clampedProgress;
+  }, [clampedProgress, animatedProgress, ringScale, reduceMotion]);
 
+  useEffect(() => {
     return () => {
       cancelAnimation(animatedProgress);
       cancelAnimation(ringScale);
     };
-  }, [clampedProgress, animatedProgress, ringScale, reduceMotion]);
+  }, [animatedProgress, ringScale]);
 
   const animatedProps = useAnimatedProps(() => {
     const strokeDashoffset = circumference - (animatedProgress.value / 100) * circumference;
@@ -97,24 +118,28 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
       // A round linecap paints a stray dot at 0%; hide the arc until it has length.
       strokeOpacity: animatedProgress.value > 0.4 ? 1 : 0,
     };
-  });
+  }, [circumference]);
 
-  const ringPulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: reduceMotion ? 1 : ringScale.value }],
-  }));
+  const ringPulseStyle = useAnimatedStyle(
+    () => ({
+      transform: [{ scale: reduceMotion ? 1 : ringScale.value }],
+    }),
+    [reduceMotion]
+  );
 
+  const containerStyle = useMemo(() => ({ width: size, height: size }), [size]);
   const isCompact = size <= 84;
 
   return (
-    <View style={{ width: size, height: size }} className="items-center justify-center">
+    <View style={containerStyle} className="items-center justify-center">
       <Animated.View style={ringPulseStyle}>
-        <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
+        <Svg width={size} height={size} style={SVG_ROTATE_STYLE}>
           {/* Background Track */}
           <Circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={backgroundColor}
+            stroke={resolvedBg}
             strokeWidth={strokeWidth}
             fill="none"
           />
@@ -123,7 +148,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={color}
+            stroke={resolvedColor}
             strokeWidth={strokeWidth}
             strokeDasharray={`${circumference} ${circumference}`}
             animatedProps={animatedProps}
@@ -134,7 +159,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
       </Animated.View>
 
       {/* Center Value & Label */}
-      <View style={{ pointerEvents: "none" }} className="absolute items-center justify-center">
+      <View style={POINTER_NONE_STYLE} className="absolute items-center justify-center">
         {children ? (
           children
         ) : (
@@ -142,7 +167,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
             {showPercent && (
               <AppText
                 weight="black"
-                className={isCompact ? "text-base sm:text-lg" : "text-2xl"}
+                className={isCompact ? "text-base sm:text-lg text-ink" : "text-2xl text-ink"}
                 style={[
                   { fontVariant: ["tabular-nums"] },
                   textColor ? { color: textColor } : undefined,
@@ -154,7 +179,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
             {Boolean(label) && (
               <AppText
                 weight="medium"
-                className={isCompact ? "text-[9px]" : "text-xs mt-0.5"}
+                className={isCompact ? "text-[9px] text-muted" : "text-xs mt-0.5 text-muted"}
                 style={labelColor ? { color: labelColor } : undefined}
               >
                 {label}
@@ -165,5 +190,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
       </View>
     </View>
   );
-};
+});
+
+ProgressRing.displayName = "ProgressRing";
 

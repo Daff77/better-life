@@ -1,67 +1,96 @@
 /** @type {import('tailwindcss').Config} */
 /*
- * Better Life tokens. Mint-grey canvas, near-white surfaces, one emerald accent,
- * and three "block" fills (amber, ink, mist) used for meal slots and macro data.
- * Legacy names (primary, secondary, neutral, accent.sage) are kept and remapped so
- * older screens inherit the new palette without per-file rewrites.
+ * Better Life tokens. Powered by RGB-triplet CSS variables in styles/global.css
+ * so both light and dark themes switch dynamically across Web, Android, and iOS
+ * (including inside native Modal portals) while keeping Tailwind opacity modifiers.
+ * `white` remains a true light color for text/icons on solid accent or media overlays.
  */
 module.exports = {
   content: [
     "./app/**/*.{js,jsx,ts,tsx}",
     "./components/**/*.{js,jsx,ts,tsx}",
-    "./features/**/*.{js,jsx,ts,tsx}",
   ],
   darkMode: "class",
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
       colors: {
-        // Surfaces. `white` is warmed slightly so bg-white cards match the canvas family.
+        // True light color preserved for text/icons over solid emerald/danger/photo surfaces.
         white: "#fbfdfc",
-        canvas: "#edf1ee",
-        card: { DEFAULT: "#fbfdfc", 2: "#f0f4f1" },
-        ink: { DEFAULT: "#121a16", 2: "#2e3a33" },
-        muted: "#56605a",
-        line: { DEFAULT: "#e6eae7", 2: "#d5dbd7" },
+        canvas: "rgb(var(--bl-canvas) / <alpha-value>)",
+        card: {
+          DEFAULT: "rgb(var(--bl-card) / <alpha-value>)",
+          2: "rgb(var(--bl-card-2) / <alpha-value>)",
+        },
+        ink: {
+          DEFAULT: "rgb(var(--bl-ink) / <alpha-value>)",
+          2: "rgb(var(--bl-ink-2) / <alpha-value>)",
+        },
+        selected: {
+          DEFAULT: "rgb(var(--bl-selected) / <alpha-value>)",
+          line: "rgb(var(--bl-selected-line) / <alpha-value>)",
+        },
+        muted: "rgb(var(--bl-muted) / <alpha-value>)",
+        line: {
+          DEFAULT: "rgb(var(--bl-line) / <alpha-value>)",
+          2: "rgb(var(--bl-line-2) / <alpha-value>)",
+        },
 
         // Blocks: filled tiles for meal slots and macro segments.
         block: {
-          mist: "#dfe6e1",
-          amber: "#f3b23c",
-          "on-amber": "#1b1406",
-          ink: "#141c18",
-          "on-ink": "#f2f6f3",
+          mist: "rgb(var(--bl-block-mist) / <alpha-value>)",
+          amber: "rgb(var(--bl-block-amber) / <alpha-value>)",
+          "amber-bg": "rgb(var(--bl-block-amber-bg) / <alpha-value>)",
+          "amber-fg": "rgb(var(--bl-block-amber-fg) / <alpha-value>)",
+          "on-amber": "rgb(var(--bl-block-on-amber) / <alpha-value>)",
+          mint: "rgb(var(--bl-block-mint) / <alpha-value>)",
+          "on-mint": "rgb(var(--bl-block-on-mint) / <alpha-value>)",
         },
 
         // Status
-        good: { DEFAULT: "#12714f", soft: "#dcece4" },
-        bad: { DEFAULT: "#b3301b", soft: "#f6e0db" },
-        warn: { DEFAULT: "#8f4e00", soft: "#fbebd0" },
-        info: { DEFAULT: "#285c9c", soft: "#e0e8f3" },
+        good: {
+          DEFAULT: "rgb(var(--bl-good) / <alpha-value>)",
+          soft: "rgb(var(--bl-good-soft) / <alpha-value>)",
+        },
+        bad: {
+          DEFAULT: "rgb(var(--bl-bad) / <alpha-value>)",
+          soft: "rgb(var(--bl-bad-soft) / <alpha-value>)",
+          solid: "rgb(var(--bl-bad-solid) / <alpha-value>)",
+        },
+        "on-bad-solid": "rgb(var(--bl-on-bad-solid) / <alpha-value>)",
+        warn: {
+          DEFAULT: "rgb(var(--bl-warn) / <alpha-value>)",
+          soft: "rgb(var(--bl-warn-soft) / <alpha-value>)",
+        },
+        info: {
+          DEFAULT: "rgb(var(--bl-info) / <alpha-value>)",
+          soft: "rgb(var(--bl-info-soft) / <alpha-value>)",
+        },
 
         primary: {
-          DEFAULT: "#0e7a52",
-          dark: "#0a6544",
-          light: "#e0ede6",
-          subtle: "rgba(14, 122, 82, 0.08)",
-          text: "#0b6b47",
+          DEFAULT: "rgb(var(--bl-primary) / <alpha-value>)",
+          dark: "rgb(var(--bl-primary-dark) / <alpha-value>)",
+          light: "rgb(var(--bl-primary-light) / <alpha-value>)",
+          subtle: "rgb(var(--bl-primary) / 0.1)",
+          text: "rgb(var(--bl-primary-text) / <alpha-value>)",
         },
+        "on-primary": "rgb(var(--bl-on-primary) / <alpha-value>)",
         secondary: {
-          DEFAULT: "#f0f4f1",
-          soft: "#f0f4f1",
+          DEFAULT: "rgb(var(--bl-card-2) / <alpha-value>)",
+          soft: "rgb(var(--bl-card-2) / <alpha-value>)",
         },
         accent: {
-          DEFAULT: "#0e7a52",
-          sage: "#3d4a43",
-          "sage-dark": "#2e3a33",
-          amber: "#8f4e00",
+          DEFAULT: "rgb(var(--bl-primary) / <alpha-value>)",
+          sage: "rgb(var(--bl-accent-sage) / <alpha-value>)",
+          "sage-dark": "rgb(var(--bl-accent-sage-dark) / <alpha-value>)",
+          amber: "rgb(var(--bl-accent-amber) / <alpha-value>)",
         },
         neutral: {
-          dark: "#121a16",
-          muted: "#56605a",
-          border: "#d5dbd7",
-          "border-light": "#e6eae7",
-          bg: "#edf1ee",
+          dark: "rgb(var(--bl-neutral-dark) / <alpha-value>)",
+          muted: "rgb(var(--bl-muted) / <alpha-value>)",
+          border: "rgb(var(--bl-line-2) / <alpha-value>)",
+          "border-light": "rgb(var(--bl-line) / <alpha-value>)",
+          bg: "rgb(var(--bl-canvas) / <alpha-value>)",
         },
       },
       fontFamily: {

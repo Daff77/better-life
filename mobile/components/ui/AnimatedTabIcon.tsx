@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { ColorValue } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, {
@@ -12,6 +12,7 @@ import {
   AnimationEasings,
   AnimationScales,
 } from "@/constants/AnimationTokens";
+import { useTheme } from "@/components/ThemeProvider";
 
 export type TabIconType = "Home" | "Meals" | "Recipes" | "Profile";
 
@@ -22,37 +23,59 @@ interface AnimatedTabIconProps {
   size?: number;
 }
 
-export const AnimatedTabIcon: React.FC<AnimatedTabIconProps> = ({
+const CONTAINER_STYLE = { alignItems: "center", justifyContent: "center" } as const;
+
+export const AnimatedTabIcon: React.FC<AnimatedTabIconProps> = React.memo(({
   name,
   focused,
   color,
   size = 22,
 }) => {
-  const reduceMotion = useReducedMotion();
+  const { colors } = useTheme();
+  const reduceMotion = Boolean(useReducedMotion());
   const scale = useSharedValue(
     reduceMotion ? 1 : focused ? AnimationScales.activeTab : 1
   );
+  const prevFocusedRef = useRef(focused);
+  const prevReduceMotionRef = useRef(reduceMotion);
 
   useEffect(() => {
+    if (
+      prevFocusedRef.current === focused &&
+      prevReduceMotionRef.current === reduceMotion
+    ) {
+      return;
+    }
+
+    prevFocusedRef.current = focused;
+    prevReduceMotionRef.current = reduceMotion;
+
     if (reduceMotion) {
       cancelAnimation(scale);
       scale.value = 1;
       return;
     }
+
     scale.value = withSpring(
       focused ? AnimationScales.activeTab : 1,
       AnimationEasings.tabSpringConfig
     );
+  }, [focused, reduceMotion, scale]);
+
+  useEffect(() => {
     return () => {
       cancelAnimation(scale);
     };
-  }, [focused, reduceMotion, scale]);
+  }, [scale]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: reduceMotion ? 1 : scale.value }],
-  }));
+  const animatedStyle = useAnimatedStyle(
+    () => ({
+      transform: [{ scale: reduceMotion ? 1 : scale.value }],
+    }),
+    [reduceMotion]
+  );
 
-  const iconColor = typeof color === "string" ? color : focused ? "#0e7a52" : "#94a3b8";
+  const iconColor = typeof color === "string" ? color : focused ? colors.primaryText : colors.iconMuted;
 
   const renderIconSvg = () => {
     switch (name) {
@@ -102,9 +125,11 @@ export const AnimatedTabIcon: React.FC<AnimatedTabIconProps> = ({
   };
 
   return (
-    <Animated.View style={[{ alignItems: "center", justifyContent: "center" }, animatedStyle]}>
+    <Animated.View style={[CONTAINER_STYLE, animatedStyle]}>
       {renderIconSvg()}
     </Animated.View>
   );
-};
+});
+
+AnimatedTabIcon.displayName = "AnimatedTabIcon";
 

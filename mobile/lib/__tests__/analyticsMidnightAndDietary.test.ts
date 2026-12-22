@@ -115,6 +115,24 @@ test("Stage 4: offline custom analytics range, midnight calendar boundary, share
     );
     assert.equal(customReport.summary.totalCalories, 950);
 
+    // A delayed error for a previously selected range must not hide the current report.
+    const { useAnalyticsStore } = require("../../stores/useAnalyticsStore");
+    let rejectOld!: (error: Error) => void;
+    const oldRequest = new Promise((_, reject) => { rejectOld = reject; });
+    const reportMock = mock.method(analyticsApi, "getAdvancedAnalytics", (range: string) =>
+      range === "30d" ? oldRequest : Promise.resolve(customReport)
+    );
+    try {
+      const previous = useAnalyticsStore.getState().setRange("30d");
+      await useAnalyticsStore.getState().setRange("custom", "2026-11-10", "2026-11-14");
+      rejectOld(new Error("Timed out"));
+      await previous;
+      assert.equal(useAnalyticsStore.getState().error, null);
+      assert.equal(useAnalyticsStore.getState().analyticsData, customReport);
+    } finally {
+      reportMock.mock.restore();
+    }
+
     // Inverted custom range must be rejected explicitly
     await assert.rejects(
       () =>
@@ -154,6 +172,18 @@ test("Stage 4: offline custom analytics range, midnight calendar boundary, share
       dietaryRestrictions: ["Vegan"],
     });
     assert.equal(filtered.length, 0);
+    const { useMealPlannerStore } = require("../../stores/useMealPlannerStore");
+    const previousPreferences = useMealPlannerStore.getState().preferences;
+    await assert.rejects(
+      () => useMealPlannerStore.getState().generatePlan({
+        ...previousPreferences,
+        allergies: allIngredientNames,
+        dietaryRestrictions: ["Vegan"],
+      }),
+      /Tidak ada resep yang memenuhi filter alergi/i
+    );
+    assert.equal(useMealPlannerStore.getState().preferences, previousPreferences);
+    assert.equal(useMealPlannerStore.getState().hasUnsavedChanges, false);
     await assert.rejects(
       () =>
         mealPlannerApi.generatePlan({
@@ -161,7 +191,7 @@ test("Stage 4: offline custom analytics range, midnight calendar boundary, share
           allergies: allIngredientNames,
           dietaryRestrictions: ["Vegan"],
         }),
-      /No recipes/i
+      /Tidak ada resep yang memenuhi filter alergi/i
     );
 
     // 4. Fractional portions, title-only rename without calorie drift, and over-target negative remainingCalories

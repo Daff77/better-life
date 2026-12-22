@@ -90,4 +90,22 @@ describe("Backend Activity API Integration", () => {
     assert.equal(partial.body.sensorSteps, 500);
     assert.equal(partial.body.waterGlasses, 3);
   });
+
+  it("keeps the highest daily sensor reading across delayed uploads and manual corrections", async () => {
+    const date = "2026-11-20";
+    const headers = { Authorization: `Bearer ${authToken}` };
+    const update = (values: Record<string, number>) =>
+      request(app).put("/api/activity").set(headers).send({ date, ...values }).expect(200);
+    await update({ sensorSteps: 6200 });
+    const stale = await update({ sensorSteps: 4800, steps: 4800 });
+    assert.equal(stale.body.steps, 6200);
+    assert.equal(stale.body.sensorSteps, 6200);
+    assert.equal(stale.body.exerciseCalories, 248);
+    assert.equal((await update({ manualSteps: 7000 })).body.steps, 7000);
+    assert.equal((await update({ manualSteps: 100 })).body.steps, 6200);
+    const increment = await request(app).post("/api/activity/steps").set(headers)
+      .send({ date, steps: 120 }).expect(200);
+    assert.equal(increment.body.steps, 6320);
+    assert.equal((await update({ sensorSteps: 6210 })).body.steps, 6320);
+  });
 });

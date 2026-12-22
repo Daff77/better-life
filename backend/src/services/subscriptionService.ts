@@ -55,6 +55,7 @@ function checkoutReturnUrls() {
 
 export interface PaymentReadinessReport {
   configuredProviders: BillingProvider[];
+  liveCheckoutAvailable: boolean;
   stripeConfigured: boolean;
   sandboxEnabled: boolean;
   canCheckout: boolean;
@@ -100,6 +101,14 @@ export function verifyStripeWebhookSignature(
       return false;
     }
   });
+}
+
+function isPremiumTestUser(userId: string): boolean {
+  const trimmed = userId.trim();
+  if (!trimmed) return false;
+  return (process.env.BETTER_LIFE_PREMIUM_TEST_IDS ?? "")
+    .split(",")
+    .some((value) => value.trim() === trimmed);
 }
 
 export class SubscriptionService {
@@ -228,6 +237,7 @@ export class SubscriptionService {
     if (isProd && !checkoutReturnUrls()) missingRequirements.push("stripe_return_url_not_configured");
     return {
       configuredProviders,
+      liveCheckoutAvailable: stripeCanCheckout && /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY?.trim() ?? ""),
       stripeConfigured,
       sandboxEnabled,
       canCheckout: configuredProviders.length > 0,
@@ -242,6 +252,33 @@ export class SubscriptionService {
     isPremium: boolean;
     entitlements: readonly Entitlement[];
   }> {
+    if (isPremiumTestUser(userId)) {
+      const now = new Date();
+      return {
+        subscription: {
+          id: `sub-test-${userId}`,
+          userId,
+          tier: "premium",
+          status: "premium_active",
+          planId: "lifetime",
+          billingProvider: "mock_sandbox",
+          externalSubscriptionId: null,
+          externalCustomerId: null,
+          currentPeriodStart: now,
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          canceledAt: null,
+          metadata: { source: "staging_test_allowlist" },
+          createdAt: now,
+          updatedAt: now,
+        },
+        effectiveTier: "premium",
+        effectiveStatus: "premium_active",
+        isPremium: true,
+        entitlements: TIER_ENTITLEMENTS.premium,
+      };
+    }
+
     let sub = await subscriptionRepository.findByUserId(userId);
 
     if (!sub) {

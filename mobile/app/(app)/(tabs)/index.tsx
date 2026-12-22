@@ -1,14 +1,17 @@
+import { FoodPostLinks } from "@/components/FoodPostLinks";
+import { FoodPostPhoto } from "@/components/FoodPostPhoto";
+import { postedMealId } from "@/lib/postedMeal";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
   ScrollView,
   Image,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
+  RefreshControl,
   useWindowDimensions,
-  ViewStyle,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -20,7 +23,6 @@ import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
   ProgressBar,
-  ProgressRing,
   DonutChart,
   AnimatedNumber,
   MealLogModal,
@@ -36,100 +38,78 @@ import {
   PillButton,
   StatusPill,
   ColorBlock,
-  BlockTone,
   ListRow,
   RowIcon,
-  SURFACE_SHADOW,
 } from "@/components/ui";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { Mascot } from "@/components/ui/Mascot";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import {
   useJournalStore,
-  getTodayDateKey,
   computeJournalAggregates,
 } from "@/stores/useJournalStore";
 import { useReminderStore } from "@/stores/useReminderStore";
 import { useFavoritesStore } from "@/stores/useFavoritesStore";
 import { computeAdaptiveReminderInsight } from "@/lib/adaptiveReminderDomain";
-import { useActivityStats, useAddWaterMutation, useWeeklySummary } from "@/hooks/useActivityQuery";
-import { useStepTrackerStore } from "@/stores/useStepTrackerStore";
-import { Colors } from "@/constants/DesignTokens";
-import { MealIllustrations, getMealIllustration } from "@/constants/Assets";
+import {
+  useActivityIdentity,
+  useRefetchWeeklySummaryOnNutritionChange,
+  useWeeklySummary,
+} from "@/hooks/useActivityQuery";
+import { ActivityMetricsGrid } from "@/components/dashboard/ActivityMetricsGrid";
+import { MealPressable } from "@/components/ui/MealFeedback";
+import { useTheme } from "@/components/ThemeProvider";
+import { MealCategoryIllustrations, MealLogImages, getMealLogImage } from "@/constants/Assets";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
-import { MOCK_RECIPES, FoodItem } from "@/data/mockRecipes";
+import type { FoodItem } from "@/lib/schemas";
+import { useRecipes } from "@/hooks/useRecipesQuery";
 import { JournalEntry } from "@/lib/schemas";
-import { shiftCalendarDateKey } from "@better-life/shared";
-import { confirmDestructive } from "@/lib/confirm";
+import { filterEligibleRecipes, shiftCalendarDateKey } from "@better-life/shared";
+import { formatShortDateRange } from "@/lib/dateFormat";
+import { confirmDestructive, showAlert } from "@/lib/confirm";
 import { horizontalScrollTouchProps } from "@/lib/tabSwipeGuard";
+import { formatNumber, getLocaleTag, useTranslation, type AppLanguage } from "@/lib/i18n";
 
-const MACRO = Colors.macros;
-
-const MEAL_SLOTS: ReadonlyArray<{
-  id: "Breakfast" | "Lunch" | "Dinner" | "Snack";
-  label: string;
-  subtitle: string;
-  icon: LineIconName;
-  tone: BlockTone;
-  legacyIcon: string;
-  illustration: any;
-  accentBg: string;
-  accentBorder: string;
-}> = [
-  {
-    id: "Breakfast",
-    label: "Sarapan",
-    subtitle: "Energi pagi",
-    icon: "sunrise",
-    tone: "amber",
-    legacyIcon: "Breakfast",
-    illustration: MealIllustrations.Breakfast,
-    accentBg: "#fdf8ee",
-    accentBorder: "#f3e3be",
-  },
-  {
-    id: "Lunch",
-    label: "Makan siang",
-    subtitle: "Nutrisi utama",
-    icon: "sun",
-    tone: "green",
-    legacyIcon: "Lunch",
-    illustration: MealIllustrations.Lunch,
-    accentBg: "#f2faf5",
-    accentBorder: "#cde8d8",
-  },
-  {
-    id: "Dinner",
-    label: "Makan malam",
-    subtitle: "Menu hangat",
-    icon: "moon",
-    tone: "ink",
-    legacyIcon: "Dinner",
-    illustration: MealIllustrations.Dinner,
-    accentBg: "#f4f6f8",
-    accentBorder: "#dce2e8",
-  },
-  {
-    id: "Snack",
-    label: "Camilan",
-    subtitle: "Selingan sehat",
-    icon: "apple",
-    tone: "mist",
-    legacyIcon: "Snacks",
-    illustration: MealIllustrations.Snacks,
-    accentBg: "#f5f8f2",
-    accentBorder: "#dce6d3",
-  },
-];
-
-const fmt = (n: number) => Math.round(n).toLocaleString("id-ID");
 const tnum = { fontVariant: ["tabular-nums" as const] };
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const FULL_IMAGE_STYLE = { width: "100%", height: "100%" } as const;
 
-function formatJournalDateLabel(dateKey: string): string {
+const JournalEntryThumb = React.memo<{
+  photoUrl?: string;
+  fallback: any;
+}>(({ photoUrl, fallback }) => {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [photoUrl]);
+
+  const source = useMemo(
+    () => (photoUrl && !failed ? { uri: photoUrl } : fallback),
+    [photoUrl, failed, fallback]
+  );
+
+  return (
+    <Image
+      source={source}
+      style={FULL_IMAGE_STYLE}
+      resizeMode="cover"
+      fadeDuration={ANDROID_ZERO_FADE}
+      onError={() => {
+        if (photoUrl) setFailed(true);
+      }}
+    />
+  );
+});
+
+JournalEntryThumb.displayName = "JournalEntryThumb";
+
+function formatJournalDateLabel(dateKey: string, language: AppLanguage): string {
   const parts = dateKey.split("-").map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return dateKey;
   const local = new Date(parts[0], parts[1] - 1, parts[2]);
-  return new Intl.DateTimeFormat("id-ID", {
+  return new Intl.DateTimeFormat(getLocaleTag(language), {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -138,25 +118,41 @@ function formatJournalDateLabel(dateKey: string): string {
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { language, t } = useTranslation();
+  const { width, fontScale } = useWindowDimensions();
+  const compactMealCards = width < 390 || fontScale > 1;
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
   const isWide = width >= 1100;
   const isUltraCompact = width < 360;
+
+  const fmt = (n: number) => formatNumber(n, language);
+  const reportJournalError = () =>
+    showAlert(t("home.journalErrorTitle"), t("home.journalErrorBody"), {
+      tone: "danger",
+      icon: "alert",
+    });
 
   const user = useAuthStore((state) => state.user);
   const personalization = useOnboardingStore((state) => state.personalization);
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
-  const todayDate = getTodayDateKey();
+  const { date: todayDate } = useActivityIdentity();
   const reduceMotion = Boolean(useReducedMotion());
   const journals = useJournalStore((state) => state.journals);
   const activeDate = useJournalStore((state) => state.activeDate);
   const setActiveDate = useJournalStore((state) => state.setActiveDate);
+  const isHydrated = useJournalStore((state) => state.isHydrated);
+  const storageError = useJournalStore((state) => state.storageError);
+  const [retryingJournal, setRetryingJournal] = useState(false);
+  const loadedDates = useJournalStore((state) => state.loadedDates);
+  const loadJournalDate = useJournalStore((state) => state.loadJournalDate);
   const selectedDate = activeDate || todayDate;
   const isViewingToday = selectedDate === todayDate;
   const selectedDateLabel = useMemo(
-    () => formatJournalDateLabel(selectedDate),
-    [selectedDate]
+    () => formatJournalDateLabel(selectedDate, language),
+    [selectedDate, language]
   );
   const lastUndoAction = useJournalStore((state) => state.lastUndoAction);
   const undoLastAction = useJournalStore((state) => state.undoLastAction);
@@ -175,51 +171,77 @@ export default function HomeScreen() {
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
   const favoriteIdSet = useMemo(() => new Set(favorites.map((f) => f.itemId)), [favorites]);
 
-  const activityQuery = useActivityStats();
-  const trackingStatus = useStepTrackerStore((state) => state.status);
-  const addWaterMutation = useAddWaterMutation();
-
+  const { data: recipes, refetch: refetchRecipes } = useRecipes();
+  const suggestions = useMemo(
+    () => filterEligibleRecipes(recipes, {
+      allergies: personalization.allergies,
+      dietaryRestrictions: personalization.dietType ? [personalization.dietType] : [],
+    }).slice(0, 8),
+    [recipes, personalization]
+  );
   const [selectedMealForLog, setSelectedMealForLog] = useState<FoodItem | null>(null);
   const [isLogModalVisible, setIsLogModalVisible] = useState<boolean>(false);
 
-  // Edit existing logged entry state
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);
   const [editTitle, setEditTitle] = useState<string>("");
   const [editQuantity, setEditQuantity] = useState<number>(1);
   const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
 
-  // Weekly real-data digest
   const weeklySummaryQuery = useWeeklySummary();
   const weeklyDigest = weeklySummaryQuery.data ?? null;
   const refetchWeeklySummary = weeklySummaryQuery.refetch;
+  const [isRefreshingHome, setIsRefreshingHome] = useState(false);
 
-  useEffect(() => {
-    if (personalization.targetCalories && personalization.targetCalories > 0) {
-      if (todayJournal && todayJournal.targetCalories !== personalization.targetCalories) {
-        useJournalStore.getState().setTargetCalories(personalization.targetCalories, todayDate);
-      }
+  const handleRefreshHome = React.useCallback(async () => {
+    setIsRefreshingHome(true);
+    try {
+      await Promise.all([
+        refetchWeeklySummary(),
+        refetchRecipes(),
+        loadJournalDate(selectedDate),
+      ]);
+    } finally {
+      setIsRefreshingHome(false);
     }
-  }, [personalization.targetCalories, todayDate, todayJournal?.targetCalories]);
+  }, [refetchWeeklySummary, refetchRecipes, loadJournalDate, selectedDate]);
 
   useEffect(() => {
-    void refetchWeeklySummary();
-  }, [
-    journals,
-    personalization.targetCalories,
-    activityQuery.data?.steps,
-    activityQuery.data?.waterGlasses,
+    if (isHydrated && !journals[selectedDate] && !loadedDates[selectedDate]) {
+      void loadJournalDate(selectedDate);
+    }
+  }, [isHydrated, selectedDate, journals, loadedDates, loadJournalDate]);
+
+  const currentTarget = journals[todayDate]?.targetCalories;
+  useEffect(() => {
+    if (!storageError && currentTarget !== undefined && personalization.targetCalories > 0 && currentTarget !== personalization.targetCalories) {
+      void useJournalStore
+        .getState()
+        .setTargetCalories(personalization.targetCalories, todayDate)
+        .catch(() =>
+          showAlert(t("home.journalErrorTitle"), t("home.journalErrorBody"), {
+            tone: "danger",
+            icon: "alert",
+          })
+        );
+    }
+  }, [personalization.targetCalories, todayDate, currentTarget, storageError, t]);
+
+  useRefetchWeeklySummaryOnNutritionChange(
     refetchWeeklySummary,
-  ]);
+    journals,
+    personalization.targetCalories
+  );
 
   const adaptiveInsight = useMemo(() => {
     const insight = computeAdaptiveReminderInsight({
       journals,
       mealSlots,
       masterEnabled,
+      language,
     });
     if (!insight || insight.kind === "on_track") return null;
     return insight;
-  }, [journals, mealSlots, masterEnabled]);
+  }, [journals, mealSlots, masterEnabled, language]);
 
   const progressPercent = Math.min(999, Math.round(aggregates.progressRatio * 100));
   const clampedCaloriePct = Math.min(100, Math.max(0, progressPercent));
@@ -231,14 +253,74 @@ export default function HomeScreen() {
     return user.name.slice(0, 2).toUpperCase();
   }, [user?.name]);
 
-  const formattedToday = useMemo(
-    () => new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" }),
-    []
+  const formattedToday = useMemo(() => {
+    const parts = todayDate.split("-").map(Number);
+    const local =
+      parts.length === 3 && parts.every((n) => Number.isFinite(n))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
+    return local.toLocaleDateString(getLocaleTag(language), {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+  }, [todayDate, language]);
+
+  const localizedMealSlots = useMemo<
+    ReadonlyArray<{
+      id: "Breakfast" | "Lunch" | "Dinner" | "Snack";
+      label: string;
+      subtitle: string;
+      icon: LineIconName;
+      legacyIcon: string;
+      illustration: any;
+      accentBg: string;
+    }>
+  >(
+    () => [
+      {
+        id: "Breakfast",
+        label: t("home.slot.breakfast"),
+        subtitle: t("home.slot.breakfastSub"),
+        icon: "sunrise",
+        legacyIcon: "Breakfast",
+        illustration: MealCategoryIllustrations.Breakfast,
+        accentBg: isDark ? colors.categories.breakfast.bg : "#fff3da",
+      },
+      {
+        id: "Lunch",
+        label: t("home.slot.lunch"),
+        subtitle: t("home.slot.lunchSub"),
+        icon: "sun",
+        legacyIcon: "Lunch",
+        illustration: MealCategoryIllustrations.Lunch,
+        accentBg: isDark ? colors.categories.lunch.bg : "#e5f5eb",
+      },
+      {
+        id: "Dinner",
+        label: t("home.slot.dinner"),
+        subtitle: t("home.slot.dinnerSub"),
+        icon: "moon",
+        legacyIcon: "Dinner",
+        illustration: MealCategoryIllustrations.Dinner,
+        accentBg: isDark ? colors.categories.dinner.bg : "#edf0fa",
+      },
+      {
+        id: "Snack",
+        label: t("home.slot.snack"),
+        subtitle: t("home.slot.snackSub"),
+        icon: "apple",
+        legacyIcon: "Snacks",
+        illustration: MealCategoryIllustrations.Snacks,
+        accentBg: isDark ? colors.categories.snack.bg : "#f0f5df",
+      },
+    ],
+    [t, colors, isDark]
   );
 
   const groupedJournal = useMemo(() => {
     const entries = todayJournal?.entries || [];
-    return MEAL_SLOTS.map((slot) => {
+    return localizedMealSlots.map((slot) => {
       const slotEntries = entries.filter((e) =>
         slot.id === "Snack" ? e.category === "Snack" || (e as any).category === "Drink" : e.category === slot.id
       );
@@ -248,7 +330,7 @@ export default function HomeScreen() {
         totalCalories: slotEntries.reduce((sum, item) => sum + item.calories, 0),
       };
     });
-  }, [todayJournal?.entries]);
+  }, [todayJournal?.entries, localizedMealSlots]);
 
   const filledSlotsCount = useMemo(
     () => groupedJournal.filter((s) => s.entries.length > 0).length,
@@ -270,12 +352,13 @@ export default function HomeScreen() {
 
   const handleOpenSlotLog = (slotId: string, slotLabel: string, legacyIcon: string) => {
     const isDrink = slotId === "Drink";
+    const lowerLabel = slotLabel.toLowerCase();
     setSelectedMealForLog({
       id: `custom-${slotId.toLowerCase()}`,
-      title: isDrink ? "Minuman segar" : `Menu ${slotLabel.toLowerCase()}`,
+      title: isDrink ? t("home.slot.drinkQuickTitle") : t("home.slot.customTitle", { slot: lowerLabel }),
       category: slotId === "Snack" || isDrink ? "Snack" : (slotId as any),
       calories: isDrink ? 120 : 300,
-      description: `Catatan menu untuk ${slotLabel.toLowerCase()}`,
+      description: t("home.slot.customDesc", { slot: lowerLabel }),
       svgIcon: legacyIcon as any,
       ingredients: [],
       instructions: [],
@@ -311,6 +394,8 @@ export default function HomeScreen() {
           selectedDate
         );
       setEditingEntry(null);
+    } catch {
+      reportJournalError();
     } finally {
       setIsSavingEdit(false);
     }
@@ -318,22 +403,28 @@ export default function HomeScreen() {
 
   const handleDeleteEntry = (entryId: string, title: string) => {
     confirmDestructive(
-      "Hapus makanan",
-      `Hapus "${title}" dari jurnal ${isViewingToday ? "hari ini" : selectedDateLabel}?`,
-      "Hapus",
+      t("home.deleteEntryTitle"),
+      isViewingToday
+        ? t("home.deleteEntryTodayBody", { title })
+        : t("home.deleteEntryDateBody", { title, date: selectedDateLabel }),
+      t("common.delete"),
       () => {
-        void useJournalStore.getState().removeEntry(entryId, selectedDate);
+        void useJournalStore.getState().removeEntry(entryId, selectedDate).catch(reportJournalError);
       }
     );
   };
 
   const handleClearToday = () => {
     confirmDestructive(
-      isViewingToday ? "Kosongkan jurnal hari ini" : `Kosongkan jurnal ${selectedDateLabel}`,
-      `Semua catatan pada ${isViewingToday ? "hari ini" : selectedDateLabel} akan dikosongkan.`,
-      "Kosongkan",
+      isViewingToday
+        ? t("home.clearTodayTitle")
+        : t("home.clearDateTitle", { date: selectedDateLabel }),
+      isViewingToday
+        ? t("home.clearTodayBody")
+        : t("home.clearDateBody", { date: selectedDateLabel }),
+      t("home.clearAction"),
       () => {
-        void useJournalStore.getState().clearDay(selectedDate);
+        void useJournalStore.getState().clearDay(selectedDate).catch(reportJournalError);
       }
     );
   };
@@ -344,156 +435,11 @@ export default function HomeScreen() {
   const targetFat = aggregates.targetFatGrams || 63;
   const isOver = aggregates.remainingCalories < 0;
 
-  const steps = activityQuery.data?.steps ?? 0;
-  const stepGoal = activityQuery.data?.stepGoal ?? 6000;
-  const stepsPct = Math.min(100, Math.round((steps / stepGoal) * 100));
-
-  const waterGlasses = activityQuery.data?.waterGlasses ?? 0;
-  const waterGoal = activityQuery.data?.waterGoal ?? 8;
-  const waterPct = Math.min(100, Math.round((waterGlasses / waterGoal) * 100));
-
   const mealTargetCount = 4;
   const mealsPct = Math.min(100, Math.round((aggregates.entryCount / mealTargetCount) * 100));
   const proteinPct = Math.min(100, Math.round((aggregates.totalProteinGrams / Math.max(1, targetProtein)) * 100));
   const carbsPct = Math.min(100, Math.round((aggregates.totalCarbsGrams / Math.max(1, targetCarbs)) * 100));
   const fatPct = Math.min(100, Math.round((aggregates.totalFatGrams / Math.max(1, targetFat)) * 100));
-
-  /* -------------------------------------------- 4 Circular Progress Cards */
-  const ringMetrics = [
-    {
-      key: "kcal",
-      title: isOver ? "Kcal lewat" : "Kcal tersisa",
-      caption: `Target ${fmt(targetCalories)} kcal`,
-      numericValue: Math.abs(aggregates.remainingCalories),
-      unit: "kcal",
-      progress: clampedCaloriePct,
-      color: isOver ? "#b91c1c" : "#e04f38",
-      trackColor: isOver ? "#fde2e2" : "#fde8e3",
-      icon: "flame" as LineIconName,
-      onPress: () => router.push("/(app)/analytics"),
-    },
-    {
-      key: "meals",
-      title: "Makanan tercatat",
-      caption: `${filledSlotsCount}/4 waktu makan`,
-      numericValue: aggregates.entryCount,
-      unit: "menu",
-      progress: mealsPct,
-      color: "#d98218",
-      trackColor: "#f7ecd8",
-      icon: "utensils" as LineIconName,
-      onPress: () => router.push("/(app)/(tabs)/meals"),
-    },
-    {
-      key: "steps",
-      title: "Langkah",
-      caption: activityQuery.isError
-        ? "Gagal memuat"
-        : trackingStatus === "tracking"
-        ? `Otomatis · ${fmt(stepGoal)}`
-        : `Target ${fmt(stepGoal)}`,
-      numericValue: steps,
-      unit: "",
-      progress: stepsPct,
-      color: "#0e7a52",
-      trackColor: "#dfece5",
-      icon: "steps" as LineIconName,
-      onPress: () => router.push("/(app)/steps"),
-    },
-    {
-      key: "water",
-      title: "Air minum",
-      caption: `Target ${waterGoal} gelas`,
-      numericValue: waterGlasses,
-      unit: "gelas",
-      progress: waterPct,
-      color: "#1e6f9f",
-      trackColor: "#dfeaf2",
-      icon: "droplet" as LineIconName,
-      hasAddAction: true,
-      actionLabel: "Tambah 1 gelas air",
-      onActionPress: () => !addWaterMutation.isPending && addWaterMutation.mutate(1),
-    },
-  ];
-
-  const renderCircularMetricCard = (item: (typeof ringMetrics)[number]) => (
-    <PressableScale
-      key={item.key}
-      onPress={item.onPress || item.onActionPress}
-      pressedScale={0.98}
-      className={`flex-1 min-w-0 bg-card border border-line rounded-[20px] ${
-        isUltraCompact ? "p-3" : "p-3.5"
-      }`}
-      style={{ boxShadow: SURFACE_SHADOW } as ViewStyle}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.title}: ${item.numericValue} ${item.unit}, ${item.caption}${item.hasAddAction ? `, ${item.actionLabel}` : ""}`}
-    >
-      <View className="flex-row items-center gap-2">
-        <View
-          className="w-[26px] h-[26px] rounded-full items-center justify-center flex-shrink-0"
-          style={{ backgroundColor: item.trackColor }}
-        >
-          <LineIcon name={item.icon} size={14} color={item.color} strokeWidth={1.85} />
-        </View>
-        <AppText weight="semibold" className="text-[12.5px] text-muted flex-1">
-          {item.title}
-        </AppText>
-        {item.hasAddAction && (
-          <View
-            className="w-[24px] h-[24px] rounded-full items-center justify-center flex-shrink-0"
-            style={{ backgroundColor: item.color }}
-            accessible={false}
-            pointerEvents="none"
-          >
-            <LineIcon name="plus" size={12} color="#ffffff" strokeWidth={2.5} />
-          </View>
-        )}
-      </View>
-
-      <View className="flex-row items-end justify-between gap-1.5 mt-3">
-        <View className="flex-1 min-w-0">
-          <View className="flex-row flex-wrap items-baseline gap-x-1">
-            <AnimatedNumber
-              value={item.numericValue}
-              formatter={fmt}
-              animateOnMount
-              weight="bold"
-              className={isUltraCompact ? "text-[18px] text-ink" : "text-[21px] sm:text-[23px] text-ink"}
-              style={[tnum, { letterSpacing: -0.6, lineHeight: isUltraCompact ? 22 : 25 }]}
-            />
-            {Boolean(item.unit) && (
-              <AppText weight="semibold" className="text-[11px] text-muted">
-                {item.unit}
-              </AppText>
-            )}
-          </View>
-          <AppText weight="medium" className="text-[12px] text-muted mt-0.5" style={tnum}>
-            {item.caption}
-          </AppText>
-        </View>
-
-        <View className="flex-shrink-0">
-          <ProgressRing
-            progress={item.progress}
-            size={isUltraCompact ? 38 : 48}
-            strokeWidth={isUltraCompact ? 4 : 5}
-            color={item.color}
-            backgroundColor={item.trackColor}
-            showPercent={false}
-            label=""
-          >
-            <AppText
-              weight="bold"
-              className={isUltraCompact ? "text-[10px]" : "text-[11px]"}
-              style={[tnum, { color: item.color }]}
-            >
-              {item.progress}%
-            </AppText>
-          </ProgressRing>
-        </View>
-      </View>
-    </PressableScale>
-  );
 
   /* ---------------------------------------------------------------- Head */
   const head = (
@@ -510,70 +456,80 @@ export default function HomeScreen() {
             style={{ letterSpacing: -0.6, lineHeight: 31 }}
             accessibilityRole="header"
           >
-            Hari ini
+            {t("home.today")}
           </AppText>
         </View>
 
         <View className="flex-row items-center gap-2">
-          <PressableScale
+          <MealPressable
+            onPress={() => router.push({ pathname: "/(app)/assistant", params: { mode: "photo" } })}
+            pressedScale={0.93}
+            className="w-12 h-12 rounded-full bg-primary-light items-center justify-center"
+            accessibilityRole="button"
+            accessibilityLabel={t("home.photoCalorieA11y")}
+            accessibilityHint={t("home.photoCalorieHint")}
+          >
+            <LineIcon name="camera" size={23} color={colors.primaryText} strokeWidth={1.9} />
+          </MealPressable>
+          <MealPressable
             onPress={() => router.push("/(app)/(tabs)/meals")}
             pressedScale={0.93}
-            className="w-11 h-11 rounded-full bg-primary items-center justify-center"
+            className="w-12 h-12 rounded-full bg-primary items-center justify-center"
             accessibilityRole="button"
-            accessibilityLabel="Catat makanan"
+            accessibilityLabel={t("home.logMealA11y")}
           >
-            <LineIcon name="plus" size={18} color="#ffffff" strokeWidth={2.3} />
-          </PressableScale>
+            <LineIcon name="plus" size={18} color={colors.onPrimary} strokeWidth={2.3} />
+          </MealPressable>
 
           {!hasDesktopNav && (
-            <PressableScale
+            <MealPressable
               onPress={() => router.push("/(app)/(tabs)/profile")}
-              className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center flex-shrink-0"
+              className="w-12 h-12 rounded-full bg-card border border-line items-center justify-center flex-shrink-0"
               accessibilityRole="button"
-              accessibilityLabel="Buka profil"
+              accessibilityLabel={t("nav.openProfile")}
             >
               <View className="w-[34px] h-[34px] rounded-full bg-primary-light items-center justify-center">
                 <AppText weight="bold" className="text-[11.5px] text-primary-text">
                   {userInitials}
                 </AppText>
               </View>
-            </PressableScale>
+            </MealPressable>
           )}
         </View>
       </View>
 
-      {/* 4-Ring Daily Progress Grid */}
-      {isWide ? (
-        <View className="flex-row gap-3">
-          {ringMetrics.map((m) => renderCircularMetricCard(m))}
-        </View>
-      ) : (
-        <View className="gap-2.5">
-          <View className="flex-row gap-2.5">
-            {ringMetrics.slice(0, 2).map((m) => renderCircularMetricCard(m))}
-          </View>
-          <View className="flex-row gap-2.5">
-            {ringMetrics.slice(2, 4).map((m) => renderCircularMetricCard(m))}
-          </View>
-        </View>
-      )}
+      <ActivityMetricsGrid
+        isWide={isWide}
+        isUltraCompact={isUltraCompact}
+        isOver={isOver}
+        targetCalories={targetCalories}
+        remainingCalories={aggregates.remainingCalories}
+        clampedCaloriePct={clampedCaloriePct}
+        filledSlotsCount={filledSlotsCount}
+        entryCount={aggregates.entryCount}
+        mealsPct={mealsPct}
+      />
     </View>
   );
 
   /* --------------------------------------------------- Adaptive Callout */
   const renderAdaptiveBanner = () => {
-    if (!adaptiveInsight) return null;
+    if (!adaptiveInsight || !isViewingToday) return null;
     return (
       <ColorBlock tone="amber">
         <View className="flex-row items-center justify-between flex-wrap gap-3">
           <View className="flex-1 min-w-[200px]">
-            <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-[#1b1406]/75">
-              Pengingat Adaptif
+            <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-warn">
+              {t("home.adaptiveReminder")}
             </AppText>
-            <AppText weight="semibold" className="text-[14.5px] text-[#1b1406] mt-0.5">
+            <AppText weight="semibold" className="text-[14.5px] text-ink mt-0.5">
               {adaptiveInsight.title}
             </AppText>
-            <AppText weight="regular" className="text-xs text-[#1b1406]/80 mt-0.5 leading-relaxed">
+            <AppText
+              weight="regular"
+              className="text-xs mt-0.5 leading-relaxed"
+              style={{ color: colors.blockAmberSub }}
+            >
               {adaptiveInsight.message}
             </AppText>
           </View>
@@ -581,7 +537,7 @@ export default function HomeScreen() {
             <PillButton
               label={adaptiveInsight.actionLabel}
               size="sm"
-              variant="dark"
+              variant="primary"
               onPress={() => {
                 if (
                   adaptiveInsight.kind === "habit_shift" &&
@@ -590,7 +546,9 @@ export default function HomeScreen() {
                 ) {
                   setMealSlotTime(adaptiveInsight.slotId, adaptiveInsight.suggestedTime);
                 } else if (adaptiveInsight.journalCategory) {
-                  const slotMatch = MEAL_SLOTS.find((s) => s.id === adaptiveInsight.journalCategory);
+                  const slotMatch = localizedMealSlots.find(
+                    (s) => s.id === adaptiveInsight.journalCategory
+                  );
                   if (slotMatch) {
                     handleOpenSlotLog(slotMatch.id, slotMatch.label, slotMatch.legacyIcon);
                   } else {
@@ -615,18 +573,25 @@ export default function HomeScreen() {
 
   const renderEnergy = () => {
     const macroRows = [
-      { key: "p", label: "Protein", value: aggregates.totalProteinGrams, target: targetProtein, pct: proteinPct, color: MACRO.protein },
-      { key: "c", label: "Karbo", value: aggregates.totalCarbsGrams, target: targetCarbs, pct: carbsPct, color: MACRO.carbs },
-      { key: "f", label: "Lemak", value: aggregates.totalFatGrams, target: targetFat, pct: fatPct, color: MACRO.fat },
+      { key: "p", label: t("macro.protein"), value: aggregates.totalProteinGrams, target: targetProtein, pct: proteinPct, color: colors.macroProtein },
+      { key: "c", label: t("macro.carbs"), value: aggregates.totalCarbsGrams, target: targetCarbs, pct: carbsPct, color: colors.macroCarbs },
+      { key: "f", label: t("macro.fat"), value: aggregates.totalFatGrams, target: targetFat, pct: fatPct, color: colors.macroFat },
     ];
 
     return (
       <Surface>
         <CardHead
-          title="Energi & makro"
-          caption="Komposisi kalori dari makanan hari ini"
+          title={t("home.energyMacros")}
+          caption={
+            isViewingToday
+              ? t("home.energyCaptionToday")
+              : t("home.energyCaptionDate", { date: selectedDateLabel })
+          }
           right={
-            <RingButton accessibilityLabel="Buka tren nutrisi" onPress={() => router.push("/(app)/analytics")} />
+            <RingButton
+              accessibilityLabel={t("home.openTrendsA11y")}
+              onPress={() => router.push("/(app)/analytics")}
+            />
           }
         />
 
@@ -635,12 +600,15 @@ export default function HomeScreen() {
             size={128}
             strokeWidth={13}
             total={targetCalories}
-            trackColor={MACRO.track}
-            accessibilityLabel={`${fmt(aggregates.totalConsumed)} dari ${fmt(targetCalories)} kalori`}
+            trackColor={colors.macroTrack}
+            accessibilityLabel={t("home.donutA11y", {
+              consumed: fmt(aggregates.totalConsumed),
+              target: fmt(targetCalories),
+            })}
             segments={[
-              { key: "p", value: kcalProtein, color: MACRO.protein },
-              { key: "c", value: kcalCarbs, color: MACRO.carbs },
-              { key: "f", value: kcalFat, color: MACRO.fat },
+              { key: "p", value: kcalProtein, color: colors.macroProtein },
+              { key: "c", value: kcalCarbs, color: colors.macroCarbs },
+              { key: "f", value: kcalFat, color: colors.macroFat },
             ]}
           >
             <AnimatedNumber
@@ -652,7 +620,7 @@ export default function HomeScreen() {
               style={[tnum, { letterSpacing: -0.6, lineHeight: 26 }]}
             />
             <AppText weight="medium" className="text-[10.5px] text-muted" style={tnum}>
-              dari {fmt(targetCalories)} kcal
+              {t("home.ofTargetKcal", { target: fmt(targetCalories) })}
             </AppText>
           </DonutChart>
 
@@ -673,7 +641,7 @@ export default function HomeScreen() {
                     </AppText>
                   </AppText>
                 </View>
-                <ProgressBar progress={m.pct} color={m.color} backgroundColor={MACRO.track} height={5} />
+                <ProgressBar progress={m.pct} color={m.color} backgroundColor={colors.macroTrack} height={5} />
               </View>
             ))}
           </View>
@@ -681,10 +649,14 @@ export default function HomeScreen() {
 
         <View className="flex-row items-center justify-between mt-4 pt-3 border-t border-line">
           <AppText weight="medium" className="text-[12.5px] text-muted" style={tnum}>
-            {progressPercent}% target tercapai
+            {t("home.targetReached", { pct: progressPercent })}
           </AppText>
           <StatusPill
-            label={isOver ? `Lewat ${fmt(Math.abs(aggregates.remainingCalories))} kcal` : `Sisa ${fmt(remaining)} kcal`}
+            label={
+              isOver
+                ? t("home.overKcal", { kcal: fmt(Math.abs(aggregates.remainingCalories)) })
+                : t("home.remainingKcal", { kcal: fmt(remaining) })
+            }
             tone={isOver ? "warn" : "accent"}
             dot={false}
           />
@@ -707,19 +679,22 @@ export default function HomeScreen() {
     return (
       <Surface>
         <CardHead
-          title={isViewingToday ? "Jurnal hari ini" : "Riwayat jurnal"}
+          title={isViewingToday ? t("home.journalToday") : t("home.journalHistory")}
           caption={
             isViewingToday
               ? aggregates.entryCount === 0
-                ? "Pilih waktu makan untuk mulai mencatat"
-                : `${aggregates.entryCount} menu tercatat hari ini`
+                ? t("home.journalEmptyToday")
+                : t("home.journalCountToday", { count: aggregates.entryCount })
               : aggregates.entryCount === 0
-              ? `Tidak ada catatan pada ${selectedDateLabel}`
-              : `${aggregates.entryCount} menu tercatat pada ${selectedDateLabel}`
+              ? t("home.journalEmptyDate", { date: selectedDateLabel })
+              : t("home.journalCountDate", {
+                  count: aggregates.entryCount,
+                  date: selectedDateLabel,
+                })
           }
           right={
             <RingButton
-              accessibilityLabel="Lihat semua menu"
+              accessibilityLabel={t("home.viewAllMealsA11y")}
               onPress={() => router.push("/(app)/(tabs)/meals")}
             />
           }
@@ -730,8 +705,13 @@ export default function HomeScreen() {
           className={`mb-3.5 p-2 rounded-[16px] border flex-row items-center justify-between gap-2 flex-wrap ${
             isViewingToday
               ? "bg-card-2 border-line"
-              : "bg-warn-soft border-[#f3dfb8]"
+              : "bg-warn-soft"
           }`}
+          style={
+            isViewingToday
+              ? undefined
+              : { borderColor: isDark ? colors.categories.breakfast.border : "#f3dfb8" }
+          }
         >
           <View className="flex-row items-center gap-1.5 flex-1 min-w-[180px]">
             <PressableScale
@@ -740,26 +720,26 @@ export default function HomeScreen() {
               hitSlop={4}
               className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center flex-shrink-0"
               accessibilityRole="button"
-              accessibilityLabel="Lihat jurnal hari sebelumnya"
+              accessibilityLabel={t("home.prevDayJournalA11y")}
             >
-              <LineIcon name="arrowLeft" size={16} color="#121a16" />
+              <LineIcon name="arrowLeft" size={16} color={colors.primaryText} />
             </PressableScale>
 
             <View className="flex-1 min-w-0 px-2">
               <AppText
                 weight="bold"
                 className={`text-[13px] ${
-                  isViewingToday ? "text-ink" : "text-[#8f4e00]"
+                  isViewingToday ? "text-ink" : "text-warn"
                 }`}
                 style={tnum}
               >
                 {isViewingToday
-                  ? `Hari ini · ${selectedDateLabel}`
-                  : `Riwayat · ${selectedDateLabel}`}
+                  ? t("home.todayChip", { date: selectedDateLabel })
+                  : t("home.historyChip", { date: selectedDateLabel })}
               </AppText>
               {!isViewingToday && (
-                <AppText weight="medium" className="text-[11px] text-[#8f4e00]">
-                  Bukan hari ini · catatan tanggal lampau
+                <AppText weight="medium" className="text-[11px] text-warn">
+                  {t("home.pastDateNote")}
                 </AppText>
               )}
             </View>
@@ -777,9 +757,9 @@ export default function HomeScreen() {
                 selectedDate >= todayDate ? "opacity-40" : ""
               }`}
               accessibilityRole="button"
-              accessibilityLabel="Lihat jurnal hari berikutnya"
+              accessibilityLabel={t("home.nextDayJournalA11y")}
             >
-              <LineIcon name="chevronRight" size={16} color="#121a16" />
+              <LineIcon name="chevronRight" size={16} color={colors.primaryText} />
             </PressableScale>
           </View>
 
@@ -789,10 +769,10 @@ export default function HomeScreen() {
               pressedScale={0.95}
               className="min-h-[44px] px-3.5 rounded-full bg-primary items-center justify-center flex-shrink-0"
               accessibilityRole="button"
-              accessibilityLabel="Kembali ke jurnal hari ini"
+              accessibilityLabel={t("home.backToTodayA11y")}
             >
-              <AppText weight="semibold" className="text-[12px] text-white">
-                Hari ini
+              <AppText weight="semibold" className="text-[12px] text-on-primary">
+                {t("home.today")}
               </AppText>
             </PressableScale>
           )}
@@ -800,93 +780,109 @@ export default function HomeScreen() {
 
         {/* Undo Banner for Delete or Day Reset */}
         {lastUndoAction && (
-          <View className="mb-3 p-3 rounded-[16px] bg-block-ink flex-row items-center justify-between gap-2.5">
-            <AppText weight="medium" numberOfLines={2} className="text-xs text-white flex-1">
+          <View className="mb-3 p-3 rounded-[16px] bg-selected flex-row items-center justify-between gap-2.5">
+            <AppText weight="medium" numberOfLines={2} className="text-xs text-primary-dark flex-1">
               {lastUndoAction.label}
             </AppText>
             <View className="flex-row items-center gap-2">
               <PressableScale
-                onPress={() => void undoLastAction()}
+                onPress={() => void undoLastAction().catch(reportJournalError)}
                 className="min-h-[44px] px-3.5 rounded-full bg-primary items-center justify-center"
                 accessibilityRole="button"
-                accessibilityLabel="Urungkan penghapusan jurnal"
+                accessibilityLabel={t("home.undoA11y")}
               >
-                <AppText weight="bold" className="text-xs text-white">
-                  Urungkan
+                <AppText weight="bold" className="text-xs text-on-primary">
+                  {t("home.undo")}
                 </AppText>
               </PressableScale>
               <PressableScale
                 onPress={dismissUndo}
                 className="w-11 h-11 rounded-full items-center justify-center"
                 accessibilityRole="button"
-                accessibilityLabel="Tutup pesan urungkan"
+                accessibilityLabel={t("home.dismissUndoA11y")}
               >
-                <LineIcon name="close" size={16} color="#ffffff" />
+                <LineIcon name="close" size={16} color={colors.primaryText} />
               </PressableScale>
             </View>
           </View>
         )}
 
         <View className="gap-2.5">
+          <FoodPostLinks />
           {slotRows.map((row, rowIdx) => (
             <View key={rowIdx} className="flex-row gap-2.5">
               {row.map((slot) => {
                 const has = slot.entries.length > 0;
+                const recent = slot.entries[slot.entries.length - 1];
+                const recentPhoto = postedMealId(recent?.mealId);
                 return (
                   <View key={slot.id} className="flex-1 min-w-0">
-                    <PressableScale
+                    <MealPressable
                       onPress={() => handleOpenSlotLog(slot.id, slot.label, slot.legacyIcon)}
                       pressedScale={0.98}
-                      className="rounded-[18px] overflow-hidden border"
-                      style={
-                        {
-                          backgroundColor: slot.accentBg,
-                          borderColor: slot.accentBorder,
-                        } as ViewStyle
-                      }
+                      className="grow rounded-[18px] overflow-hidden"
+                      style={{ backgroundColor: slot.accentBg }}
                       accessibilityRole="button"
-                      accessibilityLabel={`${slot.label}, ${slot.totalCalories} kalori`}
+                      accessibilityLabel={t("home.slot.a11y", {
+                        label: slot.label,
+                        calories: slot.totalCalories,
+                      })}
                     >
                       <View className="w-full h-[64px] bg-card-2 relative overflow-hidden">
-                        <Image
-                          source={slot.illustration}
-                          style={{ width: "100%", height: "100%" }}
-                          resizeMode="cover"
-                        />
+                        {recentPhoto ? <FoodPostPhoto id={recentPhoto} title={recent.title} /> : (
+                          <Image
+                            source={slot.illustration}
+                            style={FULL_IMAGE_STYLE}
+                            resizeMode="cover"
+                            fadeDuration={ANDROID_ZERO_FADE}
+                          />
+                        )}
                         <View
                           className="absolute top-2 left-2 w-6 h-6 rounded-full items-center justify-center"
-                          style={{ backgroundColor: "rgba(255, 255, 255, 0.92)" }}
+                          style={{
+                            backgroundColor: isDark
+                              ? "rgba(29, 36, 33, 0.88)"
+                              : "rgba(255, 255, 255, 0.92)",
+                          }}
                         >
-                          <LineIcon name={slot.icon} size={13} color="#121a16" />
+                          <LineIcon name={slot.icon} size={13} color={colors.primaryText} />
                         </View>
                         {has && (
                           <View
                             className="absolute top-2 right-2 px-2 py-0.5 rounded-full"
-                            style={{ backgroundColor: "rgba(18, 26, 22, 0.8)" }}
+                            style={{
+                              backgroundColor: isDark
+                                ? "rgba(29, 36, 33, 0.92)"
+                                : "rgba(251, 253, 252, 0.96)",
+                            }}
                           >
                             <AppText
                               weight="semibold"
-                              className="text-[10px] text-white"
+                              className="text-[10px] text-primary-dark"
                               style={tnum}
                             >
-                              {slot.entries.length} menu
+                              {t("home.menuCountShort", { count: slot.entries.length })}
                             </AppText>
                           </View>
                         )}
                       </View>
 
-                      <View className="px-3 py-2.5 flex-row items-center justify-between gap-2">
+                      <View
+                        className={`grow py-2.5 flex-row items-center justify-between ${
+                          isUltraCompact ? "px-1.5 gap-1" : compactMealCards ? "px-2 gap-1" : "px-3 gap-2"
+                        }`}
+                      >
                         <View className="flex-1 min-w-0">
                           <AppText
                             weight="semibold"
-                            numberOfLines={1}
-                            className="text-[13.5px] text-ink leading-[17px]"
+                            numberOfLines={2}
+                            className={`text-ink leading-[17px] ${isUltraCompact ? "text-[12px]" : "text-[13.5px]"}`}
                           >
                             {slot.label}
                           </AppText>
                           <AppText
                             weight="medium"
-                            numberOfLines={1}
+                            numberOfLines={2}
                             className="text-[11.5px] text-muted mt-0.5"
                             style={tnum}
                           >
@@ -895,38 +891,36 @@ export default function HomeScreen() {
                         </View>
 
                         <View
-                          className="w-8 h-8 rounded-full items-center justify-center flex-shrink-0"
-                          style={{ backgroundColor: Colors.primary.DEFAULT }}
+                          className={`rounded-full items-center justify-center flex-shrink-0 ${
+                            compactMealCards ? "w-[26px] h-[26px]" : "w-8 h-8"
+                          }`}
+                          style={{ backgroundColor: colors.primary }}
                         >
-                          <LineIcon name="plus" size={15} color="#ffffff" strokeWidth={2.4} />
+                          <LineIcon name="plus" size={15} color={colors.onPrimary} strokeWidth={2.4} />
                         </View>
                       </View>
-                    </PressableScale>
+                    </MealPressable>
                   </View>
                 );
               })}
             </View>
           ))}
 
-          {/* 5th Illustrated Card: Minuman */}
-          <PressableScale
-            onPress={() => handleOpenSlotLog("Drink", "Minuman segar", "Drinks")}
+          {/* 5th Illustrated Card: Drink */}
+          <MealPressable
+            onPress={() => handleOpenSlotLog("Drink", t("home.slot.drinkQuickTitle"), "Drinks")}
             pressedScale={0.985}
-            className="rounded-[18px] overflow-hidden border flex-row items-center p-2.5 pr-3"
-            style={
-              {
-                backgroundColor: "#fdf7f4",
-                borderColor: "#f1dcd3",
-              } as ViewStyle
-            }
+            className="rounded-[18px] overflow-hidden flex-row items-center p-2.5 pr-3"
+            style={{ backgroundColor: isDark ? colors.categories.drink.bg : "#fff0e8" }}
             accessibilityRole="button"
-            accessibilityLabel="Minuman"
+            accessibilityLabel={t("meal.drink")}
           >
             <View className="w-[68px] h-[52px] rounded-[12px] overflow-hidden bg-card-2 relative flex-shrink-0">
               <Image
-                source={MealIllustrations.Drinks}
-                style={{ width: "100%", height: "100%" }}
+                source={MealCategoryIllustrations.Drinks}
+                style={FULL_IMAGE_STYLE}
                 resizeMode="cover"
+                fadeDuration={ANDROID_ZERO_FADE}
               />
             </View>
 
@@ -935,48 +929,69 @@ export default function HomeScreen() {
                 weight="semibold"
                 className="text-[14px] text-ink leading-[18px]"
               >
-                Minuman & Smoothies
+                {t("home.slot.drink")}
               </AppText>
               <AppText
                 weight="medium"
-                numberOfLines={1}
+                numberOfLines={2}
                 className="text-[12px] text-muted mt-0.5"
                 style={tnum}
               >
                 {drinkCalories > 0
-                  ? `${fmt(drinkCalories)} kcal tercatat (${drinkEntries.length} gelas)`
-                  : "Air, jus, kopi, atau smoothie"}
+                  ? t("home.slot.drinkLogged", {
+                      kcal: fmt(drinkCalories),
+                      count: drinkEntries.length,
+                    })
+                  : t("home.slot.drinkSub")}
               </AppText>
             </View>
 
             <View
               className="w-8 h-8 rounded-full items-center justify-center flex-shrink-0"
-              style={{ backgroundColor: Colors.primary.DEFAULT }}
+              style={{ backgroundColor: colors.primary }}
             >
-              <LineIcon name="plus" size={15} color="#ffffff" strokeWidth={2.4} />
+              <LineIcon name="plus" size={15} color={colors.onPrimary} strokeWidth={2.4} />
             </View>
-          </PressableScale>
+          </MealPressable>
         </View>
+
+        {allEntries.length === 0 && (
+          <View className="mt-4 items-center py-3 px-2 gap-1.5">
+            <Mascot pose="bowl" size={60} />
+            <AppText weight="medium" className="text-[12.5px] text-muted text-center">
+              {isViewingToday
+                ? t("home.journalEmptyToday")
+                : t("home.journalEmptyDate", { date: selectedDateLabel })}
+            </AppText>
+          </View>
+        )}
 
         {allEntries.length > 0 && (
           <View className="mt-4">
             <View className="flex-row items-center justify-between gap-2 mb-1 flex-wrap">
               <AppText weight="semibold" className="text-[12.5px] text-muted">
-                {isViewingToday ? "Tercatat hari ini" : `Tercatat (${selectedDateLabel})`}
+                {isViewingToday
+                  ? t("home.loggedTodayLabel")
+                  : t("home.loggedDateLabel", { date: selectedDateLabel })}
               </AppText>
               <PressableScale
                 onPress={handleClearToday}
                 className="min-h-[44px] justify-center px-2"
                 accessibilityRole="button"
-                accessibilityLabel={isViewingToday ? "Kosongkan jurnal hari ini" : `Kosongkan jurnal ${selectedDateLabel}`}
+                accessibilityLabel={
+                  isViewingToday
+                    ? t("home.clearTodayTitle")
+                    : t("home.clearDateTitle", { date: selectedDateLabel })
+                }
               >
                 <AppText weight="semibold" className="text-[12px] text-bad">
-                  {isViewingToday ? "Kosongkan hari ini" : "Kosongkan tanggal ini"}
+                  {isViewingToday ? t("home.clearToday") : t("home.clearDate")}
                 </AppText>
               </PressableScale>
             </View>
             {allEntries.map(({ entry: item, slot }, i) => {
-              const matchedRecipe = MOCK_RECIPES.find(
+              const postId = postedMealId(item.mealId);
+              const matchedRecipe = recipes.find(
                 (r) => r.id === item.mealId || r.title.toLowerCase() === item.title.toLowerCase()
               );
               const photoUrl = (item as any).imageUrl || matchedRecipe?.imageUrl;
@@ -984,8 +999,8 @@ export default function HomeScreen() {
                 item.mealId === "custom-drink" ||
                 /minum|jus|smoothie|kopi|teh|susu|infused|matcha|kelapa|latte|sparkler/i.test(item.title);
               const fallbackIllustration = isDrinkEntry
-                ? MealIllustrations.Drinks
-                : getMealIllustration(slot.id);
+                ? MealLogImages.Drinks
+                : getMealLogImage(slot.id);
               return (
                 <Animated.View
                   key={item.id}
@@ -998,27 +1013,31 @@ export default function HomeScreen() {
                     onPress={() => handleOpenEditEntry(item)}
                     leading={
                       <View className="w-10 h-10 rounded-[11px] bg-card-2 overflow-hidden items-center justify-center flex-shrink-0 border border-line">
-                        <Image
-                          source={photoUrl ? { uri: photoUrl } : fallbackIllustration}
-                          style={{ width: "100%", height: "100%" }}
-                          resizeMode="cover"
-                        />
+                        {postId ? <FoodPostPhoto id={postId} title={item.title} /> : (
+                          <JournalEntryThumb photoUrl={photoUrl} fallback={fallbackIllustration} />
+                        )}
                       </View>
                     }
                     title={`${item.quantity !== 1 ? `${item.quantity}x ` : ""}${item.title}`}
-                    caption={`${slot.label} · ${item.calories} kcal · P ${Math.round((item.proteinGrams || 0) * 10) / 10}g · K ${Math.round((item.carbsGrams || 0) * 10) / 10}g · L ${Math.round((item.fatGrams || 0) * 10) / 10}g`}
+                    caption={t("home.entryCaption", {
+                      slot: slot.label,
+                      calories: item.calories,
+                      p: Math.round((item.proteinGrams || 0) * 10) / 10,
+                      c: Math.round((item.carbsGrams || 0) * 10) / 10,
+                      f: Math.round((item.fatGrams || 0) * 10) / 10,
+                    })}
                     trailing={
                       <View className="flex-row items-center gap-3">
                         <RingButton
                           icon="edit"
                           size="sm"
-                          accessibilityLabel={`Edit ${item.title}`}
+                          accessibilityLabel={t("home.editEntryA11y", { title: item.title })}
                           onPress={() => handleOpenEditEntry(item)}
                         />
                         <RingButton
                           icon="close"
                           size="sm"
-                          accessibilityLabel={`Hapus ${item.title}`}
+                          accessibilityLabel={t("home.deleteEntryA11y", { title: item.title })}
                           onPress={() => handleDeleteEntry(item.id, item.title)}
                         />
                       </View>
@@ -1040,12 +1059,16 @@ export default function HomeScreen() {
     return (
       <Surface>
         <CardHead
-          title="Ringkasan 7 hari"
-          caption={`${weeklyDigest.startDate} – ${weeklyDigest.endDate}`}
+          title={t("home.weeklyTitle")}
+          caption={formatShortDateRange(weeklyDigest.startDate, weeklyDigest.endDate, language)}
           right={
             <StatusPill
               tone={hasLogged ? "good" : "plain"}
-              label={hasLogged ? `${weeklyDigest.loggedDaysCount}/7 hari aktif` : "Belum ada catatan"}
+              label={
+                hasLogged
+                  ? t("home.weeklyActiveDays", { count: weeklyDigest.loggedDaysCount })
+                  : t("home.weeklyNoEntries")
+              }
               dot={false}
             />
           }
@@ -1053,13 +1076,13 @@ export default function HomeScreen() {
 
         {!hasLogged ? (
           <AppText weight="medium" className="text-[12.5px] text-muted leading-5">
-            Belum ada data minggu ini.
+            {t("home.weeklyEmpty")}
           </AppText>
         ) : (
           <View className="flex-row flex-wrap gap-2.5">
             <View className="flex-1 min-w-[110px] bg-card-2 border border-line rounded-[15px] p-3">
               <AppText weight="medium" className="text-[11px] text-muted">
-                Rata-rata kalori
+                {t("home.avgCalories")}
               </AppText>
               <AppText weight="bold" className="text-[17px] text-ink mt-0.5" style={tnum}>
                 {fmt(weeklyDigest.averageDailyCalories)}{" "}
@@ -1070,21 +1093,21 @@ export default function HomeScreen() {
             </View>
             <View className="flex-1 min-w-[110px] bg-card-2 border border-line rounded-[15px] p-3">
               <AppText weight="medium" className="text-[11px] text-muted">
-                Rata-rata protein
+                {t("home.avgProtein")}
               </AppText>
               <AppText weight="bold" className="text-[17px] text-primary-text mt-0.5" style={tnum}>
                 {weeklyDigest.averageProteinGrams}g{" "}
                 <AppText weight="medium" className="text-[11px] text-muted">
-                  / hari
+                  {t("home.perDayUnit")}
                 </AppText>
               </AppText>
             </View>
             <View className="flex-1 min-w-[110px] bg-card-2 border border-line rounded-[15px] p-3">
               <AppText weight="medium" className="text-[11px] text-muted">
-                Rentetan catat
+                {t("home.loggingStreak")}
               </AppText>
               <AppText weight="bold" className="text-[17px] text-ink mt-0.5" style={tnum}>
-                {weeklyDigest.currentStreakDays} hari
+                {t("home.streakDays", { count: weeklyDigest.currentStreakDays })}
               </AppText>
             </View>
           </View>
@@ -1096,23 +1119,23 @@ export default function HomeScreen() {
   /* ------------------------------------------------------------ Planning */
   const renderPlanning = () => {
     const rows = [
-      { title: "Asisten AI", caption: "Tanya soal makanan", icon: "heart" as const, premiumBadge: false, onPress: () => router.push("/(app)/assistant") },
+      { title: t("home.planAiTitle"), caption: t("home.planAiCaption"), icon: "heart" as const, premiumBadge: false, onPress: () => router.push("/(app)/assistant") },
       {
-        title: "Rencana makan 7 hari",
-        caption: "Sesuai target dan anggaran",
+        title: t("home.planPlannerTitle"),
+        caption: t("home.planPlannerCaption"),
         icon: "calendar" as const,
         premiumBadge: !isPremium,
         onPress: () => router.push("/(app)/meal-planner"),
       },
       {
-        title: "Analitik nutrisi",
-        caption: "Berat badan dan tren kalori",
+        title: t("home.planAnalyticsTitle"),
+        caption: t("home.planAnalyticsCaption"),
         icon: "chart" as const,
         premiumBadge: false,
         onPress: () => router.push("/(app)/analytics"),
       },
       {
-        title: "Artikel & panduan sehat",
+        title: t("home.planArticlesTitle"),
         icon: "book" as const,
         premiumBadge: false,
         onPress: () => router.push("/(app)/community"),
@@ -1132,7 +1155,7 @@ export default function HomeScreen() {
             trailing={
               <View className="flex-row items-center gap-2">
                 {row.premiumBadge && <StatusPill label="Premium" tone="warn" dot={false} />}
-                <LineIcon name="chevronRight" size={18} color="#7d8781" />
+                <LineIcon name="chevronRight" size={18} color={colors.iconMuted} />
               </View>
             }
           />
@@ -1142,14 +1165,14 @@ export default function HomeScreen() {
   };
 
   /* --------------------------------------------------------- Inspiration */
-  const renderInspiration = () => (
+  const renderInspiration = () => suggestions.length === 0 ? null : (
     <View>
       <View className="flex-row items-center justify-between mb-3">
         <AppText weight="semibold" className="text-[18px] text-ink" style={{ letterSpacing: -0.2 }}>
-          Inspirasi menu
+          {t("home.inspirationTitle")}
         </AppText>
         <RingButton
-          accessibilityLabel="Semua resep"
+          accessibilityLabel={t("home.allRecipesA11y")}
           onPress={() => router.push("/(app)/(tabs)/recipes")}
         />
       </View>
@@ -1161,7 +1184,7 @@ export default function HomeScreen() {
         snapToInterval={hasDesktopNav ? undefined : 222}
         {...horizontalScrollTouchProps}
       >
-        {MOCK_RECIPES.slice(0, 8).map((meal) => (
+        {suggestions.map((meal) => (
           <View key={meal.id} className="w-[210px]">
             <MealCard
               title={meal.title}
@@ -1171,6 +1194,9 @@ export default function HomeScreen() {
               prepTimeMinutes={meal.prepTimeMinutes}
               estimatedCostIdr={meal.estimatedCostIdr}
               imageUrl={meal.imageUrl}
+              communityPostId={meal.communityPostId}
+              ratingAverage={meal.ratingAverage}
+              ratingCount={meal.ratingCount}
               isFavorite={favoriteIdSet.has(meal.id)}
               onToggleFavorite={() => void toggleFavorite(meal)}
               showLogButton
@@ -1197,9 +1223,37 @@ export default function HomeScreen() {
       <ScrollView
         className="flex-1"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshingHome}
+            onRefresh={() => void handleRefreshHome()}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
         contentContainerStyle={{ paddingTop: hasDesktopNav ? 8 : 16, paddingBottom: hasDesktopNav ? 56 : 120 }}
       >
         <FadeInView index={0}>{head}</FadeInView>
+
+        {storageError && (
+          <Surface className="gap-2 mb-3">
+            <AppText accessibilityRole="alert" className="text-bad">
+              {t("home.storageError")}
+            </AppText>
+            <PillButton
+              label={retryingJournal ? t("home.reloadingJournal") : t("home.reloadJournal")}
+              disabled={retryingJournal}
+              onPress={async () => {
+                setRetryingJournal(true);
+                try {
+                  await useJournalStore.getState().retryHydration();
+                } finally {
+                  setRetryingJournal(false);
+                }
+              }}
+            />
+          </Surface>
+        )}
 
         {adaptiveInsight && (
           <FadeInView index={1} className="mb-3.5">
@@ -1244,23 +1298,29 @@ export default function HomeScreen() {
         onClose={() => !isSavingEdit && setEditingEntry(null)}
         dismissible={!isSavingEdit}
         variant="sheet"
-        accessibilityLabel="Edit catatan makan"
+        accessibilityLabel={t("home.editModalTitle")}
         contentClassName="w-full max-w-md bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          className="w-full"
-        >
+        <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
           {editingEntry && (
-            <View className="w-full p-5 pt-2">
+            <ScrollView
+              style={{ flexShrink: 1, minHeight: 0 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{
+                paddingHorizontal: 20,
+                paddingTop: 8,
+                paddingBottom: Platform.OS === "web" ? 20 : Math.max(insets.bottom, 20),
+              }}
+            >
               <CardHead
-                title="Edit catatan makan"
-                caption="Ubah nama menu atau takaran porsi"
+                title={t("home.editModalTitle")}
+                caption={t("home.editModalCaption")}
                 right={
                   <RingButton
                     icon="close"
                     onPress={() => !isSavingEdit && setEditingEntry(null)}
-                    accessibilityLabel="Tutup"
+                    accessibilityLabel={t("common.close")}
                   />
                 }
               />
@@ -1268,37 +1328,39 @@ export default function HomeScreen() {
               <View className="gap-3.5">
                 <View>
                   <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                    Nama menu
+                    {t("home.foodNameLabel")}
                   </AppText>
                   <TextInput
                     value={editTitle}
                     onChangeText={setEditTitle}
-                    placeholder="Nama makanan"
+                    placeholder={t("home.foodNamePlaceholder")}
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
                     className="h-11 px-3.5 rounded-[14px] bg-card-2 border border-line text-ink text-sm"
                     style={{ fontFamily: "Urbanist-SemiBold" }}
                   />
                 </View>
 
-                <View className="flex-row items-center justify-between rounded-[16px] bg-card-2 border border-line px-3.5 py-2.5">
-                  <View>
+                <View className="flex-row items-center justify-between rounded-[16px] bg-card-2 border border-line px-3.5 py-2.5 gap-2">
+                  <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-[13.5px] text-ink">
-                      Jumlah porsi
+                      {t("home.servingsLabel")}
                     </AppText>
                     <AppText weight="bold" className="text-xs text-primary-text mt-0.5" style={tnum}>
-                      Total {editPreviewCalories} kcal
+                      {t("home.totalKcalPreview", { kcal: editPreviewCalories })}
                     </AppText>
                   </View>
 
-                  <View className="flex-row items-center gap-2">
+                  <View className="flex-row items-center gap-2 flex-shrink-0">
                     <PressableScale
                       onPress={() =>
                         setEditQuantity((q) => Math.max(0.25, Math.round((q - 0.25) * 100) / 100))
                       }
                       className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                       accessibilityRole="button"
-                      accessibilityLabel="Kurangi porsi 0.25"
+                      accessibilityLabel={t("home.decreaseServingA11y")}
                     >
-                      <LineIcon name="minus" size={15} color="#121a16" />
+                      <LineIcon name="minus" size={15} color={colors.primaryText} />
                     </PressableScale>
                     <AppText weight="bold" className="text-[15px] text-ink min-w-[46px] text-center" style={tnum}>
                       {editQuantity}x
@@ -1309,33 +1371,33 @@ export default function HomeScreen() {
                       }
                       className="w-11 h-11 rounded-full bg-card border border-line items-center justify-center"
                       accessibilityRole="button"
-                      accessibilityLabel="Tambah porsi 0.25"
+                      accessibilityLabel={t("home.increaseServingA11y")}
                     >
-                      <LineIcon name="plus" size={15} color="#121a16" />
+                      <LineIcon name="plus" size={15} color={colors.primaryText} />
                     </PressableScale>
                   </View>
                 </View>
 
                 <View className="flex-row gap-2.5 pt-1">
                   <PillButton
-                    label="Batal"
+                    label={t("common.cancel")}
                     onPress={() => setEditingEntry(null)}
                     disabled={isSavingEdit}
                     className="flex-1"
                   />
                   <PillButton
-                    label={isSavingEdit ? "Menyimpan..." : "Simpan Perubahan"}
+                    label={isSavingEdit ? t("common.saving") : t("common.save")}
                     variant="primary"
-                    icon="check"
                     onPress={() => void handleSaveEditEntry()}
                     disabled={isSavingEdit || !editTitle.trim()}
                     className="flex-1"
+                    accessibilityLabel={t("home.saveEditA11y")}
                   />
                 </View>
               </View>
-            </View>
+            </ScrollView>
           )}
-        </KeyboardAvoidingView>
+        </View>
       </ModalSheet>
     </ScreenWrapper>
   );

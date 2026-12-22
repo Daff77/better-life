@@ -1,6 +1,19 @@
 import { formatLocalDateKey } from "@better-life/shared";
 import { DailyJournal, JournalCategory } from "@/lib/schemas";
 import { MealReminderSlot } from "@/stores/useReminderStore";
+import { getCurrentLanguage, type AppLanguage } from "@/lib/i18n";
+
+const SLOT_LABELS_EN: Record<MealReminderSlot["id"], string> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  snack: "Afternoon Snack",
+  dinner: "Dinner",
+};
+
+function resolveSlotLabel(slot: MealReminderSlot, isEn: boolean): string {
+  if (!isEn) return slot.label;
+  return SLOT_LABELS_EN[slot.id] ?? slot.label;
+}
 
 export interface AdaptiveReminderInsight {
   kind: "due_slot" | "habit_shift" | "evening_catchup" | "on_track";
@@ -40,8 +53,11 @@ export function computeAdaptiveReminderInsight(params: {
   mealSlots: MealReminderSlot[];
   masterEnabled: boolean;
   now?: Date;
+  language?: AppLanguage;
 }): AdaptiveReminderInsight | null {
   const { journals, mealSlots, masterEnabled } = params;
+  const activeLang = params.language ?? getCurrentLanguage();
+  const isEn = activeLang === "en";
   const now = params.now ?? new Date();
   const todayKey = formatLocalDateKey(now);
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -68,13 +84,16 @@ export function computeAdaptiveReminderInsight(params: {
 
     if (enabledDueSlots.length > 0) {
       const due = enabledDueSlots[0];
+      const slotLabel = resolveSlotLabel(due.slot, isEn);
       return {
         kind: "due_slot",
-        title: `${due.slot.label} belum tercatat`,
-        message: `Jadwal ${due.slot.label.toLowerCase()} Anda pukul ${due.slot.time} WIB. Catat sekarang agar ringkasan kalori hari ini tetap akurat.`,
+        title: isEn ? `${slotLabel} not logged yet` : `${slotLabel} belum tercatat`,
+        message: isEn
+          ? `Your ${slotLabel.toLowerCase()} window was ${due.slot.time}. Log it now to keep today's calorie summary accurate.`
+          : `Jadwal ${slotLabel.toLowerCase()} Anda pukul ${due.slot.time}. Catat sekarang agar ringkasan kalori hari ini tetap akurat.`,
         slotId: due.slot.id,
         journalCategory: due.category,
-        actionLabel: `Catat ${due.slot.label}`,
+        actionLabel: isEn ? `Log ${slotLabel}` : `Catat ${slotLabel}`,
       };
     }
   }
@@ -83,13 +102,16 @@ export function computeAdaptiveReminderInsight(params: {
   if (currentMinutes >= 19 * 60 + 30 && todayEntries.length <= 1) {
     return {
       kind: "evening_catchup",
-      title: "Lengkapi jurnal sebelum istirahat",
-      message:
-        todayEntries.length === 0
-          ? "Belum ada catatan makanan hari ini. Catat menu utama Anda agar tren mingguan tidak kosong."
-          : "Baru 1 waktu makan tercatat hari ini. Tambahkan menu siang atau malam Anda.",
+      title: isEn ? "Complete your log before resting" : "Lengkapi jurnal sebelum istirahat",
+      message: isEn
+        ? todayEntries.length === 0
+          ? "No meals logged today yet. Record your main meals so your weekly trend stays complete."
+          : "Only 1 meal logged today. Add your lunch or dinner entry."
+        : todayEntries.length === 0
+        ? "Belum ada catatan makanan hari ini. Catat menu utama Anda agar tren mingguan tidak kosong."
+        : "Baru 1 waktu makan tercatat hari ini. Tambahkan menu siang atau malam Anda.",
       journalCategory: todayEntries.length === 0 ? "Lunch" : "Dinner",
-      actionLabel: "Lengkapi Jurnal",
+      actionLabel: isEn ? "Complete Journal" : "Lengkapi Jurnal",
     };
   }
 
@@ -128,14 +150,17 @@ export function computeAdaptiveReminderInsight(params: {
     if (diff >= 45) {
       const suggestedTime = formatMinutesAsHHMM(avgMin);
       if (suggestedTime !== slot.time) {
+        const slotLabel = resolveSlotLabel(slot, isEn);
         return {
           kind: "habit_shift",
-          title: `Saran waktu adaptif: ${slot.label}`,
-          message: `Dari ${samples.length} pencatatan terakhir, Anda rata-rata mencatat ${slot.label.toLowerCase()} sekitar pukul ${suggestedTime} WIB (jadwal saat ini ${slot.time} WIB).`,
+          title: isEn ? `Adaptive time suggestion: ${slotLabel}` : `Saran waktu adaptif: ${slotLabel}`,
+          message: isEn
+            ? `Across your last ${samples.length} entries, you typically log ${slotLabel.toLowerCase()} around ${suggestedTime} (currently ${slot.time}).`
+            : `Dari ${samples.length} pencatatan terakhir, Anda rata-rata mencatat ${slotLabel.toLowerCase()} sekitar pukul ${suggestedTime} (jadwal saat ini ${slot.time}).`,
           slotId: slot.id,
           journalCategory: SLOT_TO_CATEGORY[slot.id],
           suggestedTime,
-          actionLabel: `Ubah ke ${suggestedTime}`,
+          actionLabel: isEn ? `Change to ${suggestedTime}` : `Ubah ke ${suggestedTime}`,
         };
       }
     }
@@ -148,8 +173,10 @@ export function computeAdaptiveReminderInsight(params: {
   if (dueEnabledCount > 0 && todayEntries.length >= dueEnabledCount) {
     return {
       kind: "on_track",
-      title: "Pencatatan hari ini tepat jadwal",
-      message: `${todayEntries.length} catatan makan telah tersimpan sesuai jadwal pengingat aktif Anda.`,
+      title: isEn ? "Today's logs are right on schedule" : "Pencatatan hari ini tepat jadwal",
+      message: isEn
+        ? `${todayEntries.length} meal logs saved matching your active reminders.`
+        : `${todayEntries.length} catatan makan telah tersimpan sesuai jadwal pengingat aktif Anda.`,
     };
   }
 

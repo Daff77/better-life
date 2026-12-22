@@ -1,16 +1,43 @@
-import { fetchApi } from "@/lib/api/transport";
+import { fetchApi, isBrowserSession } from "@/lib/api/transport";
 import { create } from "zustand";
 import { AuthUser, AuthUserSchema } from "@/lib/schemas";
 import { sessionStorage } from "@/lib/sessionStorage";
 import { API_BASE_URL } from "@/lib/api/config";
 import { activateAccount } from "@/lib/accountLifecycle";
 import { accountRevision } from "@/lib/accountScope";
+import { wipeLocalAccountData } from "@/lib/accountDeletion";
 import { flushAllBackgroundSync, initBackgroundSyncListeners } from "@/lib/backgroundSync";
 import {
   isJwtTokenExpired,
   registerUnauthorizedSessionHandler,
 } from "@/lib/authToken";
 import { calculatePersonalizedPlan } from "@/lib/nutritionDomain";
+import { t } from "@/lib/i18n";
+
+export interface DeleteAccountResult {
+  success: boolean;
+  error?: string;
+  code?: string;
+  deletedAt?: string;
+  message?: string;
+  retainedData?: string[];
+  subscriptionNotice?: string;
+  timeframe?: string;
+}
+
+function buildAuthUser(raw: any): AuthUser {
+  return {
+    id: raw?.id,
+    name: String(raw?.name || "").trim(),
+    email: String(raw?.email || "").trim().toLowerCase(),
+    phone: raw?.phone ? String(raw.phone) : undefined,
+    photoUrl: typeof raw?.photoUrl === "string" && raw.photoUrl ? raw.photoUrl : undefined,
+    hasPassword: typeof raw?.hasPassword === "boolean" ? raw.hasPassword : undefined,
+    googleLinked: typeof raw?.googleLinked === "boolean" ? raw.googleLinked : undefined,
+    isModerator: typeof raw?.isModerator === "boolean" ? raw.isModerator : undefined,
+    isAuthenticated: true,
+  };
+}
 
 interface AuthState {
   user: AuthUser | null;
@@ -36,6 +63,17 @@ interface AuthState {
   }) => Promise<{ success: boolean; error?: string }>;
   requestEmailVerification: (email: string) => Promise<{ success: boolean; error?: string }>;
   logout: (options?: { reason?: string }) => Promise<void>;
+  updateProfileIdentity: (patch: {
+    name?: string;
+    phone?: string;
+    photoUrl?: string | null;
+  }) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
+  deleteAccount: (payload: {
+    confirmation: string;
+    password?: string;
+    confirmEmail?: string;
+    googleIdToken?: string;
+  }) => Promise<DeleteAccountResult>;
   clearSessionNotice: () => void;
   setOnboardingCompleted: (completed: boolean) => Promise<void>;
   updateUser: (data: Partial<AuthUser>) => void;
@@ -124,9 +162,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   initializeAuth: async () => {
     initBackgroundSyncListeners();
+    const startRev = accountRevision();
     try {
-      await sessionStorage.sanitizeLegacyStorage();
-      const session = await sessionStorage.getSession();
+      const [, session] = await Promise.all([
+        sessionStorage.sanitizeLegacyStorage(),
+        sessionStorage.getSession(),
+      ]);
+      if (startRev !== accountRevision()) return;
 
       if (
         !session ||
@@ -134,7 +176,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         !session.user ||
         !session.token
       ) {
-        await sessionStorage.clearSession();
+        if (session || isBrowserSession()) {
+          await sessionStorage.clearSession();
+          if (startRev !== accountRevision()) return;
+        }
         await activateAccount();
         set({
           user: null,
@@ -147,13 +192,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (isJwtTokenExpired(session.token)) {
         await sessionStorage.clearSession();
+        if (startRev !== accountRevision()) return;
         await activateAccount();
         set({
           user: null,
           isAuthenticated: false,
           onboardingCompleted: false,
           isLoading: false,
-          sessionNotice: "Sesi Anda telah kedaluwarsa. Silakan masuk kembali.",
+          sessionNotice: t("auth.err.sessionExpired"),
         });
         return;
       }
@@ -194,7 +240,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             const errBody: any = await res.json().catch(() => ({}));
             if (errBody?.error === "Unauthorized" || errBody?.error === "Not Found") {
               await get().logout({
-                reason: "Sesi Anda sudah berakhir atau tidak lagi valid. Silakan masuk kembali.",
+                reason: t("auth.err.sessionEnded"),
               });
             }
             return;
@@ -204,21 +250,31 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             const meData: any = await res.json();
             if (rev !== accountRevision()) return;
             if (meData?.user && AuthUserSchema.safeParse(meData.user).success) {
-              const verifiedUser: AuthUser = {
-                ...meData.user,
-                isAuthenticated: true,
-              };
+              const verifiedUser = buildAuthUser(meData.user);
               const resolvedOnboarding =
                 typeof meData.onboardingCompleted === "boolean"
                   ? meData.onboardingCompleted || Boolean(session.onboardingCompleted)
                   : Boolean(session.onboardingCompleted);
 
-              await sessionStorage.saveSession({
-                user: verifiedUser,
-                isAuthenticated: true,
-                onboardingCompleted: resolvedOnboarding,
-                token: session.token,
-              });
+              await Promise.all([
+                sessionStorage.saveAccountMeta({
+                  id: String(verifiedUser.id || ""),
+                  name: verifiedUser.name,
+                  email: verifiedUser.email,
+                  phone: verifiedUser.phone,
+                  photoUrl: verifiedUser.photoUrl,
+                  hasPassword: verifiedUser.hasPassword,
+                  googleLinked: verifiedUser.googleLinked,
+                  isModerator: verifiedUser.isModerator,
+                  onboardingCompleted: resolvedOnboarding,
+                }),
+                sessionStorage.saveSession({
+                  user: verifiedUser,
+                  isAuthenticated: true,
+                  onboardingCompleted: resolvedOnboarding,
+                  token: session.token,
+                }),
+              ]);
 
               if (rev === accountRevision()) {
                 set({
@@ -245,10 +301,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (identifier: string, password?: string) => {
     const trimmed = identifier?.trim();
     if (!trimmed) {
-      return { success: false, error: "Masukkan email atau username Anda." };
+      return { success: false, error: t("auth.err.identifierRequired") };
     }
     if (!password) {
-      return { success: false, error: "Kata sandi wajib diisi." };
+      return { success: false, error: t("auth.err.passwordRequired") };
     }
 
     let authData: any;
@@ -268,12 +324,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (res.status === 401) {
           return {
             success: false,
-            error: "Email/username atau kata sandi tidak sesuai.",
+            error: t("auth.err.invalidCredentials"),
           };
         }
         return {
           success: false,
-          error: errBody?.message || "Login ditolak server. Periksa kembali isian Anda.",
+          error: errBody?.message || t("auth.err.loginRejected"),
         };
       }
 
@@ -281,43 +337,41 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!authData?.token || !AuthUserSchema.safeParse(authData?.user).success) {
         return {
           success: false,
-          error: "Respons server autentikasi tidak valid.",
+          error: t("auth.err.invalidAuthResponse"),
         };
       }
     } catch {
       return {
         success: false,
-        error: "Server login tidak dapat dihubungi. Periksa koneksi internet Anda.",
+        error: t("auth.err.loginNetwork"),
       };
     }
 
-    const verifiedEmail = String(authData.user.email).trim().toLowerCase();
+    const sessionUser = buildAuthUser(authData.user);
+    const verifiedEmail = sessionUser.email;
     const cachedMeta = await sessionStorage.getAccountMeta(verifiedEmail);
     const onboardingCompleted =
       Boolean(authData.onboardingCompleted) || Boolean(cachedMeta?.onboardingCompleted);
 
-    const sessionUser: AuthUser = {
-      id: authData.user.id,
-      name: authData.user.name,
-      email: verifiedEmail,
-      phone: authData.user.phone || undefined,
-      isAuthenticated: true,
-    };
-
-    await sessionStorage.saveAccountMeta({
-      id: String(authData.user.id),
-      name: authData.user.name,
-      email: verifiedEmail,
-      phone: authData.user.phone || undefined,
-      onboardingCompleted,
-    });
-
-    await sessionStorage.saveSession({
-      user: sessionUser,
-      isAuthenticated: true,
-      onboardingCompleted,
-      token: authData.token,
-    });
+    await Promise.all([
+      sessionStorage.saveAccountMeta({
+        id: String(authData.user.id),
+        name: sessionUser.name,
+        email: verifiedEmail,
+        phone: sessionUser.phone,
+        photoUrl: sessionUser.photoUrl,
+        hasPassword: sessionUser.hasPassword,
+        googleLinked: sessionUser.googleLinked,
+        isModerator: sessionUser.isModerator,
+        onboardingCompleted,
+      }),
+      sessionStorage.saveSession({
+        user: sessionUser,
+        isAuthenticated: true,
+        onboardingCompleted,
+        token: authData.token,
+      }),
+    ]);
 
     // Scope storage to this account BEFORE hydrating server profile so it writes to the right namespace
     await activateAccount(sessionUser.email);
@@ -351,7 +405,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!data.idToken) {
       return {
         success: false,
-        error: "Token Google tidak tersedia. Silakan login ulang melalui Google.",
+        error: t("auth.err.googleNoToken"),
       };
     }
 
@@ -370,12 +424,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (response.status >= 500) {
           return {
             success: false,
-            error: "Server backend belum aktif atau sedang gangguan. Pastikan backend berjalan lalu coba lagi.",
+            error: t("auth.err.googleUnavailable"),
           };
         }
         return {
           success: false,
-          error: "Identitas Google ditolak server. Silakan login ulang.",
+          error: t("auth.err.googleRejected"),
         };
       }
       verified = await response.json();
@@ -385,36 +439,36 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       return {
         success: false,
-        error: "Login Google belum dapat diverifikasi. Periksa koneksi lalu coba lagi.",
+        error: t("auth.err.googleVerifyFailed"),
       };
     }
 
-    const trimmedEmail = String(verified.user.email).trim().toLowerCase();
+    const sessionUser = buildAuthUser(verified.user);
+    const trimmedEmail = sessionUser.email;
     const existingMeta = await sessionStorage.getAccountMeta(trimmedEmail);
     const isNew = verified.isNewUser ?? !existingMeta;
     const onboardingCompleted =
       Boolean(verified.onboardingCompleted) || Boolean(existingMeta?.onboardingCompleted);
 
-    await sessionStorage.saveAccountMeta({
-      id: String(verified.user.id),
-      name: verified.user.name,
-      email: trimmedEmail,
-      phone: verified.user.phone || undefined,
-      onboardingCompleted,
-    });
-
-    const sessionUser: AuthUser = {
-      ...verified.user,
-      email: trimmedEmail,
-      isAuthenticated: true,
-    };
-
-    await sessionStorage.saveSession({
-      user: sessionUser,
-      isAuthenticated: true,
-      onboardingCompleted,
-      token: verified.token,
-    });
+    await Promise.all([
+      sessionStorage.saveAccountMeta({
+        id: String(verified.user.id),
+        name: sessionUser.name,
+        email: trimmedEmail,
+        phone: sessionUser.phone,
+        photoUrl: sessionUser.photoUrl,
+        hasPassword: sessionUser.hasPassword,
+        googleLinked: sessionUser.googleLinked,
+        isModerator: sessionUser.isModerator,
+        onboardingCompleted,
+      }),
+      sessionStorage.saveSession({
+        user: sessionUser,
+        isAuthenticated: true,
+        onboardingCompleted,
+        token: verified.token,
+      }),
+    ]);
 
     await activateAccount(sessionUser.email);
     if (verified.profile) {
@@ -448,7 +502,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       // Report the same recovery message for transport and delivery failures.
     }
-    return { success: false, error: "Kode belum dapat dikirim. Silakan coba lagi." };
+    return { success: false, error: t("auth.err.verificationSendFailed") };
   },
 
   signup: async (data: {
@@ -462,18 +516,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const trimmedName = data.name.trim();
 
     if (!trimmedName || trimmedName.length < 2) {
-      return { success: false, error: "Nama lengkap minimal 2 karakter." };
+      return { success: false, error: t("auth.err.nameMin") };
     }
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      return { success: false, error: "Format alamat email belum valid." };
+      return { success: false, error: t("auth.err.invalidEmail") };
     }
     if (!data.password || data.password.trim().length === 0 || data.password.length < 8) {
-      return { success: false, error: "Kata sandi minimal 8 karakter." };
+      return { success: false, error: t("auth.err.passwordMin") };
     }
 
     const trimmedPhone = data.phone?.trim() || "";
     if (trimmedPhone && trimmedPhone.length < 6) {
-      return { success: false, error: "Nomor telepon minimal 6 karakter bila diisi." };
+      return { success: false, error: t("auth.err.phoneMin") };
     }
 
     let resData: any;
@@ -495,12 +549,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (res.status === 409) {
           return {
             success: false,
-            error: "Email ini sudah terdaftar. Silakan masuk ke akun Anda.",
+            error: t("auth.err.emailExists"),
           };
         }
         return {
           success: false,
-          error: errBody?.message || "Pendaftaran ditolak server. Periksa kembali data Anda.",
+          error: errBody?.message || t("auth.err.signupRejected"),
         };
       }
 
@@ -508,39 +562,41 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!resData?.token || !AuthUserSchema.safeParse(resData?.user).success) {
         return {
           success: false,
-          error: "Respons pendaftaran dari server tidak valid.",
+          error: t("auth.err.invalidSignupResponse"),
         };
       }
     } catch {
       return {
         success: false,
-        error: "Server pendaftaran tidak dapat dihubungi. Periksa koneksi internet Anda.",
+        error: t("auth.err.signupNetwork"),
       };
     }
 
-    const verifiedEmail = String(resData.user.email).trim().toLowerCase();
-    const sessionUser: AuthUser = {
-      id: resData.user.id,
-      name: resData.user.name,
-      email: verifiedEmail,
+    const sessionUser = buildAuthUser({
+      ...resData.user,
       phone: resData.user.phone || data.phone?.trim() || undefined,
-      isAuthenticated: true,
-    };
-
-    await sessionStorage.saveAccountMeta({
-      id: String(resData.user.id),
-      name: sessionUser.name,
-      email: verifiedEmail,
-      phone: sessionUser.phone,
-      onboardingCompleted: false,
     });
+    const verifiedEmail = sessionUser.email;
 
-    await sessionStorage.saveSession({
-      user: sessionUser,
-      isAuthenticated: true,
-      onboardingCompleted: false,
-      token: resData.token,
-    });
+    await Promise.all([
+      sessionStorage.saveAccountMeta({
+        id: String(resData.user.id),
+        name: sessionUser.name,
+        email: verifiedEmail,
+        phone: sessionUser.phone,
+        photoUrl: sessionUser.photoUrl,
+        hasPassword: sessionUser.hasPassword,
+        googleLinked: sessionUser.googleLinked,
+        isModerator: sessionUser.isModerator,
+        onboardingCompleted: false,
+      }),
+      sessionStorage.saveSession({
+        user: sessionUser,
+        isAuthenticated: true,
+        onboardingCompleted: false,
+        token: resData.token,
+      }),
+    ]);
 
     await activateAccount(sessionUser.email);
 
@@ -575,6 +631,138 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isLoading: false,
     });
     await revoke;
+  },
+
+  updateProfileIdentity: async (patch) => {
+    const rev = accountRevision();
+    const session = await sessionStorage.getSession();
+    const current = get().user;
+    if (!session?.token || !current) {
+      return { success: false, error: t("auth.err.signInFirst") };
+    }
+
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/profile/me`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(patch),
+      });
+
+      const body: any = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.user) {
+        return {
+          success: false,
+          error: body?.message || t("auth.err.profileUpdateFailed"),
+        };
+      }
+      if (rev !== accountRevision()) {
+        return { success: false, error: t("auth.err.accountChanged") };
+      }
+
+      const nextUser = buildAuthUser({
+        ...current,
+        ...body.user,
+        photoUrl: body.user.photoUrl,
+      });
+
+      const existingMeta = await sessionStorage.getAccountMeta(nextUser.email);
+      await Promise.all([
+        sessionStorage.saveSession({
+          ...session,
+          user: nextUser,
+          isAuthenticated: true,
+          onboardingCompleted: get().onboardingCompleted,
+        }),
+        sessionStorage.saveAccountMeta({
+          id: String(nextUser.id || existingMeta?.id || ""),
+          name: nextUser.name,
+          email: nextUser.email,
+          phone: nextUser.phone,
+          photoUrl: nextUser.photoUrl,
+          hasPassword: nextUser.hasPassword,
+          googleLinked: nextUser.googleLinked,
+          isModerator: nextUser.isModerator,
+          onboardingCompleted: get().onboardingCompleted || Boolean(existingMeta?.onboardingCompleted),
+        }),
+      ]);
+
+      if (rev === accountRevision()) {
+        set({ user: nextUser });
+      }
+      return { success: true, user: nextUser };
+    } catch {
+      return {
+        success: false,
+        error: t("auth.err.serverConnect"),
+      };
+    }
+  },
+
+  deleteAccount: async (payload) => {
+    const rev = accountRevision();
+    const session = await sessionStorage.getSession();
+    const current = get().user;
+    if (!session?.token || !current) {
+      return { success: false, error: t("auth.err.noSessionForDelete") };
+    }
+
+    let res: Response;
+    let body: any = {};
+    try {
+      res = await fetchWithTimeout(`${API_BASE_URL}/auth/account`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      }, 15000);
+
+      body = await res.json().catch(() => ({}));
+    } catch {
+      return {
+        success: false,
+        error: t("auth.err.deleteNetwork"),
+      };
+    }
+
+    if (!res.ok || !body?.deleted) {
+      return {
+        success: false,
+        code: typeof body?.code === "string" ? body.code : undefined,
+        error: body?.message || t("auth.err.deleteFailed"),
+      };
+    }
+
+    if (rev !== accountRevision()) {
+      return { success: true };
+    }
+
+    try {
+      await wipeLocalAccountData(current.email, current.id);
+    } catch {
+      await sessionStorage.clearSession().catch(() => undefined);
+      await activateAccount().catch(() => undefined);
+    }
+    set({
+      user: null,
+      isAuthenticated: false,
+      onboardingCompleted: false,
+      sessionNotice: null,
+      isLoading: false,
+    });
+
+    return {
+      success: true,
+      deletedAt: body.deletedAt,
+      message: body.message,
+      retainedData: Array.isArray(body.retainedData) ? body.retainedData : undefined,
+      subscriptionNotice: typeof body.subscriptionNotice === "string" ? body.subscriptionNotice : undefined,
+      timeframe: typeof body.timeframe === "string" ? body.timeframe : undefined,
+    };
   },
 
   setOnboardingCompleted: async (completed: boolean) => {
@@ -618,14 +806,14 @@ registerUnauthorizedSessionHandler(async (expectedRevision?: number) => {
   const session = await sessionStorage.getSession();
   if (!session?.token) {
     await current.logout({
-      reason: "Sesi login Anda telah kedaluwarsa. Silakan masuk kembali.",
+      reason: t("auth.err.loginExpired"),
     });
     return;
   }
 
   if (isJwtTokenExpired(session.token)) {
     await current.logout({
-      reason: "Sesi login Anda telah kedaluwarsa. Silakan masuk kembali.",
+      reason: t("auth.err.loginExpired"),
     });
     return;
   }
@@ -649,7 +837,7 @@ registerUnauthorizedSessionHandler(async (expectedRevision?: number) => {
       const body: any = await res.json().catch(() => ({}));
       if (body?.error === "Unauthorized" || body?.error === "Not Found") {
         await useAuthStore.getState().logout({
-          reason: "Sesi login Anda telah kedaluwarsa. Silakan masuk kembali.",
+          reason: t("auth.err.loginExpired"),
         });
       }
     }

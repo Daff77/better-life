@@ -1,15 +1,15 @@
-import React, { useState, useEffect } from "react";
+import { useTheme } from "@/components/ThemeProvider";
+import React, { useMemo, useState } from "react";
+import { calculateBmi, bmiCategory } from "@/lib/bmi";
+import { ageOn } from "@better-life/shared";
 import {
   View,
   ScrollView,
-  Modal,
-  Pressable,
   TextInput,
-  StyleSheet,
   Platform,
-  KeyboardAvoidingView,
   useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
@@ -32,63 +32,65 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import {
   useOnboardingStore,
   calculatePersonalizedPlan,
-  DEFAULT_PERSONALIZATION,
 } from "@/stores/useOnboardingStore";
-import { useJournalStore, getTodayDateKey } from "@/stores/useJournalStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
-import { journalStorage } from "@/lib/journalStorage";
-import { sessionStorage } from "@/lib/sessionStorage";
-import { clearJournalSyncQueueForCurrentAccount } from "@/lib/journalSync";
-import { executeClearAllJournals } from "@/lib/journalReset";
-import { mealsApi } from "@/lib/api/mealsApi";
-import { confirmDestructive } from "@/lib/confirm";
-import {
-  exportAccountBackupJson,
-  restoreAccountBackupJson,
-} from "@/lib/accountBackup";
 import { NAV_DESKTOP_BREAKPOINT } from "@/components/layout/ResponsiveTabBar";
+import {
+  daysInBirthMonth,
+  formatBirthDate,
+  getBirthMonthOptions,
+  validateBirthDate,
+} from "@/lib/birthDate";
+import {
+  pickAvatarFromGallery,
+  takeAvatarPhotoWithCamera,
+} from "@/lib/imagePicker";
+import { formatNumber, useTranslation } from "@/lib/i18n";
 
 const GOALS = ["Eat balanced", "Lose weight", "Gain muscle"] as const;
-const GOAL_LABELS: Record<(typeof GOALS)[number], string> = {
-  "Eat balanced": "Gizi seimbang",
-  "Lose weight": "Turun berat",
-  "Gain muscle": "Tambah otot",
+const GOAL_KEYS: Record<(typeof GOALS)[number], "goals.eatBalanced" | "goals.loseWeight" | "goals.gainMuscle"> = {
+  "Eat balanced": "goals.eatBalanced",
+  "Lose weight": "goals.loseWeight",
+  "Gain muscle": "goals.gainMuscle",
 };
 
 const GENDERS = ["Female", "Male"] as const;
-const GENDER_LABELS: Record<(typeof GENDERS)[number], string> = {
-  Female: "Perempuan",
-  Male: "Laki-laki",
+const GENDER_KEYS: Record<(typeof GENDERS)[number], "gender.female" | "gender.male"> = {
+  Female: "gender.female",
+  Male: "gender.male",
 };
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { colors } = useTheme();
+  const { t, language } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { width, height: windowHeight } = useWindowDimensions();
   const hasDesktopNav = width >= NAV_DESKTOP_BREAKPOINT;
+  const pinModalFooter = windowHeight >= 620;
+  const modalBottomPadding = Platform.OS === "web" ? 20 : Math.max(insets.bottom, 16);
 
   const user = useAuthStore((state) => state.user);
+  const updateProfileIdentity = useAuthStore((state) => state.updateProfileIdentity);
   const personalization = useOnboardingStore((state) => state.personalization);
   const savePersonalization = useOnboardingStore((state) => state.savePersonalization);
-  const logout = useAuthStore((state) => state.logout);
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
-  const currentYear = new Date().getFullYear();
-  const userAge = Math.max(14, currentYear - (personalization.birthDate?.year || 2000));
+  const [bmiVisible, setBmiVisible] = useState(false);
+  const hasMeasurements = useOnboardingStore((state) => state.onboardingCompleted);
+  const userAge = ageOn(personalization.birthDate);
+  const bmi = hasMeasurements ? calculateBmi(personalization.weight, personalization.height) : null;
+  const category = bmiCategory(bmi, userAge, language);
+  const monthOptions = useMemo(() => getBirthMonthOptions(language), [language]);
+
+  const [photoModalVisible, setPhotoModalVisible] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const [editModalVisible, setEditModalVisible] = useState(false);
-  const [infoModalType, setInfoModalType] = useState<"help" | "about" | null>(null);
-  const [backupModalVisible, setBackupModalVisible] = useState(false);
-  const [backupJsonText, setBackupJsonText] = useState("");
-  const [backupBusy, setBackupBusy] = useState(false);
-  const [backupNotice, setBackupNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const [isResettingJournal, setIsResettingJournal] = useState(false);
-  const [journalResetNotice, setJournalResetNotice] = useState<{
-    tone: "ok" | "err";
-    text: string;
-  } | null>(null);
-
+  const [editName, setEditName] = useState<string>(user?.name || "");
   const [editGoal, setEditGoal] = useState<"Eat balanced" | "Lose weight" | "Gain muscle">(
     personalization.goal
   );
@@ -97,88 +99,136 @@ export default function ProfileScreen() {
     (personalization.targetWeight ?? personalization.weight).toString()
   );
   const [editHeight, setEditHeight] = useState<string>(personalization.height.toString());
-  const [editAge, setEditAge] = useState<string>(userAge.toString());
+  const [editBirthDay, setEditBirthDay] = useState<string>(
+    String(personalization.birthDate?.day ?? 15)
+  );
+  const [editBirthMonth, setEditBirthMonth] = useState<string>(
+    personalization.birthDate?.month || "June"
+  );
+  const [editBirthYear, setEditBirthYear] = useState<string>(
+    String(personalization.birthDate?.year ?? 2000)
+  );
   const [editGender, setEditGender] = useState<"Female" | "Male">(personalization.gender);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  useEffect(() => {
-    if (editModalVisible) {
-      setEditGoal(personalization.goal);
-      setEditWeight(personalization.weight.toString());
-      setEditTargetWeight((personalization.targetWeight ?? personalization.weight).toString());
-      setEditHeight(personalization.height.toString());
-      setEditAge(userAge.toString());
-      setEditGender(personalization.gender);
-      setFormError(null);
-      setIsSaving(false);
-      setSaveSuccess(false);
-    }
-  }, [editModalVisible, personalization, userAge]);
+  const parsedPreviewWeight = Number(editWeight.replace(",", "."));
+  const parsedPreviewHeight = Number(editHeight.replace(",", "."));
+  const parsedBirthDay = parseInt(editBirthDay, 10);
+  const parsedBirthYear = parseInt(editBirthYear, 10);
 
-  const parsedPreviewWeight = parseFloat(editWeight);
-  const parsedPreviewHeight = parseFloat(editHeight);
-  const parsedPreviewAge = parseInt(editAge, 10);
+  const birthDateValidation = useMemo(
+    () =>
+      validateBirthDate(
+        {
+          day: parsedBirthDay,
+          month: editBirthMonth,
+          year: parsedBirthYear,
+        },
+        new Date(),
+        language
+      ),
+    [parsedBirthDay, editBirthMonth, parsedBirthYear, language]
+  );
+
   const previewWeight =
-    Number.isFinite(parsedPreviewWeight) && parsedPreviewWeight > 0
+    Number.isFinite(parsedPreviewWeight) && parsedPreviewWeight >= 30 && parsedPreviewWeight <= 300
       ? parsedPreviewWeight
       : personalization.weight;
   const previewHeight =
-    Number.isFinite(parsedPreviewHeight) && parsedPreviewHeight > 0
+    Number.isFinite(parsedPreviewHeight) && parsedPreviewHeight >= 100 && parsedPreviewHeight <= 250
       ? parsedPreviewHeight
       : personalization.height;
-  const previewAge =
-    Number.isFinite(parsedPreviewAge) && parsedPreviewAge > 0 ? parsedPreviewAge : userAge;
-  const previewPlan = calculatePersonalizedPlan({
-    weight: previewWeight,
-    height: previewHeight,
-    gender: editGender,
-    age: previewAge,
-    goal: editGoal,
-  });
+
+  const previewPlan = useMemo(
+    () =>
+      calculatePersonalizedPlan({
+        weight: previewWeight,
+        height: previewHeight,
+        gender: editGender,
+        birthDate: birthDateValidation.valid
+          ? birthDateValidation.birthDate
+          : personalization.birthDate,
+        goal: editGoal,
+      }),
+    [
+      previewWeight,
+      previewHeight,
+      editGender,
+      birthDateValidation,
+      personalization.birthDate,
+      editGoal,
+    ]
+  );
+
+  const currentKcal = personalization.targetCalories || 2253;
+  const calorieDelta = previewPlan.targetCalories - currentKcal;
+  const maxDaysForSelectedMonth = daysInBirthMonth(
+    editBirthMonth,
+    Number.isInteger(parsedBirthYear) ? parsedBirthYear : 2000
+  );
 
   const handleOpenEdit = () => {
+    setEditName(user?.name || "");
+    setEditGoal(personalization.goal);
+    setEditWeight(personalization.weight.toString());
+    setEditTargetWeight((personalization.targetWeight ?? personalization.weight).toString());
+    setEditHeight(personalization.height.toString());
+    setEditBirthDay(String(personalization.birthDate?.day ?? 15));
+    setEditBirthMonth(personalization.birthDate?.month || "June");
+    setEditBirthYear(String(personalization.birthDate?.year ?? 2000));
+    setEditGender(personalization.gender);
+    setFormError(null);
+    setIsSaving(false);
+    setSaveSuccess(false);
     setEditModalVisible(true);
   };
 
   const handleSaveProfile = async () => {
     if (isSaving) return;
 
-    const weightNum = parseFloat(editWeight);
-    const targetWeightNum = parseFloat(editTargetWeight);
-    const heightNum = parseFloat(editHeight);
-    const ageNum = parseInt(editAge, 10);
+    const trimmedName = editName.trim();
+    const weightNum = Number(editWeight.replace(",", "."));
+    const targetWeightNum = Number(editTargetWeight.replace(",", "."));
+    const heightNum = Number(editHeight.replace(",", "."));
 
-    if (isNaN(ageNum) || ageNum < 14 || ageNum > 100) {
-      setFormError("Usia harus di antara 14 hingga 100 tahun.");
+    if (user && trimmedName.length < 2) {
+      setFormError(t("profile.err.nameMin"));
+      return;
+    }
+
+    if (!birthDateValidation.valid) {
+      setFormError(birthDateValidation.error);
       return;
     }
 
     if (isNaN(weightNum) || weightNum < 30 || weightNum > 300) {
-      setFormError("Berat badan harus di antara 30 hingga 300 kg.");
+      setFormError(t("profile.err.weightRange"));
       return;
     }
 
     if (isNaN(targetWeightNum) || targetWeightNum < 30 || targetWeightNum > 300) {
-      setFormError("Target berat badan harus di antara 30 hingga 300 kg.");
+      setFormError(t("profile.err.targetWeightRange"));
       return;
     }
 
     if (isNaN(heightNum) || heightNum < 100 || heightNum > 250) {
-      setFormError("Tinggi badan harus di antara 100 hingga 250 cm.");
+      setFormError(t("profile.err.heightRange"));
       return;
     }
 
     setIsSaving(true);
     setFormError(null);
 
-    const birthYear = currentYear - ageNum;
-    const updatedBirthDate = {
-      day: personalization.birthDate?.day || 15,
-      month: personalization.birthDate?.month || "June",
-      year: birthYear,
-    };
+    if (trimmedName && user && trimmedName !== user.name) {
+      const nameRes = await updateProfileIdentity({ name: trimmedName });
+      if (!nameRes.success) {
+        setIsSaving(false);
+        setFormError(nameRes.error || t("profile.err.saveName"));
+        return;
+      }
+    }
 
     const res = await savePersonalization({
       weight: weightNum,
@@ -186,12 +236,12 @@ export default function ProfileScreen() {
       height: heightNum,
       gender: editGender,
       goal: editGoal,
-      birthDate: updatedBirthDate,
+      birthDate: birthDateValidation.birthDate,
     });
 
     if (!res.success) {
       setIsSaving(false);
-      setFormError(res.error || "Gagal memperbarui profil. Periksa kembali isian Anda.");
+      setFormError(res.error || t("profile.err.saveProfile"));
       return;
     }
 
@@ -203,131 +253,46 @@ export default function ProfileScreen() {
     }, 650);
   };
 
-  const performClearJournal = async () => {
-    if (isResettingJournal) return;
-    setIsResettingJournal(true);
-    setJournalResetNotice(null);
-    try {
-      await executeClearAllJournals({
-        resetServerMeals: () => mealsApi.resetMeals(),
-        clearLocalSyncQueue: clearJournalSyncQueueForCurrentAccount,
-        clearLocalJournals: () => journalStorage.clearAllJournals(),
-        resetStoreState: () => {
-          const today = getTodayDateKey();
-          useJournalStore.setState({
-            journals: {
-              [today]: {
-                date: today,
-                targetCalories: personalization.targetCalories || 1950,
-                entries: [],
-              },
-            },
-            activeDate: today,
-            lastUndoAction: null,
-          });
-        },
-      });
-      setJournalResetNotice({
-        tone: "ok",
-        text: "Jurnal berhasil dikosongkan di perangkat dan server.",
-      });
-    } catch (err: any) {
-      setJournalResetNotice({
-        tone: "err",
-        text:
-          err?.message ||
-          "Gagal mengosongkan jurnal di server. Catatan Anda tetap dipertahankan.",
-      });
-    } finally {
-      setIsResettingJournal(false);
+  const handlePickAvatar = async (source: "gallery" | "camera") => {
+    if (photoBusy) return;
+    setPhotoError(null);
+    const picked =
+      source === "camera" ? await takeAvatarPhotoWithCamera() : await pickAvatarFromGallery();
+    if (picked.canceled) return;
+    if (picked.error || !picked.uri) {
+      setPhotoError(picked.error || t("profile.photoLoadError"));
+      return;
     }
-  };
 
-  const handleClearJournal = () => {
-    confirmDestructive(
-      "Kosongkan jurnal",
-      "Semua catatan makanan yang tersimpan di akun ini pada perangkat dan server akan dihapus. Profil dan preferensi Anda tetap disimpan.",
-      "Kosongkan jurnal",
-      () => {
-        void performClearJournal();
-      }
-    );
-  };
-
-  const handleExportBackup = async () => {
-    setBackupBusy(true);
-    setBackupNotice(null);
-    try {
-      const res = await exportAccountBackupJson();
-      setBackupJsonText(res.json);
-      setBackupNotice({
-        tone: "ok",
-        text: res.downloadedOnWeb
-          ? `Cadangan berhasil diunduh (${res.filename}) dan siap disalin di bawah.`
-          : "Data cadangan akun berhasil dibuat. Salin teks JSON di bawah untuk menyimpannya.",
-      });
-    } catch (err: any) {
-      setBackupNotice({
-        tone: "err",
-        text: err?.message || "Gagal mengekspor data akun.",
-      });
-    } finally {
-      setBackupBusy(false);
+    setPhotoBusy(true);
+    const res = await updateProfileIdentity({ photoUrl: picked.uri });
+    setPhotoBusy(false);
+    if (!res.success) {
+      setPhotoError(res.error || t("profile.photoUploadError"));
+      return;
     }
+    setPhotoModalVisible(false);
   };
 
-  const handleRestoreBackup = async () => {
-    setBackupBusy(true);
-    setBackupNotice(null);
-    try {
-      const summary = await restoreAccountBackupJson(backupJsonText);
-      const serverNotice = {
-        synced: "Cadangan dipulihkan di perangkat dan server.",
-        pending: "Data dipulihkan di perangkat. Server akan menerima sisa data saat koneksi pulih.",
-        rejected: "Data lokal dipulihkan. Server belum menerima cadangan.",
-        local_only: "Data dipulihkan di perangkat ini.",
-      }[summary.serverStatus];
-      setBackupNotice({
-        tone: summary.serverStatus === "rejected" ? "err" : "ok",
-        text: `${serverNotice} +${summary.addedMeals} catatan baru, ${summary.updatedMeals} diperbarui, ${summary.skippedDuplicateMeals} duplikat dilewati, +${summary.addedFavorites} favorit.`,
-      });
-    } catch (err: any) {
-      setBackupNotice({
-        tone: "err",
-        text: err?.message || "Gagal memulihkan cadangan.",
-      });
-    } finally {
-      setBackupBusy(false);
+  const handleRemoveAvatar = async () => {
+    if (photoBusy) return;
+    setPhotoError(null);
+    setPhotoBusy(true);
+    const res = await updateProfileIdentity({ photoUrl: null });
+    setPhotoBusy(false);
+    if (!res.success) {
+      setPhotoError(res.error || t("profile.photoRemoveError"));
+      return;
     }
-  };
-
-  const handlePickBackupFileWeb = () => {
-    if (Platform.OS !== "web" || typeof document === "undefined") return;
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setBackupJsonText(reader.result);
-          setBackupNotice({
-            tone: "ok",
-            text: `File "${file.name}" dimuat. Ketuk Pulihkan Data untuk memvalidasi dan mengimpor.`,
-          });
-        }
-      };
-      reader.readAsText(file);
-    };
-    input.click();
+    setPhotoModalVisible(false);
   };
 
   const targetKcal = personalization.targetCalories || 2253;
   const targetP = personalization.targetProteinGrams || 141;
   const targetK = personalization.targetCarbGrams || 282;
   const targetL = personalization.targetFatGrams || 63;
+
+  const agePart = userAge !== null ? ` · ${t("common.yearsShort", { count: userAge })}` : "";
 
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas">
@@ -336,7 +301,7 @@ export default function ProfileScreen() {
         contentContainerStyle={{ paddingTop: hasDesktopNav ? 12 : 20, paddingBottom: hasDesktopNav ? 56 : 120 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Minimalist Header */}
+        {/* Minimalist Header with Top-Right Settings Gear */}
         <FadeInView index={0} className="flex-row items-center justify-between mb-4">
           <AppText
             weight="semibold"
@@ -344,56 +309,90 @@ export default function ProfileScreen() {
             style={{ letterSpacing: -0.7, lineHeight: 32 }}
             accessibilityRole="header"
           >
-            Profil
+            {t("profile.title")}
           </AppText>
           <RingButton
-            icon="edit"
+            icon="settings"
             variant="solid"
-            onPress={handleOpenEdit}
-            accessibilityLabel="Ubah target"
+            onPress={() => router.push("/(app)/settings" as any)}
+            accessibilityLabel={t("profile.settings")}
           />
         </FadeInView>
 
         <View className="gap-3.5">
-          {/* 1. Minimalist Identity & Core Metrics Card */}
+          {/* 1. Identity Card with Avatar Photo, Membership Pill, Edit Action, & Metrics */}
           <FadeInView index={1}>
             <Surface>
-              <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-row items-center justify-between gap-2.5">
                 <View className="flex-row items-center flex-1 min-w-0">
-                  <View className="mr-3.5 flex-shrink-0">
-                    <Avatar name={user?.name || "Pengguna"} size={54} showBadge />
-                  </View>
+                  <PressableScale
+                    onPress={() => {
+                      setPhotoError(null);
+                      setPhotoModalVisible(true);
+                    }}
+                    pressedScale={0.95}
+                    className="mr-3 min-h-[44px] min-w-[44px] items-center justify-center flex-shrink-0"
+                    accessibilityRole="button"
+                    accessibilityLabel={t("profile.editPhoto")}
+                  >
+                    <Avatar
+                      name={user?.name || t("common.userFallback")}
+                      imageSource={user?.photoUrl ? { uri: user.photoUrl } : undefined}
+                      size={56}
+                      showBadge
+                      editBadge
+                    />
+                  </PressableScale>
                   <View className="flex-1 min-w-0">
                     <AppText
                       weight="semibold"
-                      className="text-[18.5px] text-ink"
+                      className="text-[18px] text-ink leading-[22px]"
                       style={{ letterSpacing: -0.3 }}
+                      numberOfLines={3}
                     >
-                      {user?.name || "Pengguna Better Life"}
+                      {user?.name || t("common.betterLifeUser")}
                     </AppText>
-                    <AppText weight="medium" className="text-[13px] text-muted mt-0.5">
-                      {user?.email || "Akun tersimpan di perangkat"}
-                    </AppText>
+                    <PressableScale
+                      onPress={() => router.push("/(app)/upgrade")}
+                      pressedScale={0.96}
+                      className="self-start min-h-[44px] justify-center mt-0.5"
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.membershipLabel")}
+                    >
+                      <StatusPill
+                        label={isPremium ? t("common.premium") : t("common.free")}
+                        tone={isPremium ? "good" : "plain"}
+                      />
+                    </PressableScale>
                   </View>
                 </View>
-                <StatusPill label={isPremium ? "Premium" : "Gratis"} tone={isPremium ? "good" : "plain"} />
-              </View>
 
-              {/* Clean 2x2 Minimalist Personalization Grid (zero text truncation) */}
+                <RingButton
+                  icon="edit"
+                  variant="ring"
+                  onPress={handleOpenEdit}
+                  accessibilityLabel={t("profile.editDataAndTarget")}
+                />
+              </View>
+              <AppText weight="medium" className="text-[12.5px] text-muted mt-1" selectable>
+                {user?.email || t("profile.storedOnDevice")}
+              </AppText>
+
+              {/* 2x2 Summary Metrics Grid */}
               <PressableScale
                 onPress={handleOpenEdit}
                 pressedScale={0.99}
-                className="bg-card-2 border border-line rounded-[18px] p-3.5 mt-4"
+                className="bg-card-2 border border-line rounded-[18px] p-3.5 mt-3 min-h-[44px]"
                 accessibilityRole="button"
-                accessibilityLabel="Ringkasan target dan fisik, ketuk untuk mengubah"
+                accessibilityLabel={t("profile.summaryA11y")}
               >
                 <View className="flex-row items-center">
                   <View className="flex-1 min-w-0 pr-3">
                     <AppText weight="medium" className="text-[12px] text-muted">
-                      Target energi
+                      {t("profile.energyTarget")}
                     </AppText>
                     <AppText weight="bold" className="text-[16px] text-ink mt-0.5" style={tnum}>
-                      {targetKcal.toLocaleString("id-ID")}{" "}
+                      {formatNumber(targetKcal, language)}{" "}
                       <AppText weight="semibold" className="text-[12px] text-muted">
                         kcal
                       </AppText>
@@ -404,10 +403,10 @@ export default function ProfileScreen() {
 
                   <View className="flex-1 min-w-0 pl-3.5">
                     <AppText weight="medium" className="text-[12px] text-muted">
-                      Fokus utama
+                      {t("profile.mainFocus")}
                     </AppText>
                     <AppText weight="bold" className="text-[15px] text-ink mt-0.5">
-                      {GOAL_LABELS[personalization.goal] ?? personalization.goal}
+                      {GOAL_KEYS[personalization.goal] ? t(GOAL_KEYS[personalization.goal]) : personalization.goal}
                     </AppText>
                   </View>
                 </View>
@@ -417,7 +416,7 @@ export default function ProfileScreen() {
                 <View className="flex-row items-center">
                   <View className="flex-1 min-w-0 pr-3">
                     <AppText weight="medium" className="text-[12px] text-muted">
-                      Berat & target BB
+                      {t("profile.weightAndTarget")}
                     </AppText>
                     <AppText weight="bold" className="text-[15px] text-ink mt-0.5" style={tnum}>
                       {personalization.weight} → {personalization.targetWeight ?? personalization.weight} kg
@@ -428,25 +427,25 @@ export default function ProfileScreen() {
 
                   <View className="flex-1 min-w-0 pl-3.5">
                     <AppText weight="medium" className="text-[12px] text-muted">
-                      Profil fisik
+                      {t("profile.physicalProfile")}
                     </AppText>
                     <AppText weight="bold" className="text-[15px] text-ink mt-0.5" style={tnum}>
-                      {personalization.height} cm · {userAge} thn
+                      {t("profile.physicalMetric", { height: personalization.height, agePart })}
                     </AppText>
                   </View>
                 </View>
               </PressableScale>
 
-              {/* Clean 3-Column Macro Target Pills */}
+              {/* 3-Column Macro Target Pills */}
               <View className="mt-3.5">
                 <AppText weight="medium" className="text-[12px] text-muted mb-2 px-0.5">
-                  Target makro harian
+                  {t("profile.dailyMacroTarget")}
                 </AppText>
                 <View className="flex-row flex-wrap gap-2">
                   {[
-                    { label: "Protein", val: `${targetP}g`, color: "#0e7a52" },
-                    { label: "Karbo", val: `${targetK}g`, color: "#f3b23c" },
-                    { label: "Lemak", val: `${targetL}g`, color: "#141c18" },
+                    { label: t("macro.protein"), val: `${targetP}g`, color: colors.macroProtein },
+                    { label: t("macro.carbs"), val: `${targetK}g`, color: colors.macroCarbs },
+                    { label: t("macro.fat"), val: `${targetL}g`, color: colors.macroFat },
                   ].map((m) => (
                     <View
                       key={m.label}
@@ -468,139 +467,180 @@ export default function ProfileScreen() {
             </Surface>
           </FadeInView>
 
-          {/* 2. Single Clean Action & Settings Group */}
+          {/* 2. One-Line Profile Feature & Content Shortcuts */}
           <FadeInView index={2}>
-            {journalResetNotice && (
-              <View
-                className={`mb-3 p-3.5 rounded-[18px] border flex-row items-center justify-between gap-3 flex-wrap ${
-                  journalResetNotice.tone === "ok"
-                    ? "bg-primary-light border-[#bfe0d2]"
-                    : "bg-bad-soft border-[#f5c2be]"
-                }`}
-              >
-                <AppText
-                  weight="semibold"
-                  className={`text-xs flex-1 min-w-[160px] ${
-                    journalResetNotice.tone === "ok" ? "text-primary-text" : "text-bad"
-                  }`}
-                >
-                  {journalResetNotice.text}
-                </AppText>
-                {journalResetNotice.tone === "err" && (
-                  <PillButton
-                    label={isResettingJournal ? "Mencoba..." : "Coba lagi"}
-                    size="sm"
-                    variant="primary"
-                    disabled={isResettingJournal}
-                    onPress={() => void performClearJournal()}
-                    accessibilityLabel="Coba lagi mengosongkan jurnal"
-                  />
-                )}
-              </View>
-            )}
             <Surface dense>
               <ListRow
+                first
                 onPress={() => router.push("/(app)/upgrade")}
-                accessibilityLabel={isPremium ? "Kelola langganan Premium" : "Lihat paket Premium"}
+                accessibilityLabel={t("nav.betterLifePremium")}
                 leading={<RowIcon icon="crown" tone="amber" />}
-                title={isPremium ? "Better Life Premium" : "Upgrade ke Premium"}
-                subtitle={isPremium ? "Semua fitur terbuka" : "Rencana makan & analitik penuh"}
+                title={t("nav.betterLifePremium")}
                 trailing={
                   <View className="flex-row items-center gap-2">
                     <StatusPill
-                      label={isPremium ? "Aktif" : "Coba"}
-                      tone={isPremium ? "good" : "warn"}
-                      dot={false}
+                      label={isPremium ? t("common.active") : t("common.free")}
+                      tone={isPremium ? "good" : "plain"}
                     />
-                    <LineIcon name="chevronRight" size={18} color="#7d8781" />
+                    <LineIcon name="chevronRight" size={18} color={colors.iconMuted} />
                   </View>
                 }
               />
 
               <ListRow
+                onPress={() => setBmiVisible(true)}
+                accessibilityLabel={t("profile.checkBmi")}
+                leading={<RowIcon icon="scale" tone="soft" />}
+                title={t("profile.checkBmi")}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
+              />
+
+              <ListRow
                 onPress={() => router.push("/(app)/analytics")}
-                accessibilityLabel="Lihat monitoring dan tren nutrisi"
-                leading={<RowIcon icon="chart" tone="accent" />}
-                title="Analitik nutrisi"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                accessibilityLabel={t("profile.nutritionAnalytics")}
+                leading={<RowIcon icon="chart" tone="green" />}
+                title={t("profile.nutritionAnalytics")}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
-                onPress={() => router.push("/(app)/community" as any)}
-                accessibilityLabel="Buka artikel dan tips sehat"
-                leading={<RowIcon icon="book" tone="accent" />}
-                title="Artikel & tips sehat"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                onPress={() => router.push("/(app)/(tabs)/recipes?view=mine" as any)}
+                accessibilityLabel={t("profile.myRecipes")}
+                leading={<RowIcon icon="utensils" tone="soft" />}
+                title={t("profile.myRecipes")}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
-                onPress={() => router.push("/(app)/reminders" as any)}
-                accessibilityLabel="Pengaturan notifikasi pengingat minum dan makan"
-                leading={<RowIcon icon="bell" tone="plain" />}
-                title="Pengingat minum & jam makan"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
-              />
-
-              <ListRow
-                onPress={() => router.push("/(onboarding)")}
-                accessibilityLabel="Atur ulang target nutrisi"
-                leading={<RowIcon icon="refresh" tone="plain" />}
-                title="Kalibrasi ulang personalisasi"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
-              />
-
-              <ListRow
-                onPress={() => setInfoModalType("help")}
-                accessibilityLabel="Panduan penggunaan dan dokumentasi"
-                leading={<RowIcon icon="book" tone="plain" />}
-                title="Panduan penggunaan"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
-              />
-
-              <ListRow
-                onPress={() => setInfoModalType("about")}
-                accessibilityLabel="Tentang Better Life dan kontak"
-                leading={<RowIcon icon="shield" tone="plain" />}
-                title="Tentang kami & kontak"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
-              />
-
-              <ListRow
-                onPress={() => {
-                  setBackupNotice(null);
-                  setBackupModalVisible(true);
-                }}
-                accessibilityLabel="Ekspor dan pulihkan data akun"
-                leading={<RowIcon icon="download" tone="accent" />}
-                title="Ekspor & pulihkan data akun"
-                subtitle="Cadangan JSON"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
-              />
-
-              <ListRow
-                onPress={handleClearJournal}
-                accessibilityLabel="Kosongkan jurnal"
-                leading={<RowIcon icon="trash" tone="plain" />}
-                title={isResettingJournal ? "Mengosongkan jurnal..." : "Kosongkan jurnal"}
-                subtitle="Hapus seluruh catatan makanan"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                onPress={() => router.push("/(app)/food-posts?view=mine" as any)}
+                accessibilityLabel={t("profile.myPosts")}
+                leading={<RowIcon icon="image" tone="plain" />}
+                title={t("profile.myPosts")}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
 
               <ListRow
                 last
-                onPress={async () => {
-                  await logout();
-                  router.replace("/(auth)/get-started");
-                }}
-                accessibilityLabel="Keluar akun"
-                leading={<RowIcon icon="logout" tone="ink" />}
-                title="Keluar akun"
-                trailing={<LineIcon name="chevronRight" size={18} color="#7d8781" />}
+                onPress={() => router.push("/(app)/community")}
+                accessibilityLabel={t("profile.articlesAndTips")}
+                leading={<RowIcon icon="book" tone="accent" />}
+                title={t("profile.articlesAndTips")}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
               />
             </Surface>
           </FadeInView>
         </View>
       </ScrollView>
+
+      <ModalSheet
+        visible={bmiVisible}
+        onClose={() => setBmiVisible(false)}
+        accessibilityLabel={t("profile.checkBmi")}
+        contentClassName="w-full max-w-md bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
+      >
+        <ScrollView
+          style={{ flexShrink: 1, minHeight: 0 }}
+          contentContainerStyle={{ padding: 20, paddingBottom: modalBottomPadding, gap: 14 }}
+        >
+          <CardHead
+            title={t("bmi.title")}
+            right={<RingButton icon="close" onPress={() => setBmiVisible(false)} accessibilityLabel={t("common.close")} />}
+          />
+          {bmi !== null ? (
+            <>
+              <ColorBlock tone="mist">
+                <View className="flex-row items-baseline flex-wrap gap-2">
+                  <AppText weight="bold" className="text-[36px] text-primary-text" style={tnum}>
+                    {bmi.toFixed(1)}
+                  </AppText>
+                  <AppText weight="medium" className="text-[15px] text-muted">{t("bmi.unit")}</AppText>
+                </View>
+                {category && <AppText weight="semibold" className="text-[16px] text-ink">{category}</AppText>}
+              </ColorBlock>
+              <AppText weight="medium" className="text-[15px] text-ink" style={tnum}>
+                {t("profile.bmiMetrics", { weight: personalization.weight, height: personalization.height, agePart })}
+              </AppText>
+              <AppText className="text-[14px] leading-5 text-muted">
+                {category
+                  ? t("bmi.detailSummaryNote")
+                  : userAge === null
+                    ? t("bmi.missingDobNote")
+                    : t("bmi.under20Note")}
+              </AppText>
+            </>
+          ) : (
+            <AppText className="text-[14px] text-muted">{t("bmi.missingMeasurements")}</AppText>
+          )}
+        </ScrollView>
+      </ModalSheet>
+
+      {/* Profile Photo Action Sheet */}
+      <ModalSheet
+        visible={photoModalVisible}
+        onClose={() => !photoBusy && setPhotoModalVisible(false)}
+        dismissible={!photoBusy}
+        variant="sheet"
+        accessibilityLabel={t("profile.photoModalTitle")}
+        contentClassName="w-full max-w-md bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
+      >
+        <View className="px-5 pt-2" style={{ paddingBottom: modalBottomPadding }}>
+          <CardHead
+            title={t("profile.photoModalTitle")}
+            caption={t("profile.photoModalCaption")}
+            right={
+              <RingButton
+                icon="close"
+                disabled={photoBusy}
+                onPress={() => !photoBusy && setPhotoModalVisible(false)}
+                accessibilityLabel={t("common.close")}
+              />
+            }
+          />
+
+          {photoError && (
+            <View className="p-3 mb-3 bg-bad-soft rounded-2xl">
+              <AppText weight="semibold" className="text-xs text-bad text-center">
+                {photoError}
+              </AppText>
+            </View>
+          )}
+
+          <Surface dense className="mb-3">
+            <ListRow
+              first
+              onPress={() => void handlePickAvatar("gallery")}
+              accessibilityLabel={t("profile.photoPickGallery")}
+              leading={<RowIcon icon="image" tone="soft" />}
+              title={photoBusy ? t("profile.photoProcessing") : t("profile.photoPickGallery")}
+              trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
+            />
+            <ListRow
+              last={!user?.photoUrl}
+              onPress={() => void handlePickAvatar("camera")}
+              accessibilityLabel={t("profile.photoTakeCamera")}
+              leading={<RowIcon icon="camera" tone="accent" />}
+              title={t("profile.photoTakeCamera")}
+              trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
+            />
+            {user?.photoUrl && (
+              <ListRow
+                last
+                onPress={() => void handleRemoveAvatar()}
+                accessibilityLabel={t("profile.photoRemove")}
+                leading={<RowIcon icon="trash" tone="plain" />}
+                title={t("profile.photoRemove")}
+                trailing={<LineIcon name="chevronRight" size={18} color={colors.iconMuted} />}
+              />
+            )}
+          </Surface>
+
+          <PillButton
+            label={t("common.cancel")}
+            onPress={() => setPhotoModalVisible(false)}
+            disabled={photoBusy}
+          />
+        </View>
+      </ModalSheet>
 
       {/* Edit Profile & Personalization Modal */}
       <ModalSheet
@@ -608,387 +648,361 @@ export default function ProfileScreen() {
         onClose={() => !isSaving && setEditModalVisible(false)}
         dismissible={!isSaving}
         variant="sheet"
-        accessibilityLabel="Ubah data dan target"
-        contentClassName="w-full max-w-lg max-h-[90%] bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
+        accessibilityLabel={t("profile.editDataAndTarget")}
+        contentClassName="w-full max-w-lg bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
       >
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="w-full max-h-full">
-          <View className="w-full p-5 sm:p-6 pt-2">
+        <View style={{ flexShrink: 1, minHeight: 0, width: "100%" }}>
+          <View className="px-5 sm:px-6 pt-2 flex-shrink-0">
             <CardHead
-              title="Ubah data & target"
-              caption="Target kalori dihitung ulang otomatis"
+              title={t("profile.editModalTitle")}
+              caption={t("profile.editModalCaption")}
               right={
                 <RingButton
                   icon="close"
                   disabled={isSaving}
                   onPress={() => !isSaving && setEditModalVisible(false)}
-                  accessibilityLabel="Tutup"
+                  accessibilityLabel={t("common.close")}
                 />
               }
             />
-
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                  {formError && (
-                    <View className="p-3 mb-4 bg-bad-soft rounded-2xl">
-                      <AppText weight="semibold" className="text-xs text-bad text-center">
-                        {formError}
-                      </AppText>
-                    </View>
-                  )}
-
-                  {saveSuccess && (
-                    <View className="p-3 mb-4 bg-primary-light rounded-2xl items-center flex-row justify-center gap-x-2">
-                      <LineIcon name="check" size={16} color="#0e7a52" strokeWidth={2.4} />
-                      <AppText weight="bold" className="text-xs text-primary-text">
-                        Profil dan target kalori berhasil diperbarui
-                      </AppText>
-                    </View>
-                  )}
-
-                  {/* Goal Selector */}
-                  <View className="mb-4">
-                    <AppText weight="semibold" className="text-[13px] text-muted mb-2">
-                      Tujuan utama
-                    </AppText>
-                    <View className="flex-row flex-wrap gap-2">
-                      {GOALS.map((g) => {
-                        const isSelected = editGoal === g;
-                        return (
-                          <PressableScale
-                            key={g}
-                            onPress={() => setEditGoal(g)}
-                            disabled={isSaving}
-                            pressedScale={0.96}
-                            className={`flex-1 min-w-[90px] min-h-[44px] py-2 px-2.5 rounded-full items-center justify-center border ${
-                              isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line-2"
-                            }`}
-                            accessibilityRole="button"
-                          >
-                            <AppText
-                              weight="semibold"
-                              className={`text-xs text-center ${isSelected ? "text-block-on-ink" : "text-ink"}`}
-                            >
-                              {GOAL_LABELS[g]}
-                            </AppText>
-                          </PressableScale>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  {/* Gender Selector */}
-                  <View className="mb-4">
-                    <AppText weight="semibold" className="text-[13px] text-muted mb-2">
-                      Jenis kelamin
-                    </AppText>
-                    <View className="flex-row gap-2">
-                      {GENDERS.map((g) => {
-                        const isSelected = editGender === g;
-                        return (
-                          <PressableScale
-                            key={g}
-                            onPress={() => setEditGender(g)}
-                            disabled={isSaving}
-                            pressedScale={0.96}
-                            className={`flex-1 min-h-[44px] py-2 rounded-full items-center justify-center border ${
-                              isSelected ? "bg-block-ink border-block-ink" : "bg-card border-line-2"
-                            }`}
-                            accessibilityRole="button"
-                          >
-                            <AppText
-                              weight="semibold"
-                              className={`text-xs ${isSelected ? "text-block-on-ink" : "text-ink"}`}
-                            >
-                              {GENDER_LABELS[g]}
-                            </AppText>
-                          </PressableScale>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  {/* Weight, Target Weight, Height, Age */}
-                  <View className="flex-row gap-2.5 mb-3">
-                    <View className="flex-1">
-                      <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                        Berat saat ini (kg)
-                      </AppText>
-                      <TextInput
-                        value={editWeight}
-                        onChangeText={setEditWeight}
-                        keyboardType="numeric"
-                        placeholder="65"
-                        editable={!isSaving}
-                        className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
-                        style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                      />
-                    </View>
-
-                    <View className="flex-1">
-                      <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                        Target BB (kg)
-                      </AppText>
-                      <TextInput
-                        value={editTargetWeight}
-                        onChangeText={setEditTargetWeight}
-                        keyboardType="numeric"
-                        placeholder="60"
-                        editable={!isSaving}
-                        className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
-                        style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                      />
-                    </View>
-                  </View>
-
-                  <View className="flex-row gap-2.5 mb-4">
-                    <View className="flex-1">
-                      <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                        Tinggi (cm)
-                      </AppText>
-                      <TextInput
-                        value={editHeight}
-                        onChangeText={setEditHeight}
-                        keyboardType="numeric"
-                        placeholder="170"
-                        editable={!isSaving}
-                        className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
-                        style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                      />
-                    </View>
-
-                    <View className="flex-1">
-                      <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
-                        Usia (thn)
-                      </AppText>
-                      <TextInput
-                        value={editAge}
-                        onChangeText={setEditAge}
-                        keyboardType="numeric"
-                        placeholder="25"
-                        editable={!isSaving}
-                        className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
-                        style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
-                      />
-                    </View>
-                  </View>
-
-                  {/* Live Preview */}
-                  <ColorBlock tone="mist" className="mb-5">
-                    <AppText weight="medium" className="text-xs text-muted mb-1">
-                      Estimasi target harian baru
-                    </AppText>
-                    <View className="flex-row justify-between items-baseline flex-wrap gap-2">
-                      <AppText weight="semibold" className="text-[22px] text-primary-text" style={tnum}>
-                        {previewPlan.targetCalories.toLocaleString("id-ID")} kcal
-                      </AppText>
-                      <AppText weight="bold" className="text-xs text-ink" style={tnum}>
-                        P {previewPlan.targetProteinGrams}g · K {previewPlan.targetCarbGrams}g · L {previewPlan.targetFatGrams}g
-                      </AppText>
-                    </View>
-                  </ColorBlock>
-
-                  <View className="flex-row gap-2.5 pt-1 pb-2">
-                    <PillButton
-                      label="Batal"
-                      onPress={() => setEditModalVisible(false)}
-                      disabled={isSaving}
-                      className="flex-1"
-                    />
-                    <PillButton
-                      label={isSaving ? "Menyimpan..." : "Simpan"}
-                      variant="primary"
-                      icon="check"
-                      onPress={handleSaveProfile}
-                      disabled={isSaving}
-                      className="flex-1"
-                    />
-                  </View>
-            </ScrollView>
           </View>
-        </KeyboardAvoidingView>
-      </ModalSheet>
 
-      {/* Help & Documentation / About Us & Contact Us Modal */}
-      <ModalSheet
-        visible={infoModalType !== null}
-        onClose={() => setInfoModalType(null)}
-        variant="sheet"
-        accessibilityLabel={
-          infoModalType === "help" ? "Panduan Penggunaan" : "Tentang Better Life & Kontak"
-        }
-        contentClassName="w-full max-w-lg max-h-[85%] bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
-      >
-        <View className="w-full p-5 sm:p-6 pt-2">
-          <CardHead
-            title={
-              infoModalType === "help"
-                ? "Panduan Penggunaan"
-                : "Tentang Better Life & Kontak"
-            }
-            caption={
-              infoModalType === "help"
-                ? "Dokumentasi alur aplikasi Better Life"
-                : "Informasi pengembang & layanan dukungan"
-            }
-            right={
-              <RingButton
-                icon="close"
-                onPress={() => setInfoModalType(null)}
-                accessibilityLabel="Tutup"
+          <ScrollView
+            style={{ flexShrink: 1, minHeight: 0 }}
+            contentContainerStyle={{
+              paddingHorizontal: 20,
+              paddingBottom: pinModalFooter ? 16 : modalBottomPadding,
+            }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {formError && (
+              <View className="p-3 mb-4 bg-bad-soft rounded-2xl">
+                <AppText weight="semibold" className="text-xs text-bad text-center">
+                  {formError}
+                </AppText>
+              </View>
+            )}
+
+            {saveSuccess && (
+              <View className="p-3 mb-4 bg-primary-light rounded-2xl items-center flex-row justify-center gap-x-2">
+                <LineIcon name="check" size={16} color={colors.primary} strokeWidth={2.4} />
+                <AppText weight="bold" className="text-xs text-primary-text">
+                  {t("profile.editSuccessBanner")}
+                </AppText>
+              </View>
+            )}
+
+            {/* Account Name */}
+            <View className="mb-4">
+              <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
+                {t("profile.fullName")}
+              </AppText>
+              <TextInput
+                value={editName}
+                onChangeText={setEditName}
+                placeholder={t("profile.fullName")}
+                placeholderTextColor={colors.placeholder}
+                keyboardAppearance={colors.keyboardAppearance}
+                editable={!isSaving}
+                className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
+                style={{ fontFamily: "Urbanist-SemiBold", fontSize: 15, includeFontPadding: false }}
+                accessibilityLabel={t("profile.fullName")}
               />
-            }
-          />
+            </View>
 
-              <ScrollView showsVerticalScrollIndicator={false}>
-                {infoModalType === "help" ? (
-                  <View className="pb-2">
-                    <ListRow
-                      first
-                      title="1. Beranda & Catatan Harian"
-                      caption="Pantau kalori, makro, air minum, dan langkah harian."
-                    />
-                    <ListRow
-                      title="2. Resep & Timer Memasak"
-                      caption="Filter resep sesuai diet dan alergi, lengkap dengan timer."
-                    />
-                    <ListRow
-                      last
-                      title="3. Analitik & Panduan"
-                      caption="Evaluasi tren berat badan dan baca panduan gizi."
-                    />
-                  </View>
-                ) : (
-                  <View className="pb-2">
-                    <ListRow
-                      first
-                      title="Better Life"
-                      caption="Aplikasi pelacakan nutrisi, resep hemat, dan kebiasaan sehat."
-                    />
-                    <ListRow
-                      title="Tim Pengembang (Kelompok 4)"
-                      caption="Daffa Pratama · Muhammad Nabil · Muhammad Rifky (S1 SI UNESA)"
-                    />
-                    <ListRow
-                      last
-                      title="Kontak & Bantuan"
-                      caption="support@betterlife.id · Senin–Jumat (08.00–17.00 WIB)"
-                    />
-                  </View>
-                )}
-
-                <View className="pt-3">
-                  <PillButton
-                    label="Tutup"
-                    variant="primary"
-                    onPress={() => setInfoModalType(null)}
-                  />
-                </View>
-          </ScrollView>
-        </View>
-      </ModalSheet>
-
-      {/* Export & Restore Account Backup Modal */}
-      <ModalSheet
-        visible={backupModalVisible}
-        onClose={() => !backupBusy && setBackupModalVisible(false)}
-        dismissible={!backupBusy}
-        variant="sheet"
-        accessibilityLabel="Ekspor & pulihkan data"
-        contentClassName="w-full max-w-lg max-h-[90%] bg-card rounded-t-[26px] sm:rounded-[26px] border border-line overflow-hidden"
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          className="w-full max-h-full"
-        >
-          <View className="w-full p-5 sm:p-6 pt-2">
-            <CardHead
-              title="Ekspor & pulihkan data"
-              caption="Simpan atau pulihkan data akun dalam format JSON."
-              right={
-                <RingButton
-                  icon="close"
-                  onPress={() => !backupBusy && setBackupModalVisible(false)}
-                  accessibilityLabel="Tutup"
-                />
-              }
-            />
-
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                <View className="gap-3">
-                  {backupNotice && (
-                    <View
-                      className={`p-3 rounded-2xl border ${
-                        backupNotice.tone === "ok"
-                          ? "bg-primary-light border-[#bfe0d2]"
-                          : "bg-bad-soft border-[#f5c2be]"
+            {/* Goal Selector */}
+            <View className="mb-4">
+              <AppText weight="semibold" className="text-[13px] text-muted mb-2">
+                {t("profile.mainFocus")}
+              </AppText>
+              <View className="flex-row flex-wrap gap-2">
+                {GOALS.map((g) => {
+                  const isSelected = editGoal === g;
+                  return (
+                    <PressableScale
+                      key={g}
+                      onPress={() => setEditGoal(g)}
+                      disabled={isSaving}
+                      pressedScale={0.96}
+                      className={`flex-1 min-w-[90px] min-h-[44px] py-2 px-2.5 rounded-full items-center justify-center border ${
+                        isSelected ? "bg-selected border-selected-line" : "bg-card border-line-2"
                       }`}
+                      accessibilityRole="button"
                     >
                       <AppText
                         weight="semibold"
-                        className={`text-xs leading-relaxed ${
-                          backupNotice.tone === "ok" ? "text-primary-text" : "text-bad"
-                        }`}
+                        className={`text-xs text-center ${isSelected ? "text-primary-dark" : "text-ink"}`}
                       >
-                        {backupNotice.text}
+                        {t(GOAL_KEYS[g])}
                       </AppText>
-                    </View>
-                  )}
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            </View>
 
-                  <View className="flex-row flex-wrap gap-2">
-                    <PillButton
-                      label={backupBusy ? "Memproses..." : "Ekspor JSON"}
-                      variant="primary"
-                      icon="download"
-                      onPress={() => void handleExportBackup()}
-                      disabled={backupBusy}
-                      className="flex-1"
-                    />
-                    {Platform.OS === "web" && (
-                      <PillButton
-                        label="Pilih File JSON"
-                        variant="ghost"
-                        onPress={handlePickBackupFileWeb}
-                        disabled={backupBusy}
-                      />
-                    )}
-                  </View>
+            {/* Gender Selector */}
+            <View className="mb-4">
+              <AppText weight="semibold" className="text-[13px] text-muted mb-2">
+                {t("profile.genderLabel")}
+              </AppText>
+              <View className="flex-row gap-2">
+                {GENDERS.map((g) => {
+                  const isSelected = editGender === g;
+                  return (
+                    <PressableScale
+                      key={g}
+                      onPress={() => setEditGender(g)}
+                      disabled={isSaving}
+                      pressedScale={0.96}
+                      className={`flex-1 min-h-[44px] py-2 rounded-full items-center justify-center border ${
+                        isSelected ? "bg-selected border-selected-line" : "bg-card border-line-2"
+                      }`}
+                      accessibilityRole="button"
+                    >
+                      <AppText
+                        weight="semibold"
+                        className={`text-xs ${isSelected ? "text-primary-dark" : "text-ink"}`}
+                      >
+                        {t(GENDER_KEYS[g])}
+                      </AppText>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            </View>
 
-                  <View>
-                    <AppText weight="semibold" className="text-xs text-muted mb-1.5">
-                      Dokumen JSON cadangan
-                    </AppText>
-                    <TextInput
-                      value={backupJsonText}
-                      onChangeText={setBackupJsonText}
-                      multiline
-                      numberOfLines={7}
-                      placeholder='{"schemaVersion": 1, "account": {"email": "..."}, ...}'
-                      placeholderTextColor="#8c9690"
-                      textAlignVertical="top"
-                      className="w-full min-h-[140px] max-h-[220px] p-3 rounded-[16px] bg-card-2 border border-line text-ink text-xs"
-                      style={{ fontFamily: "Urbanist-Medium" }}
-                    />
-                  </View>
+            {/* Weight, Target Weight, Height */}
+            <View className="flex-row gap-2.5 mb-3">
+              <View className="flex-1">
+                <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
+                  {t("profile.currentWeightLabel")}
+                </AppText>
+                <TextInput
+                  value={editWeight}
+                  onChangeText={setEditWeight}
+                  keyboardType="numeric"
+                  placeholder="65"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
+                  editable={!isSaving}
+                  className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
+                  style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
+                  accessibilityLabel={t("profile.currentWeightA11y")}
+                />
+              </View>
 
-                  <View className="flex-row gap-2.5 pt-1">
-                    <PillButton
-                      label="Tutup"
-                      onPress={() => setBackupModalVisible(false)}
-                      disabled={backupBusy}
-                      className="flex-1"
-                    />
-                    <PillButton
-                      label={backupBusy ? "Memvalidasi..." : "Pulihkan Data"}
-                      variant="dark"
-                      icon="refresh"
-                      onPress={() => void handleRestoreBackup()}
-                      disabled={backupBusy || !backupJsonText.trim()}
-                      className="flex-1"
-                    />
-                  </View>
+              <View className="flex-1">
+                <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
+                  {t("profile.targetWeightLabel")}
+                </AppText>
+                <TextInput
+                  value={editTargetWeight}
+                  onChangeText={setEditTargetWeight}
+                  keyboardType="numeric"
+                  placeholder="60"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
+                  editable={!isSaving}
+                  className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
+                  style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
+                  accessibilityLabel={t("profile.targetWeightA11y")}
+                />
+              </View>
+
+              <View className="w-[96px]">
+                <AppText weight="semibold" className="text-[12.5px] text-muted mb-1.5">
+                  {t("profile.heightLabel")}
+                </AppText>
+                <TextInput
+                  value={editHeight}
+                  onChangeText={setEditHeight}
+                  keyboardType="numeric"
+                  placeholder="170"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardAppearance={colors.keyboardAppearance}
+                  editable={!isSaving}
+                  className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3 text-ink text-base"
+                  style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
+                  accessibilityLabel={t("profile.heightA11y")}
+                />
+              </View>
+            </View>
+
+            <View className="bg-card-2 border border-line rounded-2xl px-3.5 py-2.5 mb-4">
+              <AppText weight="medium" className="text-[12px] text-muted leading-snug">
+                {t("profile.targetWeightHint")}
+              </AppText>
+            </View>
+
+            {/* Direct Date of Birth Editor */}
+            <View className="mb-4">
+              <View className="flex-row items-center justify-between mb-2">
+                <AppText weight="semibold" className="text-[13px] text-muted">
+                  {t("profile.birthDateLabel")}
+                </AppText>
+                <AppText weight="bold" className="text-[12.5px] text-primary-text" style={tnum}>
+                  {birthDateValidation.valid
+                    ? `${formatBirthDate(birthDateValidation.birthDate, language)} · ${t("common.yearsShort", { count: birthDateValidation.age })}`
+                    : t("profile.birthDateInvalid")}
+                </AppText>
+              </View>
+
+              <View className="flex-row gap-2.5 mb-2.5">
+                <View className="flex-1">
+                  <AppText weight="semibold" className="text-[12px] text-muted mb-1">
+                    {t("profile.birthDayRange", { maxDay: maxDaysForSelectedMonth })}
+                  </AppText>
+                  <TextInput
+                    value={editBirthDay}
+                    onChangeText={(val) => setEditBirthDay(val.replace(/[^0-9]/g, "").slice(0, 2))}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    placeholder="15"
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
+                    editable={!isSaving}
+                    className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
+                    style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
+                    accessibilityLabel={t("profile.birthDayA11y")}
+                  />
                 </View>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
+
+                <View className="flex-1">
+                  <AppText weight="semibold" className="text-[12px] text-muted mb-1">
+                    {t("profile.birthYear")}
+                  </AppText>
+                  <TextInput
+                    value={editBirthYear}
+                    onChangeText={(val) => setEditBirthYear(val.replace(/[^0-9]/g, "").slice(0, 4))}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    placeholder="2000"
+                    placeholderTextColor={colors.placeholder}
+                    keyboardAppearance={colors.keyboardAppearance}
+                    editable={!isSaving}
+                    className="w-full h-12 bg-card-2 border border-line rounded-2xl px-3.5 text-ink text-base"
+                    style={{ fontFamily: "Urbanist-Bold", fontSize: 16, includeFontPadding: false }}
+                    accessibilityLabel={t("profile.birthYearA11y")}
+                  />
+                </View>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+              >
+                {monthOptions.map((m) => {
+                  const selected =
+                    editBirthMonth.trim().toLowerCase() === m.value.toLowerCase();
+                  return (
+                    <PressableScale
+                      key={m.value}
+                      onPress={() => setEditBirthMonth(m.value)}
+                      disabled={isSaving}
+                      pressedScale={0.96}
+                      className={`min-h-[44px] px-3.5 rounded-full items-center justify-center border ${
+                        selected ? "bg-selected border-selected-line" : "bg-card border-line"
+                      }`}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={t("profile.monthA11y", { label: m.label })}
+                    >
+                      <AppText
+                        weight={selected ? "bold" : "semibold"}
+                        className={`text-xs ${selected ? "text-primary-dark" : "text-muted"}`}
+                      >
+                        {m.shortLabel}
+                      </AppText>
+                    </PressableScale>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* Live Old vs New Target Calorie Preview */}
+            <ColorBlock tone="mist" className="mb-5">
+              <View className="flex-row items-center justify-between gap-2 mb-2">
+                <View className="flex-1">
+                  <AppText weight="medium" className="text-[11.5px] text-muted">
+                    {t("profile.targetCurrent")}
+                  </AppText>
+                  <AppText weight="bold" className="text-[16px] text-ink mt-0.5" style={tnum}>
+                    {formatNumber(currentKcal, language)} kcal
+                  </AppText>
+                </View>
+                <LineIcon name="chevronRight" size={16} color={colors.muted} />
+                <View className="flex-1 items-end">
+                  <AppText weight="medium" className="text-[11.5px] text-muted">
+                    {t("profile.targetNew")}
+                  </AppText>
+                  <AppText weight="bold" className="text-[18px] text-primary-text mt-0.5" style={tnum}>
+                    {formatNumber(previewPlan.targetCalories, language)} kcal
+                  </AppText>
+                </View>
+              </View>
+
+              <View className="flex-row items-center justify-between pt-2 border-t border-line/60 flex-wrap gap-2">
+                <StatusPill
+                  label={
+                    calorieDelta === 0
+                      ? t("profile.caloriesUnchanged")
+                      : `${calorieDelta > 0 ? "+" : ""}${calorieDelta} kcal`
+                  }
+                  tone={calorieDelta === 0 ? "plain" : "good"}
+                />
+                <AppText weight="bold" className="text-xs text-ink" style={tnum}>
+                  {t("macro.pShort")} {previewPlan.targetProteinGrams}g · {t("macro.cShort")} {previewPlan.targetCarbGrams}g · {t("macro.fShort")} {previewPlan.targetFatGrams}g
+                </AppText>
+              </View>
+
+              <AppText weight="medium" className="text-[11.5px] text-muted mt-2 leading-snug">
+                {t("profile.previewFormulaNote")}
+              </AppText>
+            </ColorBlock>
+
+            {!pinModalFooter && (
+              <View className="flex-row gap-2.5 pt-1 pb-2">
+                <PillButton
+                  label={t("common.cancel")}
+                  onPress={() => setEditModalVisible(false)}
+                  disabled={isSaving}
+                  className="flex-1"
+                />
+                <PillButton
+                  label={isSaving ? t("common.saving") : t("common.save")}
+                  variant="primary"
+                  onPress={handleSaveProfile}
+                  disabled={isSaving}
+                  className="flex-1"
+                />
+              </View>
+            )}
+          </ScrollView>
+
+          {pinModalFooter && (
+            <View
+              style={{ paddingBottom: modalBottomPadding }}
+              className="flex-row gap-2.5 px-5 pt-3 border-t border-line bg-card flex-shrink-0"
+            >
+              <PillButton
+                label={t("common.cancel")}
+                onPress={() => setEditModalVisible(false)}
+                disabled={isSaving}
+                className="flex-1"
+              />
+              <PillButton
+                label={isSaving ? t("common.saving") : t("common.save")}
+                variant="primary"
+                onPress={handleSaveProfile}
+                disabled={isSaving}
+                className="flex-1"
+              />
+            </View>
+          )}
+        </View>
       </ModalSheet>
     </ScreenWrapper>
   );

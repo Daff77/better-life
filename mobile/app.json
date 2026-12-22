@@ -6,18 +6,20 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "package": "com.daff77.betterlife",
+      "versionCode": 1,
+      "allowBackup": false,
       "permissions": [
         "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.health.READ_STEPS"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#0e7a52",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -29,13 +31,37 @@
       "bundler": "metro"
     },
     "plugins": [
-      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26,
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "enablePngCrunchInReleaseBuilds": true,
+            "useLegacyPackaging": false,
+            "enableBundleCompression": false,
+            "gifEnabled": false,
+            "webpEnabled": true,
+            "webpAnimated": false,
+            "extraProguardRules": "-keep class expo.modules.sqlite.** { *; }\n-keep class com.reactnativegooglesignin.** { *; }\n-keep class dev.matinzd.healthconnect.** { *; }\n-keep class com.swmansion.worklets.** { *; }\n-keep class expo.modules.notifications.** { *; }"
+          }
+        }
+      ],
       "expo-router",
       "expo-font",
       "expo-secure-store",
       "expo-web-browser",
       "@react-native-google-signin/google-signin",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "largeIcon": "./assets/notification-large-icon.png",
+          "color": "#0e7a52",
+          "defaultChannel": "betterlife-reminders"
+        }
+      ],
       [
         "expo-sensors",
         {
@@ -45,8 +71,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Izinkan Better Life mengakses galeri foto untuk mengunggah gambar resep.",
-          "cameraPermission": "Izinkan Better Life mengakses kamera untuk memotret resep makanan."
+          "photosPermission": "Izinkan Better Life mengakses galeri foto untuk memilih foto makanan dan resep.",
+          "cameraPermission": "Izinkan Better Life mengakses kamera untuk memotret makanan dan resep.",
+          "microphonePermission": false
         }
       ],
       [
@@ -54,10 +81,19 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#edf1ee",
+          "dark": {
+            "backgroundColor": "#121615"
+          }
         }
       ],
-      "react-native-health-connect"
+      "react-native-health-connect",
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ]
     ],
     "extra": {
       "router": {

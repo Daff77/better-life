@@ -22,6 +22,8 @@ import {
   isHorizontalScrollActive,
   subscribeHorizontalScroll,
 } from "@/lib/tabSwipeGuard";
+import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 const TAB_ROUTES = ["index", "meals", "recipes", "profile"] as const;
 
@@ -32,13 +34,18 @@ const TabBarBridge: React.FC<{
   tabBarProps: any;
   onSyncNav: (props: any) => void;
   onIndexChange: (prevIdx: number, nextIdx: number) => void;
-}> = ({ tabBarProps, onSyncNav, onIndexChange }) => {
+}> = React.memo(({ tabBarProps, onSyncNav, onIndexChange }) => {
   const prevIdxRef = useRef<number>(tabBarProps.state.index);
   const currentIdx = tabBarProps.state.index;
+  const routes = tabBarProps.state.routes;
+  const navigation = tabBarProps.navigation;
+  const navigateToTab = tabBarProps.navigateToTab;
+  const latestPropsRef = useRef(tabBarProps);
+  latestPropsRef.current = tabBarProps;
 
   useEffect(() => {
-    onSyncNav(tabBarProps);
-  });
+    onSyncNav(latestPropsRef.current);
+  }, [onSyncNav, currentIdx, routes, navigation, navigateToTab]);
 
   useLayoutEffect(() => {
     const prevIdx = prevIdxRef.current;
@@ -49,10 +56,14 @@ const TabBarBridge: React.FC<{
   }, [currentIdx, onIndexChange]);
 
   return <ResponsiveTabBar {...tabBarProps} />;
-};
+});
+
+TabBarBridge.displayName = "TabBarBridge";
 
 export default function TabsLayout() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
   const reduceMotion = Boolean(useReducedMotion());
   const { width } = useWindowDimensions();
   const isDesktop = width >= NAV_DESKTOP_BREAKPOINT;
@@ -245,35 +256,45 @@ export default function TabsLayout() {
     transform: [{ translateX: translateX.value }],
   }));
 
+  const renderTabBar = useCallback(
+    (props: any) => (
+      <TabBarBridge
+        tabBarProps={props}
+        onSyncNav={handleSyncNav}
+        onIndexChange={handleTabBarIndexChange}
+      />
+    ),
+    [handleSyncNav, handleTabBarIndexChange]
+  );
+
+  const screenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      lazy: true,
+      freezeOnBlur: true,
+      animation: "none" as const,
+      sceneStyle: {
+        paddingTop: isDesktop ? NAV_TOPBAR_HEIGHT : 0,
+        paddingLeft: isDesktop ? NAV_DOCK_GUTTER : 0,
+        backgroundColor: colors.canvas,
+      },
+    }),
+    [isDesktop, colors.canvas]
+  );
+
   return (
     <TabSwipeSceneContext.Provider value={isDesktop ? null : animatedSceneStyle}>
       <GestureDetector gesture={swipeGesture}>
-        <View style={{ flex: 1, backgroundColor: "#edf1ee" }}>
+        <View style={{ flex: 1, backgroundColor: colors.canvas }}>
           <Tabs
             detachInactiveScreens={false}
-            tabBar={(props) => (
-              <TabBarBridge
-                tabBarProps={props}
-                onSyncNav={handleSyncNav}
-                onIndexChange={handleTabBarIndexChange}
-              />
-            )}
-            screenOptions={{
-              headerShown: false,
-              lazy: false,
-              freezeOnBlur: false,
-              animation: "none",
-              sceneStyle: {
-                paddingTop: isDesktop ? NAV_TOPBAR_HEIGHT : 0,
-                paddingLeft: isDesktop ? NAV_DOCK_GUTTER : 0,
-                backgroundColor: "#edf1ee",
-              },
-            }}
+            tabBar={renderTabBar}
+            screenOptions={screenOptions}
           >
-            <Tabs.Screen name="index" options={{ title: "Beranda" }} />
-            <Tabs.Screen name="meals" options={{ title: "Makan" }} />
-            <Tabs.Screen name="recipes" options={{ title: "Resep" }} />
-            <Tabs.Screen name="profile" options={{ title: "Profil" }} />
+            <Tabs.Screen name="index" options={{ title: t("tabs.home") }} />
+            <Tabs.Screen name="meals" options={{ title: t("tabs.meals") }} />
+            <Tabs.Screen name="recipes" options={{ title: t("tabs.recipes") }} />
+            <Tabs.Screen name="profile" options={{ title: t("tabs.profile") }} />
           </Tabs>
         </View>
       </GestureDetector>

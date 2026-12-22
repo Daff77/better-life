@@ -68,16 +68,29 @@ function ageOn(birthDate, date = new Date()) {
   return date.getFullYear() - birthDate.year - Number(today.slice(5) < birthday.slice(5));
 }
 
-function buildLocalDateWindow(range, customStart, customEnd, referenceDate) {
+function buildLocalDateWindow(range, customStart, customEnd, referenceDate, lang = "id") {
+  const isEn = lang === "en";
   if (range === "custom") {
     if (!isValidDateKey(customStart) || !isValidDateKey(customEnd)) {
-      throw new Error("Rentang tanggal khusus memerlukan tanggal mulai dan selesai yang valid (YYYY-MM-DD).");
+      throw new Error(
+        isEn
+          ? "Custom date range requires valid start and end dates (YYYY-MM-DD)."
+          : "Rentang tanggal khusus memerlukan tanggal mulai dan selesai yang valid (YYYY-MM-DD)."
+      );
     }
     if (customStart > customEnd) {
-      throw new Error("Tanggal mulai tidak boleh melebihi tanggal selesai.");
+      throw new Error(
+        isEn
+          ? "Start date cannot be later than end date."
+          : "Tanggal mulai tidak boleh melebihi tanggal selesai."
+      );
     }
     if (!isSupportedAnalyticsWindow(customStart, customEnd)) {
-      throw new Error(`Rentang tanggal maksimal ${MAX_ANALYTICS_DAYS} hari.`);
+      throw new Error(
+        isEn
+          ? `Maximum date range is ${MAX_ANALYTICS_DAYS} days.`
+          : `Rentang tanggal maksimal ${MAX_ANALYTICS_DAYS} hari.`
+      );
     }
     const keys = [];
     let cursor = customStart;
@@ -399,14 +412,16 @@ function checkRecipeDietaryRestrictions(recipe, restrictions) {
 
     if (r === "gluten-free") {
       const checkGluten = checkRecipeAllergies(recipe, ["wheat/gluten"]);
-      if (!checkGluten.safe && !tags.includes("gluten-free")) {
+      const declaredGluten = checkRecipeAllergies({ allergens: recipe.allergens }, ["wheat/gluten"]);
+      if (!declaredGluten.safe || (!checkGluten.safe && !tags.includes("gluten-free"))) {
         return { compliant: false, violatedRestriction: "Gluten-Free" };
       }
     }
 
     if (r === "dairy-free") {
       const checkDairy = checkRecipeAllergies(recipe, ["dairy"]);
-      if (!checkDairy.safe && !tags.includes("dairy-free")) {
+      const declaredDairy = checkRecipeAllergies({ allergens: recipe.allergens }, ["dairy"]);
+      if (!declaredDairy.safe || (!checkDairy.safe && !tags.includes("dairy-free"))) {
         return { compliant: false, violatedRestriction: "Dairy-Free" };
       }
     }
@@ -445,7 +460,8 @@ function filterEligibleRecipes(recipes, preferences) {
  * Inspects recipe ingredients and highlights items whose packaging/preparation
  * should be double-checked by the user (e.g. sauces, condiments, cross-contact items).
  */
-function inspectIngredientsToVerify(recipe, userAllergies) {
+function inspectIngredientsToVerify(recipe, userAllergies, lang = "id") {
+  const isEn = lang === "en";
   const cautions = [];
   const ingredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
   const normUserAllergies = (Array.isArray(userAllergies) ? userAllergies : []).map((a) =>
@@ -455,23 +471,33 @@ function inspectIngredientsToVerify(recipe, userAllergies) {
   const packagedRules = [
     {
       pattern: /\b(soy sauce|kecap|teriyaki|tamari|miso|oyster sauce|saus tiram)\b/i,
-      reason: "Saus fermentasi/kemasan: periksa kandungan kedelai, gandum (gluten), dan kadar natrium pada label.",
+      reason: isEn
+        ? "Fermented or packaged sauce: check label for soy, wheat (gluten), and sodium levels."
+        : "Saus fermentasi/kemasan: periksa kandungan kedelai, gandum (gluten), dan kadar natrium pada label.",
     },
     {
       pattern: /\b(bread|roti|sourdough|tortilla|wrap|pasta|oats|oatmeal)\b/i,
-      reason: "Produk serealia/roti: pastikan label bebas gluten atau susu bila Anda sensitif.",
+      reason: isEn
+        ? "Grain or bakery product: check label for gluten-free or dairy-free suitability if sensitive."
+        : "Produk serealia/roti: pastikan label bebas gluten atau susu bila Anda sensitif.",
     },
     {
       pattern: /\b(yogurt|yoghurt|cheese|keju|milk|susu)\b/i,
-      reason: "Produk olahan susu: pilih varian tanpa gula tambahan dan periksa toleransi laktosa.",
+      reason: isEn
+        ? "Dairy product: choose unsweetened options and check lactose tolerance."
+        : "Produk olahan susu: pilih varian tanpa gula tambahan dan periksa toleransi laktosa.",
     },
     {
       pattern: /\b(broth|kaldu|stock|dressing|mayo|mayonnaise|saus)\b/i,
-      reason: "Bumbu/kaldu siap pakai: periksa komposisi alergen tersembunyi (telur, susu, MSG, atau pengawet).",
+      reason: isEn
+        ? "Pre-made broth or dressing: check label for hidden allergens (egg, dairy, MSG, or preservatives)."
+        : "Bumbu/kaldu siap pakai: periksa komposisi alergen tersembunyi (telur, susu, MSG, atau pengawet).",
     },
     {
       pattern: /\b(chia|sesame|wijen|peanut|almond|walnut|cashew|kacang)\b/i,
-      reason: "Biji-bijian/kacang: periksa potensi kontaminasi silang kacang pohon pada fasilitas produksi.",
+      reason: isEn
+        ? "Seeds or nuts: check packaging for possible tree-nut cross-contact."
+        : "Biji-bijian/kacang: periksa potensi kontaminasi silang kacang pohon pada fasilitas produksi.",
     },
   ];
 
@@ -494,7 +520,9 @@ function inspectIngredientsToVerify(recipe, userAllergies) {
     cautions.push({
       ingredient: ingredients[0].name,
       amount: ingredients[0].amount || "",
-      note: `Pastikan seluruh bahan segar bebas kontaminasi silang terhadap alergi Anda (${userAllergies.join(", ")}).`,
+      note: isEn
+        ? `Check that all fresh ingredients stay free from cross-contact with your allergens (${userAllergies.join(", ")}).`
+        : `Pastikan seluruh bahan segar bebas kontaminasi silang terhadap alergi Anda (${userAllergies.join(", ")}).`,
     });
   }
 
@@ -502,9 +530,10 @@ function inspectIngredientsToVerify(recipe, userAllergies) {
 }
 
 /**
- * Generates concise, factual Indonesian reasons why a recipe fits the user's slot & profile.
+ * Generates concise, factual reasons why a recipe fits the user's slot & profile.
  */
-function explainRecipeSelection(recipe, context) {
+function explainRecipeSelection(recipe, context, lang = "id") {
+  const isEn = lang === "en";
   const reasons = [];
   const kcal = Number(recipe.calories || 0);
   const slotTarget = Number(context?.slotCalorieTarget || 0);
@@ -520,31 +549,67 @@ function explainRecipeSelection(recipe, context) {
   if (slotTarget > 0) {
     const diff = Math.abs(kcal - slotTarget);
     if (diff <= 120) {
-      reasons.push(`Kalori pas dengan target waktu makan (${kcal} dari ~${slotTarget} kcal)`);
+      reasons.push(
+        isEn
+          ? `Matches meal calorie target (${kcal} of ~${slotTarget} kcal)`
+          : `Kalori pas dengan target waktu makan (${kcal} dari ~${slotTarget} kcal)`
+      );
     } else {
-      reasons.push(`Menyumbang ${kcal} kcal terukur untuk keseimbangan harian`);
+      reasons.push(
+        isEn
+          ? `Provides a measured ${kcal} kcal toward daily balance`
+          : `Menyumbang ${kcal} kcal terukur untuk keseimbangan harian`
+      );
     }
   } else {
-    reasons.push(`${kcal} kcal per porsi terukur`);
+    reasons.push(
+      isEn
+        ? `${kcal} kcal measured per serving`
+        : `${kcal} kcal per porsi terukur`
+    );
   }
 
   if (protein >= 20) {
-    reasons.push(`Tinggi protein (${protein}g) untuk menjaga rasa kenyang & otot`);
+    reasons.push(
+      isEn
+        ? `High protein (${protein}g) to support fullness & muscle`
+        : `Tinggi protein (${protein}g) untuk menjaga rasa kenyang & otot`
+    );
   } else if (fiber >= 6) {
-    reasons.push(`Kaya serat pangan (${fiber}g) untuk pencernaan stabil`);
+    reasons.push(
+      isEn
+        ? `High fiber (${fiber}g) for steady digestion`
+        : `Kaya serat pangan (${fiber}g) untuk pencernaan stabil`
+    );
   }
 
   if (cost > 0) {
+    const formattedCost = cost.toLocaleString(isEn ? "en-US" : "id-ID");
     if (dailyBudget > 0 && cost <= Math.round(dailyBudget * 0.4)) {
-      reasons.push(`Estimasi Rp ${cost.toLocaleString("id-ID")} sesuai anggaran harian`);
+      reasons.push(
+        isEn
+          ? `Est. Rp ${formattedCost} fits your daily budget`
+          : `Estimasi Rp ${formattedCost} sesuai anggaran harian`
+      );
     } else {
-      reasons.push(`Estimasi biaya bahan Rp ${cost.toLocaleString("id-ID")}`);
+      reasons.push(
+        isEn
+          ? `Est. ingredient cost Rp ${formattedCost}`
+          : `Estimasi biaya bahan Rp ${formattedCost}`
+      );
     }
   }
 
   if (allergies.length > 0 || restrictions.length > 0) {
-    const labels = [...restrictions, ...allergies.map((a) => `bebas ${a}`)];
-    reasons.push(`Memenuhi filter ${labels.slice(0, 3).join(", ")}`);
+    const labels = [
+      ...restrictions,
+      ...allergies.map((a) => (isEn ? `${a}-free` : `bebas ${a}`)),
+    ];
+    reasons.push(
+      isEn
+        ? `Matches filters: ${labels.slice(0, 3).join(", ")}`
+        : `Memenuhi filter ${labels.slice(0, 3).join(", ")}`
+    );
   }
 
   return reasons;

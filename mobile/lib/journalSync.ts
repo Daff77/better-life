@@ -1,8 +1,9 @@
 import { fetchApi } from "@/lib/api/transport";
 import { create } from "zustand";
-import { formatLocalDateKey } from "@better-life/shared";
+import { formatLocalDateKey, shiftCalendarDateKey } from "@better-life/shared";
 import { accountRevision, accountStorageKey } from "./accountScope";
-import { getStorageItem, setStorageItem, journalStorage } from "./journalStorage";
+import { getStorageItem, setStorageItem } from "./journalStorage";
+import { DEFAULT_JOURNAL_HYDRATION_DAYS, journalRepository } from "./journalRepository";
 import { sessionStorage } from "./sessionStorage";
 import { API_BASE_URL } from "./api/config";
 import { notifyUnauthorizedSession } from "./authToken";
@@ -238,6 +239,23 @@ async function readQueueForKey(
   }
 
   return items;
+}
+
+export async function getPendingJournalSyncDateKeys(): Promise<string[]> {
+  try {
+    const queueKey = accountStorageKey(QUEUE_BASE_KEY);
+    const legacyKey = accountStorageKey(LEGACY_QUEUE_BASE_KEY);
+    const queue = await readQueueForKey(queueKey, legacyKey);
+    const unique = new Set<string>();
+    for (const item of queue) {
+      if (typeof item?.dateKey === "string" && item.dateKey.trim().length > 0) {
+        unique.add(item.dateKey.trim());
+      }
+    }
+    return Array.from(unique);
+  } catch {
+    return [];
+  }
 }
 
 async function writeQueueForKey(queueKey: string, items: JournalSyncQueueItem[]): Promise<void> {
@@ -582,6 +600,45 @@ export function reconcileJournalsWithServer(
   return { merged, changed };
 }
 
+function areEntriesEqual(a: JournalEntry, b: JournalEntry): boolean {
+  if (a === b) return true;
+  return (
+    a.id === b.id &&
+    a.mealId === b.mealId &&
+    a.title === b.title &&
+    a.category === b.category &&
+    a.calories === b.calories &&
+    a.baseCalories === b.baseCalories &&
+    a.baseProteinGrams === b.baseProteinGrams &&
+    a.baseCarbsGrams === b.baseCarbsGrams &&
+    a.baseFatGrams === b.baseFatGrams &&
+    a.baseFiberGrams === b.baseFiberGrams &&
+    a.quantity === b.quantity &&
+    a.proteinGrams === b.proteinGrams &&
+    a.carbsGrams === b.carbsGrams &&
+    a.fatGrams === b.fatGrams &&
+    a.fiberGrams === b.fiberGrams &&
+    a.estimatedCostIdr === b.estimatedCostIdr &&
+    a.loggedAt === b.loggedAt &&
+    a.updatedAt === b.updatedAt
+  );
+}
+
+function hasDailyJournalChanged(
+  prev: DailyJournal | undefined,
+  next: DailyJournal
+): boolean {
+  if (!prev) return true;
+  if (prev.targetCalories !== next.targetCalories) return true;
+  if (prev.entries.length !== next.entries.length) return true;
+  for (let i = 0; i < next.entries.length; i++) {
+    if (!areEntriesEqual(prev.entries[i], next.entries[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function pullServerMealsIntoJournal(expectedRevision = accountRevision()): Promise<void> {
   const epochBefore = localMutationEpoch;
   workChain = workChain
@@ -632,14 +689,18 @@ export function pullServerMealsIntoJournal(expectedRevision = accountRevision())
         }
 
         const queue = await readQueueForKey(queueKey, legacyKey);
+        if (expectedRevision !== accountRevision() || epochBefore !== localMutationEpoch) return;
+
         const { useJournalStore } = require("../stores/useJournalStore");
         const { useOnboardingStore } = require("../stores/useOnboardingStore");
         const targetCalories =
           useOnboardingStore.getState().personalization?.targetCalories || 1950;
 
-        const currentJournals = useJournalStore.getState().journals;
+        const allLocalJournals = await journalRepository.getAllJournals();
+        if (expectedRevision !== accountRevision() || epochBefore !== localMutationEpoch) return;
+
         const { merged, changed } = reconcileJournalsWithServer(
-          currentJournals,
+          allLocalJournals,
           serverMeals,
           queue,
           targetCalories
@@ -650,9 +711,51 @@ export function pullServerMealsIntoJournal(expectedRevision = accountRevision())
           expectedRevision === accountRevision() &&
           epochBefore === localMutationEpoch
         ) {
-          await journalStorage.saveJournals(merged);
+          const changedDays: DailyJournal[] = [];
+          for (const [dateKey, mergedDay] of Object.entries(merged)) {
+            if (hasDailyJournalChanged(allLocalJournals[dateKey], mergedDay)) {
+              changedDays.push(mergedDay);
+            }
+          }
+
+          if (changedDays.length > 0) {
+            await journalRepository.saveDailyJournalsBatch(changedDays);
+          }
+
           if (expectedRevision === accountRevision() && epochBefore === localMutationEpoch) {
-            useJournalStore.setState({ journals: merged });
+            const recentHistory = await journalRepository.getRecentEntries(20).catch(() => null);
+            if (expectedRevision !== accountRevision() || epochBefore !== localMutationEpoch) return;
+
+            const todayKey = formatLocalDateKey();
+            const hydrationDays = DEFAULT_JOURNAL_HYDRATION_DAYS || 30;
+            const windowStart = shiftCalendarDateKey(todayKey, -(hydrationDays - 1));
+            const hasOlderInMerged = Object.keys(merged).some((dk) => dk < windowStart);
+
+            useJournalStore.setState((state: any) => {
+              const activeDate: string = state.activeDate || todayKey;
+              const nextJournals: Record<string, DailyJournal> = { ...state.journals };
+              const nextLoadedDates: Record<string, true> = { ...state.loadedDates };
+
+              for (const [dateKey, mergedDay] of Object.entries(merged)) {
+                const isAlreadyLoaded = Boolean(
+                  state.journals?.[dateKey] || state.loadedDates?.[dateKey]
+                );
+                const isRecentWindow = dateKey >= windowStart && dateKey <= todayKey;
+                const isPinnedDate = dateKey === todayKey || dateKey === activeDate;
+                if (isAlreadyLoaded || isRecentWindow || isPinnedDate) {
+                  nextJournals[dateKey] = mergedDay;
+                  nextLoadedDates[dateKey] = true;
+                }
+              }
+
+              return {
+                journals: nextJournals,
+                loadedDates: nextLoadedDates,
+                hasOlderHistory: Boolean(state.hasOlderHistory) || hasOlderInMerged,
+                ...(recentHistory ? { recentConsumedHistory: recentHistory } : {}),
+              };
+            });
+
             invalidateWeeklySummaryQueries();
           }
         }

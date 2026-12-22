@@ -8,14 +8,17 @@ colors:
   canvas: "#edf1ee"
   surface-card: "#fbfdfc"
   surface-card-2: "#f0f4f1"
-  ink: "#121a16"
-  ink-2: "#2e3a33"
+  ink: "#20382e"
+  ink-2: "#354e42"
   muted: "#56605a"
   line: "#e6eae7"
   line-2: "#d5dbd7"
   block-amber: "#f3b23c"
   block-green: "#0e7a52"
-  block-ink: "#141c18"
+  block-mint: "#d9f2e6"
+  selected-line: "#99d4b8"
+  callout-cream: "#fff0cf"
+  macro-fat: "#9575bb"
   block-mist: "#dfe6e1"
   status-success: "#0e7a52"
   status-error: "#b92d26"
@@ -97,7 +100,9 @@ components:
 
 ## Overview
 
-Better Life is built on intentionality, clarity, and calm precision. Inspired by the Vialo reference system, it pairs a cool mint-grey canvas (`#edf1ee`) with crisp near-white surface cards (`#fbfdfc`), hairline dividers (`#e6eae7`), geometric `Urbanist` typography, proportional `MixBar` visualizations, and high-contrast filled color blocks (`amber`, `green`, `ink`, `mist`) instead of nested boxes-inside-boxes.
+Better Life pairs a mint-grey canvas with near-white cards, pale dividers and Urbanist typography. Emerald marks primary actions. A mint fill and a check mark identify selected filters. Reserve dark pine for text and icons.
+
+[Meal controls at a 412 px viewport](docs/images/meal-controls-mint.png) shows the filters, adaptive reminder and journal cards together for comparison.
 
 ---
 
@@ -107,15 +112,16 @@ All color pairings adhere strictly to WCAG AA contrast standards (minimum 4.5:1 
 
 ### Primary & Filled Block Tokens
 - **Primary Emerald (`#0e7a52`):** Dominant brand accent used for primary actions, active floating dock, and protein/target progress.
-- **Filled Block Amber (`#f3b23c` / text `#1b1406`):** Highlighted status blocks, carbohydrate segments, and Premium callouts.
-- **Filled Block Ink (`#141c18` / text `#f2f6f3`):** Active filter pills, active desktop tabs, fat macro segments, and high-contrast summary blocks.
+- **Warm callouts** use cream (`#fff0cf`) behind reminders and Premium offers. Use amber (`#f3b23c`) for carbohydrate segments and small accents.
+- **Selected controls** use mint (`#d9f2e6`), a soft green edge (`#99d4b8`) and deep emerald text (`#0a6544`). Active tabs and summary tiles can omit the edge.
+- **Nutrition charts** use lavender (`#9575bb`) for fat in both the bar and its legend.
 - **Filled Block Mist (`#dfe6e1` / text `#121a16`):** Neutral secondary blocks and empty/remaining track segments.
 
 ### Neutral Foundation
 - **Canvas Base (`#edf1ee`):** Cool, calm sage-tinted canvas background.
 - **Card Surface (`#fbfdfc`):** Elevated card surface with a 1px structural hairline (`#e6eae7`) and soft ambient drop shadow.
 - **Secondary Surface (`#f0f4f1`):** Subtle inset surface for segmented tracks, search fields, and input wells.
-- **Headings & Body (`#121a16`):** Deep pine-charcoal ink for primary typography.
+- **Headings and body text** use pine (`#20382e`) for primary typography.
 - **Muted Subtext (`#56605a`):** Calibrated muted sage-grey for secondary captions and metadata.
 
 ---
@@ -132,14 +138,15 @@ All color pairings adhere strictly to WCAG AA contrast standards (minimum 4.5:1 
 ## Layout & Navigation
 
 - **Mobile-First Floating Dock (<768px):** Bottom-anchored emerald pill dock (`#0e7a52`) with an expanding white active pill (`bg-card`) showing icon + label, respecting safe-area insets.
-- **Desktop/Tablet Workspace (>=768px):** Top bar with brand mark, centered pill navigation track (`#141c18` active pill), status action, and avatar, paired with a left vertical emerald quick-action dock.
+- **Desktop and tablet navigation** uses a mint active pill with an emerald icon and label above 767 px.
 - **Touch Targets:** Minimum 44x44pt on iOS and 48x48dp on Android, utilizing `hitSlop` on compact circular `RingButton` controls.
 
 ---
 
 ## Elevation & Shapes
 
-- **Single Surface Elevation:** Cards use `Surface` (`rounded-[22px]`, `border-[#e6eae7]`, and `0px 1px 1px rgba(16, 22, 40, 0.04), 0px 16px 32px -24px rgba(16, 22, 40, 0.38)`).
+- **Surface cards** use a 22 px radius, a pale divider (`#e6eae7`) and a soft shadow (`0px 2px 8px rgba(16, 22, 40, 0.05)`).
+- **Journal cards** keep the five original `MealLogImages` illustrations. Pastel backgrounds separate categories without outlines. The entire card is tappable, including when the plus icon shrinks on narrow screens.
 - **Ruled Lists Over Nested Cards:** Inside a `Surface`, items are separated by 1px hairline rules (`ListRow`) or highlighted as flat filled `ColorBlock` tiles—never nested bordered white cards inside white cards.
 - **Pills for Controls:** Full pill shapes (`rounded-full`) are used for `PillButton`, `FilterChip`, `StatusPill`, and `Segmented` controls.
 

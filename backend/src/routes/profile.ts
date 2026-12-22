@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
+import sharp from "sharp";
 import { ensureDbReady } from "../db/index.js";
 import { activityStats, profiles, reminderSettings, userFavorites } from "../db/schema.js";
 import { env } from "../config/env.js";
@@ -18,9 +19,39 @@ import {
   favoriteRepository,
   mealRepository,
   activityRepository,
+  serializeAuthUser,
 } from "../repositories/index.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
+
+async function prepareAvatarPhoto(raw: string): Promise<string | null | undefined> {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const parts = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(trimmed);
+  if (!parts) return undefined;
+  try {
+    const bytes = Buffer.from(parts[2], "base64");
+    if (
+      !(bytes[0] === 0xff && bytes[1] === 0xd8) &&
+      !(bytes[0] === 0x89 && bytes.toString("ascii", 1, 4) === "PNG") &&
+      !(bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP")
+    ) {
+      return undefined;
+    }
+    const image = sharp(bytes, { limitInputPixels: 50_000_000, failOn: "warning" });
+    const metadata = await image.metadata();
+    if (metadata.format !== parts[1] || (metadata.pages ?? 1) > 1) return undefined;
+    const processed = await image
+      .rotate()
+      .resize(320, 320, { fit: "cover" })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+    return "data:image/jpeg;base64," + processed.toString("base64");
+  } catch {
+    return undefined;
+  }
+}
 
 export const profileRouter = Router();
 
@@ -53,12 +84,7 @@ const getProfileHandler = asyncHandler(async (req: Request, res: Response) => {
   }
 
   return res.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-    },
+    user: serializeAuthUser(user),
     profile,
   });
 });
@@ -121,7 +147,25 @@ profileRouter.patch(
     }
 
     const userId = req.user!.userId;
-    const updated = await userRepository.update(userId, parseResult.data);
+    const patch: { name?: string; phone?: string; photoUrl?: string | null } = {};
+    if (parseResult.data.name !== undefined) patch.name = parseResult.data.name;
+    if (parseResult.data.phone !== undefined) patch.phone = parseResult.data.phone;
+    if (parseResult.data.photoUrl !== undefined) {
+      if (parseResult.data.photoUrl === null || parseResult.data.photoUrl === "") {
+        patch.photoUrl = null;
+      } else {
+        const sanitized = await prepareAvatarPhoto(parseResult.data.photoUrl);
+        if (sanitized === undefined) {
+          return res.status(400).json({
+            error: "Validation Error",
+            message: "Format foto profil tidak valid. Gunakan JPG, PNG, atau WEBP.",
+          });
+        }
+        patch.photoUrl = sanitized;
+      }
+    }
+
+    const updated = await userRepository.update(userId, patch);
 
     if (!updated) {
       return res.status(404).json({
@@ -132,12 +176,7 @@ profileRouter.patch(
 
     return res.json({
       message: "Profile updated",
-      user: {
-        id: updated.id,
-        name: updated.name,
-        email: updated.email,
-        phone: updated.phone,
-      },
+      user: serializeAuthUser(updated),
     });
   })
 );

@@ -10,6 +10,7 @@ import { PressableScale } from "./PressableScale";
 import { IconRenderer } from "@/constants/Assets";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { googleAuthService } from "@/lib/googleAuth";
+import { useTranslation } from "@/lib/i18n";
 
 export interface GoogleSignInModalProps {
   visible: boolean;
@@ -23,6 +24,7 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
   onSuccess,
 }) => {
   const router = useRouter();
+  const { t } = useTranslation();
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
 
   const [isLoading, setIsLoading] = useState(false);
@@ -58,11 +60,11 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
       if (authResult.needsLinkPassword) {
         setPendingLink(result.user);
         setLinkPassword("");
-        setErrorMessage(authResult.error || "Konfirmasi kata sandi Better Life.");
+        setErrorMessage(authResult.error || t("googleAuth.confirmPassword"));
         return;
       }
       if (!authResult.success) {
-        setErrorMessage(authResult.error || "Login Google gagal.");
+        setErrorMessage(authResult.error || t("googleAuth.loginFailed"));
         return;
       }
       setPendingLink(null);
@@ -88,8 +90,8 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
       setIsLoading(false);
       setErrorMessage(
         result.error === "NO_CLIENT_ID"
-          ? "Login Google belum tersedia pada konfigurasi ini."
-          : result.error || "Gagal melakukan autentikasi Google."
+          ? t("googleAuth.unavailable")
+          : result.error || t("googleAuth.authFailed")
       );
     }
   };
@@ -108,18 +110,18 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
       onClose={handleModalClose}
       variant="dialog"
       showHandle={false}
-      accessibilityLabel="Masuk dengan Google"
-      contentClassName="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl border border-neutral-border"
+      accessibilityLabel={t("googleAuth.title")}
+      contentClassName="bg-card rounded-3xl p-6 w-full max-w-md shadow-2xl border border-neutral-border"
     >
       <View className="items-center mb-4">
-        <View className="w-14 h-14 rounded-full bg-white shadow-sm border border-neutral-border items-center justify-center mb-2.5">
+        <View className="w-14 h-14 rounded-full bg-card-2 shadow-sm border border-neutral-border items-center justify-center mb-2.5">
           <IconRenderer name="Google" size={28} />
         </View>
         <AppText weight="bold" className="text-xl text-neutral-dark text-center">
-          Masuk dengan Google
+          {t("googleAuth.title")}
         </AppText>
         <AppText weight="medium" className="text-xs text-neutral-muted text-center mt-0.5">
-          Gunakan akun Google Anda untuk melanjutkan
+          {t("googleAuth.subtitle")}
         </AppText>
       </View>
 
@@ -138,25 +140,29 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
           <View className="items-center py-4">
             <ActivityIndicator size="large" color="#4285F4" className="mb-3" />
             <AppText weight="bold" className="text-sm text-neutral-dark text-center mb-1">
-              Menghubungkan ke Google...
+              {t("googleAuth.connecting")}
             </AppText>
             <AppText weight="medium" className="text-xs text-neutral-muted text-center max-w-xs">
-              Selesaikan masuk pada jendela yang terbuka.
+              {t("googleAuth.connectingHint")}
             </AppText>
           </View>
         ) : (
           <View className="w-full gap-y-3">
             {pendingLink && (
               <Input
-                placeholder="Kata sandi Better Life"
-                accessibilityLabel="Kata sandi Better Life"
+                placeholder={t("googleAuth.passwordPlaceholder")}
+                accessibilityLabel={t("googleAuth.passwordPlaceholder")}
                 value={linkPassword}
                 onChangeText={setLinkPassword}
                 secureTextEntry
               />
             )}
             <Button
-              title={pendingLink ? "Hubungkan akun Google" : "Lanjutkan dengan Google"}
+              title={
+                pendingLink
+                  ? t("googleAuth.linkAccount")
+                  : t("googleAuth.continueGoogle")
+              }
               variant="primary"
               onPress={launchRealGoogleLogin}
               disabled={Boolean(pendingLink && linkPassword.length < 6)}
@@ -168,10 +174,10 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
               pressedScale={0.97}
               className="min-h-[44px] py-2.5 items-center justify-center rounded-xl bg-card-2 border border-neutral-border mt-1"
               accessibilityRole="button"
-              accessibilityLabel="Batal masuk dengan Google"
+              accessibilityLabel={t("googleAuth.cancelA11y")}
             >
               <AppText weight="bold" className="text-xs text-neutral-dark">
-                Batal
+                {t("common.cancel")}
               </AppText>
             </PressableScale>
           </View>

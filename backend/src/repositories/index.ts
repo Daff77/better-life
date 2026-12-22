@@ -4,6 +4,7 @@ import { env } from "../config/env.js";
 import { ensureDbReady } from "../db/index.js";
 import * as schema from "../db/schema.js";
 import { FoodItemData } from "../data/seedData.js";
+import { isModerator } from "../config/moderation.js";
 import { MealPlanRecord } from "../types/mealPlan.js";
 import {
   BillingProvider,
@@ -20,9 +21,24 @@ export interface UserEntity {
   email: string;
   phone: string;
   passwordHash: string;
+  hasPassword?: boolean;
+  photoUrl?: string | null;
   googleSubject: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export function serializeAuthUser(user: UserEntity) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    ...(user.photoUrl ? { photoUrl: user.photoUrl } : {}),
+    hasPassword: user.hasPassword !== false,
+    googleLinked: Boolean(user.googleSubject),
+    isModerator: isModerator(user.id),
+  };
 }
 
 export interface ProfileEntity {
@@ -228,6 +244,8 @@ export const userRepository = {
     email: string;
     phone?: string;
     passwordHash: string;
+    hasPassword?: boolean;
+    photoUrl?: string | null;
     googleSubject?: string | null;
   }, db: any = undefined): Promise<UserEntity> {
     db ??= await ensureDbReady();
@@ -240,6 +258,8 @@ export const userRepository = {
         email: input.email.trim().toLowerCase(),
         phone: input.phone?.trim() ?? "",
         passwordHash: input.passwordHash,
+        hasPassword: input.hasPassword ?? true,
+        photoUrl: input.photoUrl ?? null,
         googleSubject: input.googleSubject ?? null,
         createdAt: now,
         updatedAt: now,
@@ -254,6 +274,8 @@ export const userRepository = {
     email: string;
     phone?: string;
     passwordHash: string;
+    hasPassword?: boolean;
+    photoUrl?: string | null;
     googleSubject?: string | null;
   }): Promise<UserEntity> {
     if (env.NODE_ENV === "production") {
@@ -274,6 +296,8 @@ export const userRepository = {
         email: normalizedEmail,
         phone: input.phone?.trim() ?? "",
         passwordHash: input.passwordHash,
+        hasPassword: input.hasPassword ?? true,
+        photoUrl: input.photoUrl ?? null,
         googleSubject: input.googleSubject ?? null,
         createdAt: now,
         updatedAt: now,
@@ -285,6 +309,8 @@ export const userRepository = {
           email: normalizedEmail,
           phone: input.phone?.trim() ?? "",
           passwordHash: input.passwordHash,
+          hasPassword: input.hasPassword ?? true,
+          photoUrl: input.photoUrl ?? null,
           googleSubject: input.googleSubject ?? null,
           updatedAt: now,
         },
@@ -299,6 +325,8 @@ export const userRepository = {
       name: string;
       phone: string;
       passwordHash: string;
+      hasPassword: boolean;
+      photoUrl: string | null;
       googleSubject: string | null;
     }>
   ): Promise<UserEntity | null> {
@@ -307,6 +335,8 @@ export const userRepository = {
     if (patch.name !== undefined) updateValues.name = patch.name.trim();
     if (patch.phone !== undefined) updateValues.phone = patch.phone.trim();
     if (patch.passwordHash !== undefined) updateValues.passwordHash = patch.passwordHash;
+    if (patch.hasPassword !== undefined) updateValues.hasPassword = patch.hasPassword;
+    if (patch.photoUrl !== undefined) updateValues.photoUrl = patch.photoUrl;
     if (patch.googleSubject !== undefined) updateValues.googleSubject = patch.googleSubject;
 
     const rows = await db
@@ -315,6 +345,72 @@ export const userRepository = {
       .where(eq(schema.users.id, userId))
       .returning();
     return rows[0] ?? null;
+  },
+
+  async deleteAccount(userId: string): Promise<{ deleted: boolean; email: string | null }> {
+    const db = (await ensureDbReady()) as any;
+    return await db.transaction(async (tx: any) => {
+      const existingRows = await tx
+        .select({ id: schema.users.id, email: schema.users.email })
+        .from(schema.users)
+        .where(eq(schema.users.id, userId))
+        .limit(1);
+      const existing = existingRows[0];
+      if (!existing) {
+        return { deleted: false, email: null };
+      }
+
+      // Anonymize retained billing audit logs while recursively stripping direct PII fields.
+      const piiKeys = new Set([
+        "email",
+        "userEmail",
+        "customerEmail",
+        "customer_email",
+        "receipt_email",
+        "name",
+        "userName",
+        "customerName",
+        "phone",
+        "customerPhone",
+      ]);
+      const stripPii = (val: unknown): unknown => {
+        if (Array.isArray(val)) return val.map(stripPii);
+        if (!val || typeof val !== "object") return val;
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+          if (piiKeys.has(k)) continue;
+          out[k] = stripPii(v);
+        }
+        return out;
+      };
+      const events = await tx
+        .select()
+        .from(schema.paymentEvents)
+        .where(eq(schema.paymentEvents.userId, userId));
+      for (const evt of events) {
+        const sanitizedPayload =
+          evt.payload && typeof evt.payload === "object"
+            ? (stripPii(evt.payload) as Record<string, unknown>)
+            : {};
+        await tx
+          .update(schema.paymentEvents)
+          .set({ userId: null, payload: sanitizedPayload })
+          .where(eq(schema.paymentEvents.id, evt.id));
+      }
+
+      // Clear subscriptions explicitly because FK uses ON DELETE RESTRICT.
+      await tx.delete(schema.subscriptions).where(eq(schema.subscriptions.userId, userId));
+
+      // Clear pending email verification records tied to this email address.
+      await tx
+        .delete(schema.emailVerifications)
+        .where(eq(schema.emailVerifications.email, existing.email.trim().toLowerCase()));
+
+      // Delete the user row, cascading sessions, profiles, meals, activity, plans, reminders, favorites, chats, and community posts.
+      await tx.delete(schema.users).where(eq(schema.users.id, userId));
+
+      return { deleted: true, email: existing.email };
+    });
   },
 };
 

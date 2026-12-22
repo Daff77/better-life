@@ -9,7 +9,8 @@ import {
 } from "react-native";
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
-import { Colors, Shadows } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
+import { Shadows } from "@/constants/DesignTokens";
 import { AnimationScales } from "@/constants/AnimationTokens";
 import { CheckIconSvg } from "@/constants/Assets";
 
@@ -40,6 +41,7 @@ export const Button: React.FC<ButtonProps> = ({
   onPress,
   ...props
 }) => {
+  const { colors } = useTheme();
   const getContainerStyle = () => {
     switch (variant) {
       case "primary":
@@ -51,18 +53,18 @@ export const Button: React.FC<ButtonProps> = ({
       case "ghost":
         return "bg-transparent";
       case "social":
-        return "bg-white border border-neutral-border";
+        return "bg-card border border-neutral-border";
     }
   };
 
   const getTextColor = () => {
     switch (variant) {
       case "primary":
-        return "text-white";
+        return "text-on-primary";
       case "secondary":
-        return "text-primary";
+        return "text-primary-text";
       case "outline":
-        return "text-primary";
+        return "text-primary-text";
       case "ghost":
         return "text-neutral-dark";
       case "social":
@@ -98,9 +100,15 @@ export const Button: React.FC<ButtonProps> = ({
       className={`flex-row items-center justify-center min-h-[44px] ${getSizeStyle()} ${getContainerStyle()} ${
         className || ""
       }`}
-      style={[variant === "primary" ? Shadows.button : undefined, style]}
+      style={[
+        variant === "primary"
+          ? { ...Shadows.button, shadowColor: colors.primary }
+          : undefined,
+        style,
+      ]}
       disabled={disabled || loading}
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled: !!(disabled || loading), busy: loading }}
       {...props}
     >
@@ -114,14 +122,14 @@ export const Button: React.FC<ButtonProps> = ({
       >
         {loading ? (
           <ActivityIndicator
-            color={variant === "primary" ? Colors.neutral.white : Colors.primary.DEFAULT}
+            color={variant === "primary" ? colors.onPrimary : colors.primary}
             size="small"
           />
         ) : success ? (
           <View className="flex-row items-center justify-center gap-x-1.5">
             <CheckIconSvg
               size={18}
-              stroke={variant === "primary" ? Colors.neutral.white : Colors.primary.DEFAULT}
+              stroke={variant === "primary" ? colors.onPrimary : colors.primary}
               strokeWidth={2.6}
             />
             <AppText weight={getTextWeight()} className={`text-[16px] ${getTextColor()}`}>

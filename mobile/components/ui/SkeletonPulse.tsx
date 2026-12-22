@@ -1,16 +1,17 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import { DimensionValue, StyleProp, ViewStyle } from "react-native";
 import {
   Easing,
+  SharedValue,
   cancelAnimation,
+  makeMutable,
   useAnimatedStyle,
   useReducedMotion,
-  useSharedValue,
   withRepeat,
-  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { AnimatedView } from "@/lib/nativewindInterop";
+import { useTheme } from "@/components/ThemeProvider";
 import { MotionCurves } from "@/constants/AnimationTokens";
 
 export interface SkeletonPulseProps {
@@ -22,59 +23,99 @@ export interface SkeletonPulseProps {
 }
 
 const inOutEase = Easing.bezier(...MotionCurves.inOut);
+const MIN_OPACITY = 0.45;
+const MAX_OPACITY = 0.88;
+const REDUCED_MOTION_OPACITY = 0.65;
+
+let sharedPulseOpacity: SharedValue<number> | null = null;
+let activePulseSubscribers = 0;
+
+function ensureSharedPulse(): SharedValue<number> {
+  if (!sharedPulseOpacity) {
+    sharedPulseOpacity = makeMutable(MIN_OPACITY);
+  }
+  return sharedPulseOpacity;
+}
+
+export function subscribeSharedSkeletonPulse(): SharedValue<number> {
+  const pulse = ensureSharedPulse();
+  activePulseSubscribers += 1;
+  if (activePulseSubscribers === 1) {
+    pulse.value = MIN_OPACITY;
+    pulse.value = withRepeat(
+      withTiming(MAX_OPACITY, { duration: 750, easing: inOutEase }),
+      -1,
+      true
+    );
+  }
+  return pulse;
+}
+
+export function unsubscribeSharedSkeletonPulse(): void {
+  activePulseSubscribers = Math.max(0, activePulseSubscribers - 1);
+  if (activePulseSubscribers === 0 && sharedPulseOpacity) {
+    cancelAnimation(sharedPulseOpacity);
+    sharedPulseOpacity.value = MIN_OPACITY;
+  }
+}
+
+export function getActiveSkeletonPulseSubscribersForTests(): number {
+  return activePulseSubscribers;
+}
 
 /**
  * Calm shimmerless skeleton placeholder pulsing gently between 0.45 and 0.88 opacity
- * (static 0.65 opacity when reduced motion is enabled).
+ * (static 0.65 opacity when reduced motion is enabled). Uses a single shared Reanimated
+ * driver across all mounted instances so lists of skeletons do not spawn N worklet loops.
  */
-export const SkeletonPulse: React.FC<SkeletonPulseProps> = ({
+export const SkeletonPulse: React.FC<SkeletonPulseProps> = React.memo(({
   width = "100%",
   height = 16,
   borderRadius = 12,
   className = "",
   style,
 }) => {
-  const reduceMotion = useReducedMotion();
-  const opacity = useSharedValue(reduceMotion ? 0.65 : 0.48);
+  const { colors } = useTheme();
+  const reduceMotion = Boolean(useReducedMotion());
+  const sharedPulse = useMemo(() => ensureSharedPulse(), []);
 
   useEffect(() => {
     if (reduceMotion) {
-      cancelAnimation(opacity);
-      opacity.value = 0.65;
       return;
     }
-
-    opacity.value = withRepeat(
-      withSequence(
-        withTiming(0.88, { duration: 750, easing: inOutEase }),
-        withTiming(0.45, { duration: 750, easing: inOutEase })
-      ),
-      -1,
-      false
-    );
-
+    subscribeSharedSkeletonPulse();
     return () => {
-      cancelAnimation(opacity);
+      unsubscribeSharedSkeletonPulse();
     };
-  }, [reduceMotion, opacity]);
+  }, [reduceMotion]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-  }));
+  const animatedStyle = useAnimatedStyle(
+    () => ({
+      opacity: reduceMotion ? REDUCED_MOTION_OPACITY : sharedPulse.value,
+    }),
+    [reduceMotion, sharedPulse]
+  );
+
+  const combinedStyle = useMemo(
+    () => [
+      {
+        width,
+        height,
+        borderRadius,
+        backgroundColor: colors.skeleton,
+      },
+      style,
+    ],
+    [width, height, borderRadius, colors.skeleton, style]
+  );
 
   return (
     <AnimatedView
       animatedStyle={animatedStyle}
       className={className}
-      style={[
-        {
-          width,
-          height,
-          borderRadius,
-          backgroundColor: "#dfe6e1",
-        },
-        style,
-      ]}
+      style={combinedStyle}
     />
   );
-};
+});
+
+SkeletonPulse.displayName = "SkeletonPulse";

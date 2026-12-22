@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
+  Linking,
+  Platform,
   View,
   ScrollView,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
@@ -18,19 +22,30 @@ import {
   StatusPill,
   RowIcon,
   PillButton,
+  RingButton,
   Segmented,
   ToggleSwitch,
   LineIcon,
   ColorBlock,
 } from "@/components/ui";
 import type { LineIconName } from "@/components/ui/LineIcon";
+import { Mascot } from "@/components/ui/Mascot";
 import {
   useReminderStore,
   WaterIntervalHours,
   CustomTimeTarget,
 } from "@/stores/useReminderStore";
+import { useCookingTimerStore } from "@/stores/useCookingTimerStore";
 import { useJournalStore } from "@/stores/useJournalStore";
 import { computeAdaptiveReminderInsight } from "@/lib/adaptiveReminderDomain";
+import {
+  formatTimerDisplay,
+  getCookingTimerDisplayLabel,
+  getTimerDisplaySeconds,
+  getTimerStatusLabel,
+} from "@/lib/cookingTimer";
+import { useTranslation, type TranslationKey } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
 
@@ -42,39 +57,63 @@ const VISIBLE_ROWS = 5;
 const WHEEL_HEIGHT = ITEM_HEIGHT * VISIBLE_ROWS;
 const WHEEL_PADDING = ITEM_HEIGHT * Math.floor(VISIBLE_ROWS / 2);
 
-const BLUE = "#1e6f9f";
-
-function getDayPhase(time: string): { icon: LineIconName; color: string; bg: string; label: string } {
+function getDayPhase(
+  time: string,
+  t: (key: TranslationKey) => string,
+  isDark: boolean
+): { icon: LineIconName; color: string; bg: string; label: string } {
   const h = parseInt(time.split(":")[0] || "0", 10);
-  if (h >= 5 && h < 10) return { icon: "sunrise", color: "#c77d0a", bg: "#fdf1dc", label: "Pagi" };
-  if (h >= 10 && h < 15) return { icon: "sun", color: "#d48a00", bg: "#fff4d6", label: "Siang" };
-  if (h >= 15 && h < 18) return { icon: "sun", color: "#c2601a", bg: "#fde9dc", label: "Sore" };
-  return { icon: "moon", color: "#4b55a8", bg: "#e9ebf8", label: "Malam" };
+  if (h >= 5 && h < 10) {
+    return isDark
+      ? { icon: "sunrise", color: "#F6C86E", bg: "#332814", label: t("reminders.phaseMorning") }
+      : { icon: "sunrise", color: "#c77d0a", bg: "#fdf1dc", label: t("reminders.phaseMorning") };
+  }
+  if (h >= 10 && h < 15) {
+    return isDark
+      ? { icon: "sun", color: "#F4B956", bg: "#382D14", label: t("reminders.phaseAfternoon") }
+      : { icon: "sun", color: "#d48a00", bg: "#fff4d6", label: t("reminders.phaseAfternoon") };
+  }
+  if (h >= 15 && h < 18) {
+    return isDark
+      ? { icon: "sun", color: "#F39C6B", bg: "#382317", label: t("reminders.phaseEvening") }
+      : { icon: "sun", color: "#c2601a", bg: "#fde9dc", label: t("reminders.phaseEvening") };
+  }
+  return isDark
+    ? { icon: "moon", color: "#A5AFF5", bg: "#222540", label: t("reminders.phaseNight") }
+    : { icon: "moon", color: "#4b55a8", bg: "#e9ebf8", label: t("reminders.phaseNight") };
+}
+
+function getMealSlotLabel(slotId: string, fallback: string, t: (key: TranslationKey) => string): string {
+  if (slotId === "breakfast") return t("reminders.slot.breakfast");
+  if (slotId === "lunch") return t("reminders.slot.lunch");
+  if (slotId === "snack") return t("reminders.slot.snack");
+  if (slotId === "dinner") return t("reminders.slot.dinner");
+  return fallback;
 }
 
 /* ------------------------------------------------------------ WheelColumn */
 
 interface WheelColumnProps {
   values: string[];
-  initialIndex: number;
+  selectedIndex: number;
   onChange: (index: number) => void;
   accessibilityLabel: string;
 }
 
 const WheelColumn: React.FC<WheelColumnProps> = ({
   values,
-  initialIndex,
+  selectedIndex,
   onChange,
   accessibilityLabel,
 }) => {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [liveIndex, setLiveIndex] = useState(initialIndex);
+  const lastIndex = useRef(selectedIndex);
   const maxIndex = values.length - 1;
 
   useEffect(() => {
     const t = setTimeout(() => {
-      scrollRef.current?.scrollTo({ y: initialIndex * ITEM_HEIGHT, animated: false });
+      scrollRef.current?.scrollTo({ y: lastIndex.current * ITEM_HEIGHT, animated: false });
     }, 40);
     return () => {
       clearTimeout(t);
@@ -85,14 +124,16 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
     const idx = Math.max(0, Math.min(maxIndex, Math.round(y / ITEM_HEIGHT)));
-    setLiveIndex((prev) => (prev === idx ? prev : idx));
+    if (lastIndex.current !== idx) {
+      lastIndex.current = idx;
+      onChange(idx);
+    }
 
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
       if (Math.abs(y - idx * ITEM_HEIGHT) > 1) {
         scrollRef.current?.scrollTo({ y: idx * ITEM_HEIGHT, animated: true });
       }
-      onChange(idx);
     }, 110);
   };
 
@@ -108,9 +149,20 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
       contentContainerStyle={{ paddingVertical: WHEEL_PADDING }}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="adjustable"
+      accessibilityValue={{ min: 0, max: maxIndex, now: selectedIndex, text: values[selectedIndex] }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        const delta = nativeEvent.actionName === "increment" ? 1 : -1;
+        const next = Math.max(0, Math.min(maxIndex, lastIndex.current + delta));
+        if (next === lastIndex.current) return;
+        if (settleTimer.current) clearTimeout(settleTimer.current);
+        lastIndex.current = next;
+        scrollRef.current?.scrollTo({ y: next * ITEM_HEIGHT, animated: false });
+        onChange(next);
+      }}
     >
       {values.map((v, idx) => {
-        const distance = Math.abs(idx - liveIndex);
+        const distance = Math.abs(idx - selectedIndex);
         const opacity = distance === 0 ? 1 : distance === 1 ? 0.45 : 0.18;
         return (
           <View key={v} style={{ height: ITEM_HEIGHT }} className="items-center justify-center">
@@ -158,16 +210,19 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
   onPress,
   onToggle,
 }) => {
+  const { t } = useTranslation();
+  const { colors, isDark } = useTheme();
   const active = enabled && !disabled;
-  const phase = getDayPhase(time);
+  const phase = getDayPhase(time, t, isDark);
+  const timeZoneLabel = t("reminders.localTimeShort");
   return (
     <View className={`flex-row items-center gap-3.5 py-3.5 ${first ? "" : "border-t border-line"}`}>
       <View
         className="w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
-        style={{ backgroundColor: active ? phase.bg : "#eef1ef" }}
+        style={{ backgroundColor: active ? phase.bg : colors.card2 }}
         accessibilityLabel={phase.label}
       >
-        <LineIcon name={phase.icon} size={20} color={active ? phase.color : "#9aa39e"} />
+        <LineIcon name={phase.icon} size={20} color={active ? phase.color : colors.iconMuted} />
       </View>
       <PressableScale
         onPress={onPress}
@@ -175,7 +230,7 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
         pressedScale={0.985}
         className="flex-1 min-w-0"
         accessibilityRole="button"
-        accessibilityLabel={`Ubah jam ${label}, saat ini pukul ${time}`}
+        accessibilityLabel={t("reminders.changeTimeA11y", { label, time })}
       >
         <View className="flex-row items-baseline gap-1.5">
           <AppText
@@ -185,19 +240,21 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
           >
             {time}
           </AppText>
-          <AppText weight="semibold" className="text-[12px] text-muted">
-            WIB
-          </AppText>
+          {!!timeZoneLabel && (
+            <AppText weight="semibold" className="text-[12px] text-muted">
+              {timeZoneLabel}
+            </AppText>
+          )}
         </View>
         <AppText
           weight="semibold"
-          numberOfLines={1}
-          className={`text-[14px] mt-0.5 ${active ? "text-ink" : "text-muted"}`}
+          numberOfLines={2}
+          className={`text-[14px] leading-[19px] mt-0.5 ${active ? "text-ink" : "text-muted"}`}
         >
           {label}
         </AppText>
         {subtitle && (
-          <AppText weight="medium" numberOfLines={1} className="text-[12px] text-muted mt-0.5">
+          <AppText weight="medium" numberOfLines={2} className="text-[12px] text-muted mt-0.5">
             {subtitle}
           </AppText>
         )}
@@ -208,7 +265,7 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
         disabled={disabled}
         activeColor={activeColor}
         onValueChange={onToggle}
-        accessibilityLabel={`Sakelar pengingat ${label}`}
+        accessibilityLabel={t("reminders.switchA11y", { label })}
       />
     </View>
   );
@@ -218,6 +275,9 @@ const AlarmRow: React.FC<AlarmRowProps> = ({
 
 export default function RemindersScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
+  const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const {
     masterEnabled,
     waterReminderEnabled,
@@ -245,7 +305,15 @@ export default function RemindersScreen() {
     setOtherReminderTime,
     setEveningJournalEnabled,
     setWeeklyWeightEnabled,
+    cookingTimerAlertEnabled,
+    setCookingTimerAlertEnabled,
   } = useReminderStore();
+
+  const cookingTimers = useCookingTimerStore((state) => state.timers);
+
+  const pauseTimerById = useCookingTimerStore((state) => state.pauseTimerById);
+  const startOrResumeTimer = useCookingTimerStore((state) => state.startOrResumeTimer);
+  const resetTimerById = useCookingTimerStore((state) => state.resetTimerById);
 
   const journals = useJournalStore((state) => state.journals);
 
@@ -253,9 +321,25 @@ export default function RemindersScreen() {
   const [selectedHour, setSelectedHour] = useState(7);
   const [selectedMinute, setSelectedMinute] = useState(0);
   const [isRequestingPerm, setIsRequestingPerm] = useState(false);
+  const [permissionError, setPermissionError] = useState<string | null>(null);
+
+
+  const activeCookingTimers = useMemo(
+    () =>
+      Object.values(cookingTimers)
+        .filter((t) => t.status === "running" || t.status === "paused")
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs),
+    [cookingTimers]
+  );
 
   useEffect(() => {
     void refreshNotificationStatus();
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void refreshNotificationStatus();
+      }
+    });
+    return () => listener.remove();
   }, [refreshNotificationStatus]);
 
   const adaptiveInsight = useMemo(
@@ -264,8 +348,9 @@ export default function RemindersScreen() {
         journals,
         mealSlots,
         masterEnabled,
+        language,
       }),
-    [journals, mealSlots, masterEnabled]
+    [journals, mealSlots, masterEnabled, language]
   );
 
   const activeCount = masterEnabled
@@ -298,8 +383,15 @@ export default function RemindersScreen() {
 
   const handleRequestPermission = async () => {
     setIsRequestingPerm(true);
+    setPermissionError(null);
     try {
-      await requestPermission();
+      if (permissionStatus === "denied") {
+        await Linking.openSettings();
+      } else {
+        await requestPermission();
+      }
+    } catch {
+      setPermissionError(t("reminders.errPermission"));
     } finally {
       setIsRequestingPerm(false);
     }
@@ -309,12 +401,12 @@ export default function RemindersScreen() {
 
   const permissionLabel =
     permissionStatus === "granted"
-      ? `Izin aktif · ${scheduledCount} jadwal`
+      ? t("reminders.permGranted", { count: scheduledCount })
       : permissionStatus === "denied"
-      ? "Izin ditolak"
+      ? t("reminders.permDenied")
       : permissionStatus === "unsupported"
-      ? "Tidak didukung"
-      : "Belum diizinkan";
+      ? t("reminders.permUnsupported")
+      : t("reminders.permUndetermined");
 
   const permissionTone =
     permissionStatus === "granted"
@@ -326,12 +418,12 @@ export default function RemindersScreen() {
   return (
     <ScreenWrapper maxWidth="narrow" className="flex-1 bg-canvas" testID="reminders-screen">
       <Header
-        onBack={() => router.back()}
-        title="Pengingat"
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/settings" as any)}
+        title={t("reminders.title")}
         rightComponent={
           <StatusPill
             tone={activeCount > 0 ? "good" : "plain"}
-            label={activeCount > 0 ? `${activeCount} aktif` : "Nonaktif"}
+            label={activeCount > 0 ? t("reminders.activeCount", { count: activeCount }) : t("reminders.inactive")}
           />
         }
       />
@@ -349,18 +441,18 @@ export default function RemindersScreen() {
                 <RowIcon icon="bell" tone={masterEnabled ? "accent" : "plain"} />
                 <View className="flex-1 min-w-0">
                   <AppText weight="semibold" className="text-[15px] text-ink">
-                    Semua pengingat
+                    {t("reminders.allTitle")}
                   </AppText>
-                  <AppText weight="medium" numberOfLines={1} className="text-[12.5px] text-muted mt-0.5">
+                  <AppText weight="medium" numberOfLines={2} className="text-[12.5px] text-muted mt-0.5">
                     {masterEnabled
-                      ? "Ketuk jam untuk mengubah waktu"
-                      : "Semua notifikasi dibatalkan sementara"}
+                      ? t("reminders.allHintActive")
+                      : t("reminders.allHintPaused")}
                   </AppText>
                 </View>
                 <ToggleSwitch
                   value={masterEnabled}
                   onValueChange={setMasterEnabled}
-                  accessibilityLabel="Aktifkan semua pengingat"
+                  accessibilityLabel={t("reminders.allSwitchA11y")}
                 />
               </View>
 
@@ -372,25 +464,26 @@ export default function RemindersScreen() {
                   </AppText>
                   <StatusPill tone={permissionTone} label={permissionLabel} dot={false} />
                 </View>
-                {permissionStatus !== "granted" && (
+                {(permissionStatus !== "granted" || !platformSupport.supportsBackgroundDelivery) && (
                   <AppText weight="regular" className="text-[12px] text-muted leading-relaxed">
-                    {platformSupport.detail}
+                    {permissionStatus === "denied" && Platform.OS === "web"
+                      ? t("reminders.webPermDenied")
+                      : permissionError || platformSupport.detail}
                   </AppText>
                 )}
 
-                {permissionStatus !== "granted" && permissionStatus !== "unsupported" && (
+                {(permissionStatus === "undetermined" || (permissionStatus === "denied" && Platform.OS !== "web")) && (
                   <View className="self-start mt-1">
                     <PillButton
                       label={
                         isRequestingPerm
-                          ? "Meminta izin..."
+                          ? t("reminders.requestingPerm")
                           : permissionStatus === "denied"
-                          ? "Coba minta izin lagi"
-                          : "Izinkan Notifikasi"
+                          ? t("reminders.openSettings")
+                          : t("reminders.allowNotifications")
                       }
                       size="sm"
                       variant="primary"
-                      icon="bell"
                       onPress={handleRequestPermission}
                       disabled={isRequestingPerm}
                     />
@@ -408,14 +501,38 @@ export default function RemindersScreen() {
                   <View className="flex-1 min-w-0">
                     <AppText
                       weight="bold"
-                      className="text-[11px] uppercase tracking-wider text-ink/70 mb-1"
+                      className="text-[11px] uppercase tracking-wider mb-1"
+                      style={{
+                        color:
+                          adaptiveInsight.kind === "on_track"
+                            ? colors.blockMistSub
+                            : colors.blockAmberSub,
+                      }}
                     >
-                      Pengingat Adaptif
+                      {t("reminders.adaptiveEyebrow")}
                     </AppText>
-                    <AppText weight="semibold" className="text-[14.5px] text-ink">
+                    <AppText
+                      weight="semibold"
+                      className="text-[14.5px]"
+                      style={{
+                        color:
+                          adaptiveInsight.kind === "on_track"
+                            ? colors.blockMistFg
+                            : colors.blockAmberFg,
+                      }}
+                    >
                       {adaptiveInsight.title}
                     </AppText>
-                    <AppText weight="regular" className="text-[12px] text-ink/80 mt-1 leading-relaxed">
+                    <AppText
+                      weight="regular"
+                      className="text-[12px] mt-1 leading-relaxed"
+                      style={{
+                        color:
+                          adaptiveInsight.kind === "on_track"
+                            ? colors.blockMistSub
+                            : colors.blockAmberSub,
+                      }}
+                    >
                       {adaptiveInsight.message}
                     </AppText>
 
@@ -424,7 +541,7 @@ export default function RemindersScreen() {
                         <PillButton
                           label={adaptiveInsight.actionLabel}
                           size="sm"
-                          variant="dark"
+                          variant="primary"
                           onPress={() => {
                             if (
                               adaptiveInsight.kind === "habit_shift" &&
@@ -449,8 +566,9 @@ export default function RemindersScreen() {
           <FadeInView index={2}>
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
               <CardHead
-                title="Air minum"
-                caption={`Target 8 gelas · ${waterStartHour} sampai ${waterEndHour} WIB`}
+                title={t("reminders.waterTitle")}
+                right={<Mascot pose="water" size={64} />}
+                caption={t("reminders.waterCaption", { start: waterStartHour, end: waterEndHour })}
                 className="mb-1"
               />
 
@@ -461,18 +579,18 @@ export default function RemindersScreen() {
                       weight="semibold"
                       className={`text-[14px] ${masterEnabled && waterReminderEnabled ? "text-ink" : "text-muted"}`}
                     >
-                      Minum berkala
+                      {t("reminders.periodicDrink")}
                     </AppText>
                     <AppText weight="medium" numberOfLines={1} className="text-[12px] text-muted mt-0.5">
-                      1 gelas (250 ml) setiap {waterIntervalHours} jam
+                      {t("reminders.periodicDrinkSub", { hours: waterIntervalHours })}
                     </AppText>
                   </View>
                   <ToggleSwitch
                     value={masterEnabled && waterReminderEnabled}
                     disabled={!masterEnabled}
-                    activeColor={BLUE}
+                    activeColor={colors.info}
                     onValueChange={setWaterReminderEnabled}
-                    accessibilityLabel="Sakelar pengingat minum berkala"
+                    accessibilityLabel={t("reminders.periodicDrinkA11y")}
                   />
                 </View>
 
@@ -482,11 +600,11 @@ export default function RemindersScreen() {
                       stretch
                       value={String(waterIntervalHours)}
                       onChange={(v) => setWaterIntervalHours(Number(v) as WaterIntervalHours)}
-                      accessibilityLabel="Frekuensi pengingat minum"
+                      accessibilityLabel={t("reminders.waterFreqA11y")}
                       options={[
-                        { value: "1", label: "1 jam" },
-                        { value: "2", label: "2 jam" },
-                        { value: "3", label: "3 jam" },
+                        { value: "1", label: t("reminders.everyHours", { hours: 1 }) },
+                        { value: "2", label: t("reminders.everyHours", { hours: 2 }) },
+                        { value: "3", label: t("reminders.everyHours", { hours: 3 }) },
                       ]}
                     />
                   </View>
@@ -495,16 +613,16 @@ export default function RemindersScreen() {
 
               <AlarmRow
                 time={morningWaterTime}
-                label="Bangun tidur"
+                label={t("reminders.wakeUp")}
                 enabled={morningWaterEnabled}
                 disabled={!masterEnabled}
-                activeColor={BLUE}
+                activeColor={colors.info}
                 onToggle={setMorningWaterEnabled}
                 onPress={() =>
                   openPicker({
                     kind: "other",
                     key: "morningWaterTime",
-                    label: "Bangun tidur",
+                    label: t("reminders.wakeUp"),
                     time: morningWaterTime,
                   })
                 }
@@ -515,32 +633,43 @@ export default function RemindersScreen() {
           {/* Meals */}
           <FadeInView index={3}>
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
-              <CardHead title="Jam makan" className="mb-1" />
-              {mealSlots.map((slot, index) => (
-                <AlarmRow
-                  key={slot.id}
-                  first={index === 0}
-                  time={slot.time}
-                  label={slot.label}
-                  enabled={slot.enabled}
-                  disabled={!masterEnabled}
-                  onToggle={() => toggleMealSlot(slot.id)}
-                  onPress={() =>
-                    openPicker({ kind: "meal", id: slot.id, label: slot.label, time: slot.time })
-                  }
-                />
-              ))}
+              <CardHead
+                title={t("reminders.mealsTitle")}
+                right={<Mascot pose="bowl" size={56} />}
+                className="mb-1"
+              />
+              {mealSlots.map((slot, index) => {
+                const slotLabel = getMealSlotLabel(slot.id, slot.label, t);
+                return (
+                  <AlarmRow
+                    key={slot.id}
+                    first={index === 0}
+                    time={slot.time}
+                    label={slotLabel}
+                    enabled={slot.enabled}
+                    disabled={!masterEnabled}
+                    onToggle={() => toggleMealSlot(slot.id)}
+                    onPress={() =>
+                      openPicker({ kind: "meal", id: slot.id, label: slotLabel, time: slot.time })
+                    }
+                  />
+                );
+              })}
             </Surface>
           </FadeInView>
 
           {/* Evaluation */}
           <FadeInView index={4}>
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
-              <CardHead title="Evaluasi" className="mb-1" />
+              <CardHead
+                title={t("reminders.evaluationTitle")}
+                right={<Mascot pose="sleep" size={52} />}
+                className="mb-1"
+              />
               <AlarmRow
                 first
                 time={eveningJournalTime}
-                label="Evaluasi jurnal malam"
+                label={t("reminders.eveningJournal")}
                 enabled={eveningJournalEnabled}
                 disabled={!masterEnabled}
                 onToggle={setEveningJournalEnabled}
@@ -548,15 +677,15 @@ export default function RemindersScreen() {
                   openPicker({
                     kind: "other",
                     key: "eveningJournalTime",
-                    label: "Evaluasi jurnal malam",
+                    label: t("reminders.eveningJournal"),
                     time: eveningJournalTime,
                   })
                 }
               />
               <AlarmRow
                 time={weeklyWeightTime}
-                label="Timbang berat badan"
-                subtitle="Setiap Senin"
+                label={t("reminders.weeklyWeight")}
+                subtitle={t("reminders.everyMonday")}
                 enabled={weeklyWeightEnabled}
                 disabled={!masterEnabled}
                 onToggle={setWeeklyWeightEnabled}
@@ -564,11 +693,112 @@ export default function RemindersScreen() {
                   openPicker({
                     kind: "other",
                     key: "weeklyWeightTime",
-                    label: "Timbang berat badan",
+                    label: t("reminders.weeklyWeight"),
                     time: weeklyWeightTime,
                   })
                 }
               />
+            </Surface>
+          </FadeInView>
+
+          {/* Cooking Timer Section */}
+          <FadeInView index={5}>
+            <Surface>
+              <View className="flex-row items-center justify-between gap-3 mb-2">
+                <View className="flex-row items-center gap-3 flex-1 min-w-0">
+                  <Mascot pose="chef" size={48} />
+                  <View className="flex-1 min-w-0">
+                    <AppText weight="semibold" className="text-[15px] text-ink">
+                      {t("reminders.cookingTimerTitle")}
+                    </AppText>
+                    <AppText weight="medium" className="text-[12.5px] text-muted mt-0.5">
+                      {t("reminders.cookingTimerDesc")}
+                    </AppText>
+                  </View>
+                </View>
+                <ToggleSwitch
+                  value={cookingTimerAlertEnabled !== false}
+                  onValueChange={setCookingTimerAlertEnabled}
+                  accessibilityLabel={t("reminders.cookingTimerA11y")}
+                />
+              </View>
+
+              {activeCookingTimers.length > 0 ? (
+                <View className="mt-2 pt-3 border-t border-line gap-2.5">
+                  {activeCookingTimers.map((timer) => {
+                    const effectiveRemaining =
+                      timer.status === "running" && timer.deadlineMs
+                        ? Math.max(0, timer.deadlineMs - Date.now())
+                        : timer.remainingMs;
+                    const display = formatTimerDisplay(
+                      getTimerDisplaySeconds({ ...timer, remainingMs: effectiveRemaining })
+                    );
+                    const timerLabel = getCookingTimerDisplayLabel(timer, language);
+                    return (
+                      <View
+                        key={timer.id}
+                        className="p-3 rounded-2xl bg-card-2 border border-line flex-row items-center justify-between gap-2.5"
+                      >
+                        <PressableScale
+                          onPress={() =>
+                            router.push({
+                              pathname: "/(app)/recipe-detail",
+                              params: { id: timer.recipeId },
+                            })
+                          }
+                          className="flex-1 min-w-0 min-h-[44px] justify-center"
+                          accessibilityRole="button"
+                          accessibilityLabel={t("reminders.openRecipeA11y", { label: timerLabel })}
+                        >
+                          <AppText weight="bold" className="text-[18px] text-ink" style={tnum}>
+                            {display}
+                          </AppText>
+                          <AppText weight="medium" className="text-xs text-muted" numberOfLines={1}>
+                            {timerLabel} · {getTimerStatusLabel(timer.status, language)}
+                          </AppText>
+                        </PressableScale>
+
+                        <View className="flex-row items-center gap-1">
+                          <RingButton
+                            size="sm"
+                            variant="solid"
+                            icon={timer.status === "running" ? "pause" : "play"}
+                            onPress={() =>
+                              timer.status === "running"
+                                ? pauseTimerById(timer.id)
+                                : startOrResumeTimer(timer.id)
+                            }
+                            accessibilityLabel={
+                              timer.status === "running"
+                                ? t("reminders.pauseA11y", { label: timerLabel })
+                                : t("reminders.resumeA11y", { label: timerLabel })
+                            }
+                          />
+                          <RingButton
+                            size="sm"
+                            variant="ring"
+                            icon="refresh"
+                            onPress={() => resetTimerById(timer.id)}
+                            accessibilityLabel={t("reminders.resetA11y", { label: timerLabel })}
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : (
+                <View className="mt-2 pt-3 border-t border-line flex-row items-center justify-between gap-3">
+                  <AppText weight="medium" className="text-xs text-muted flex-1">
+                    {t("reminders.noTimers")}
+                  </AppText>
+                  <PillButton
+                    size="sm"
+                    variant="soft"
+                    label={t("reminders.openRecipes")}
+                    onPress={() => router.push("/(app)/(tabs)/recipes")}
+                  />
+                </View>
+              )}
             </Surface>
           </FadeInView>
         </View>
@@ -579,14 +809,22 @@ export default function RemindersScreen() {
         visible={editingTarget !== null}
         onClose={closePicker}
         variant="sheet"
-        accessibilityLabel={editingTarget?.label || "Pengatur waktu"}
+        accessibilityLabel={editingTarget?.label || t("reminders.pickerA11y")}
         contentClassName="w-full max-w-md bg-card rounded-t-[28px] sm:rounded-[28px] border border-line overflow-hidden"
       >
         {editingTarget && (
-          <View className="w-full p-5 sm:p-6 pt-2">
+          <ScrollView
+            style={{ flexShrink: 1, minHeight: 0 }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: 20,
+              paddingTop: 8,
+              paddingBottom: Platform.OS === "web" ? 20 : Math.max(insets.bottom, 20),
+            }}
+          >
             <View className="items-center mb-4">
               {(() => {
-                const phase = getDayPhase(preview);
+                const phase = getDayPhase(preview, t, isDark);
                 return (
                   <View
                     className="flex-row items-center gap-1.5 px-3 py-1 rounded-full mb-2"
@@ -625,15 +863,15 @@ export default function RemindersScreen() {
                   top: WHEEL_PADDING,
                   height: ITEM_HEIGHT,
                   borderRadius: 12,
-                  backgroundColor: "rgba(14, 122, 82, 0.09)",
+                  backgroundColor: colors.primarySubtle,
                 }}
               />
               <WheelColumn
                 key={`h-${editingTarget.label}`}
                 values={HOURS}
-                initialIndex={selectedHour}
+                selectedIndex={selectedHour}
                 onChange={setSelectedHour}
-                accessibilityLabel="Pilih jam"
+                accessibilityLabel={t("reminders.pickHourA11y")}
               />
               <AppText weight="bold" className="text-[26px] text-ink px-2" style={{ marginTop: -4 }}>
                 :
@@ -641,32 +879,31 @@ export default function RemindersScreen() {
               <WheelColumn
                 key={`m-${editingTarget.label}`}
                 values={MINUTES}
-                initialIndex={selectedMinute}
+                selectedIndex={selectedMinute}
                 onChange={setSelectedMinute}
-                accessibilityLabel="Pilih menit"
+                accessibilityLabel={t("reminders.pickMinuteA11y")}
               />
             </View>
 
             <View className="flex-row justify-around mt-2 mb-5 px-6">
               <AppText weight="semibold" className="text-[11px] text-muted">
-                JAM
+                {t("reminders.hourLabel")}
               </AppText>
               <AppText weight="semibold" className="text-[11px] text-muted">
-                MENIT
+                {t("reminders.minuteLabel")}
               </AppText>
             </View>
 
             <View className="flex-row gap-2.5">
-              <PillButton label="Batal" onPress={closePicker} className="flex-1" />
+              <PillButton label={t("reminders.cancel")} onPress={closePicker} className="flex-1" />
               <PillButton
-                label="Simpan"
+                label={t("reminders.save")}
                 variant="primary"
-                icon="check"
                 onPress={handleSave}
                 className="flex-1"
               />
             </View>
-          </View>
+          </ScrollView>
         )}
       </ModalSheet>
     </ScreenWrapper>

@@ -1,12 +1,14 @@
 import { fetchApi } from "@/lib/api/transport";
 import React, { useEffect, useRef, useState } from "react";
-import { Colors as AssistantColors } from "@/constants/DesignTokens";
 import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { AppText, Header, Input } from "@/components/ui";
 import { AssistantChat } from "@/components/AssistantChat";
+import { Illustration } from "@/components/ui/Illustration";
+import { Mascot } from "@/components/ui/Mascot";
 import { LineIcon } from "@/components/ui/LineIcon";
 import { Pressable } from "react-native";
 import { AppButton } from "@/components/ui/AppButton";
@@ -15,24 +17,33 @@ import { sessionStorage } from "@/lib/sessionStorage";
 import { accountRevision } from "@/lib/accountScope";
 import { useJournalStore, getTodayDateKey } from "@/stores/useJournalStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
-import { JournalCategory } from "@/lib/schemas";
-
-type Estimate = { title: string; portion: string; calories: number; calorieMin: number; calorieMax: number; proteinGrams: number; carbsGrams: number; fatGrams: number; notes: string };
-const categories: JournalCategory[] = ["Breakfast", "Lunch", "Dinner", "Snack"];
-const labels = ["Sarapan", "Makan siang", "Makan malam", "Camilan"];
+import { JournalCategorySchema, type JournalCategory } from "@/lib/schemas";
+import type { PhotoEstimate, summarizePhoto } from "@/lib/photoMeal";
+import { PhotoMealReview } from "@/components/PhotoMealReview";
+import { formatShortDateRange } from "@/lib/dateFormat";
+import { useTranslation } from "@/lib/i18n";
+import { useTheme } from "@/components/ThemeProvider";
 
 export default function AssistantScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const isPremium = useSubscriptionStore(state => state.isPremium);
-  const [mode, setMode] = useState<"chat" | "photo">("chat");
+  const { mode, mealTime, date } = useLocalSearchParams<{ mode?: string; mealTime?: string; date?: string }>();
+  const initialCategory = JournalCategorySchema.safeParse(mealTime).data ?? "Lunch";
+  const activeDate = useJournalStore(state => state.activeDate);
+  const journalDate = date && date === activeDate ? date : getTodayDateKey();
+  const scroller = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const [photoFromChat, setPhotoFromChat] = useState(false);
+  const goBack = () => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)");
   const [image, setImage] = useState<string | null>(null);
   const [description, setDescription] = useState("");
-  const [estimate, setEstimate] = useState<Estimate | null>(null);
-  const [portion, setPortion] = useState("1");
-  const [category, setCategory] = useState<JournalCategory>("Lunch");
+  const [estimate, setEstimate] = useState<PhotoEstimate | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [savedDate, setSavedDate] = useState<string | null>(null);
+
   const locked = useRef(false);
   const mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
@@ -41,23 +52,24 @@ export default function AssistantScreen() {
   async function run(task: () => Promise<void>) {
     if (locked.current) return;
     locked.current = true; setBusy(true); setError("");
-    try { await task(); } catch (err) { if (mounted.current) setError(err instanceof Error ? err.message : "Terjadi kesalahan. Coba lagi."); }
+    try { await task(); } catch (err) { if (mounted.current) setError(err instanceof Error ? err.message : t("assistant.errGeneric")); }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
   async function request(path: string, body: unknown) {
     const revision = accountRevision();
     const session = await sessionStorage.getSession();
-    if (!session?.token) throw new Error("Silakan masuk kembali.");
+    if (!session?.token) throw new Error(t("assistant.errSignIn"));
     const abort = new AbortController(); controller.current = abort;
     const timer = setTimeout(() => abort.abort(), 55000);
     try {
       const response = await fetchApi(`${API_BASE_URL}/assistant/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` }, body: JSON.stringify(body), signal: abort.signal });
-      if (revision !== accountRevision() || !mounted.current) throw new Error("Sesi telah berubah.");
+      if (revision !== accountRevision() || !mounted.current) throw new Error(t("assistant.errSessionChanged"));
+      if (response.status >= 500) throw new Error(t("assistant.errUnavailable"));
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Permintaan gagal. Coba lagi.");
+      if (!response.ok) throw new Error(data.message || t("assistant.errRequestFailed"));
       return data;
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") throw new Error("Waktu permintaan habis. Coba lagi.");
+      if (err instanceof Error && err.name === "AbortError") throw new Error(t("assistant.errTimeout"));
       throw err;
     } finally { clearTimeout(timer); }
   }
@@ -65,80 +77,112 @@ export default function AssistantScreen() {
     if (!isPremium) return;
     if (camera && Platform.OS !== "web") {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) throw new Error("Izinkan kamera di pengaturan perangkat untuk mengambil foto.");
+      if (!permission.granted) throw new Error(t("assistant.errCameraPerm"));
     }
     const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.65, base64: true };
     const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     if (result.canceled) return;
     const asset = result.assets[0];
-    if (!asset.base64 || asset.base64.length > 5500000) throw new Error("Foto terlalu besar. Gunakan foto di bawah 4 MB.");
+    if (!asset.base64 || asset.base64.length > 5500000) throw new Error(t("assistant.errPhotoSize"));
     const mime = asset.mimeType || "image/jpeg";
-    if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error("Gunakan foto JPEG, PNG, atau WebP.");
-    setImage(`data:${mime};base64,${asset.base64}`); setEstimate(null); setSaved(false);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error(t("assistant.errPhotoFormat"));
+    setImage(`data:${mime};base64,${asset.base64}`); setEstimate(null); setSavedDate(null);
   });
   const analyze = () => run(async () => {
     if (!isPremium) return;
     const data = await request("photo", { image, description });
-    setEstimate(data.estimate); setPortion("1"); setSaved(false);
+    setEstimate(data.estimate); setSavedDate(null);
   });
-  const save = () => run(async () => {
-    const multiplier = Number(portion.replace(",", "."));
-    if (!estimate || saved) return;
-    if (!Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 20) throw new Error("Jumlah porsi harus lebih dari 0 dan maksimal 20.");
-    await useJournalStore.getState().addEntry({ title: estimate.title, category, baseCalories: estimate.calories, quantity: multiplier, proteinGrams: estimate.proteinGrams * multiplier, carbsGrams: estimate.carbsGrams * multiplier, fatGrams: estimate.fatGrams * multiplier }, getTodayDateKey());
-    setSaved(true);
+  const save = (
+    title: string, category: JournalCategory, totals: NonNullable<ReturnType<typeof summarizePhoto>>
+  ) => run(async () => {
+    if (!estimate || savedDate || !isPremium) return;
+    const revision = accountRevision();
+    await useJournalStore.getState().addEntry({ title, category, ...totals }, journalDate);
+    if (mounted.current && revision === accountRevision()) {
+      setSavedDate(journalDate);
+      setImage(null);
+      setDescription("");
+      setEstimate(null);
+    }
   });
 
-  if (mode === "chat") return <ScreenWrapper maxWidth="narrow" edges={["top", "left", "right", "bottom"]} style={{ backgroundColor: "#edf1ee" }}>
+  useEffect(() => {
+    if (!estimate && !savedDate) return;
+    const id = requestAnimationFrame(() => scroller.current?.scrollTo({ y: 0, animated: false }));
+    return () => cancelAnimationFrame(id);
+  }, [estimate, savedDate]);
+
+  if (mode !== "photo" && !photoFromChat) return <ScreenWrapper maxWidth="narrow" edges={["top", "left", "right", "bottom"]} style={{ backgroundColor: colors.canvas }}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#d5dbd7" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Kembali" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} /></Pressable>
-        <View style={{ flex: 1, minWidth: 0 }}><AppText weight="bold" numberOfLines={1} style={{ fontSize: 21 }}>Asisten AI</AppText><AppText numberOfLines={1} style={{ fontSize: 12, color: "#56605a" }}>Nutrisi & kebiasaan sehat</AppText></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Foto makanan Premium" onPress={() => setMode("photo")} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={AssistantColors.primary.DEFAULT} /><AppText style={{ fontSize: 12, color: AssistantColors.primary.DEFAULT }}>Premium</AppText></Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line2 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("common.back")} onPress={goBack} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><LineIcon name="arrowLeft" size={23} color={colors.iconDefault} /></Pressable>
+        <View style={{ flex: 1, minWidth: 0 }}><AppText weight="bold" numberOfLines={1} style={{ fontSize: 21, color: colors.ink }}>{t("assistant.headerTitle")}</AppText><AppText numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{t("assistant.headerSubtitle")}</AppText></View>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("assistant.photoBtnA11y")} onPress={() => setPhotoFromChat(true)} style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}><LineIcon name="camera" size={22} color={colors.primary} /><AppText style={{ fontSize: 12, color: colors.primary }}>{t("common.premium")}</AppText></Pressable>
       </View>
       <AssistantChat request={request} />
     </KeyboardAvoidingView>
   </ScreenWrapper>;
 
-  return <ScreenWrapper maxWidth="narrow" style={{ backgroundColor: "#edf1ee" }}>
+  return <ScreenWrapper maxWidth="narrow" style={{ backgroundColor: colors.canvas }}>
     <Header
-      title="Asisten AI"
+      title={t("assistant.photoHeaderTitle")}
       onBack={() => {
-        if (router.canGoBack()) router.back();
-        else router.replace("/(app)/(tabs)");
+        if (mode === "photo") return goBack();
+        setPhotoFromChat(false);
+        setError("");
       }}
     />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 12, gap: 16, paddingBottom: 40 }}>
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <AppButton style={{ flex: 1 }} title="Tanya nutrisi" variant="outline" onPress={() => { setMode("chat"); setError(""); }} />
-          <AppButton style={{ flex: 1 }} title="Foto · Premium" variant={mode === "photo" ? "primary" : "outline"} onPress={() => { setMode("photo"); setError(""); }} />
-        </View>
-        <AppText style={{ color: "#56605a", fontSize: 13 }}>Foto dan keterangan dikirim ke OpenAI untuk estimasi. Better Life tidak menyimpan foto di riwayat chat. Hindari informasi pribadi.</AppText>
-        {!isPremium ? <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}><AppText weight="bold" style={{ fontSize: 20 }}>Estimasi foto untuk Premium</AppText><AppText>Kenali makanan dari foto lalu simpan ke jurnal.</AppText><AppButton title="Lihat paket Premium" onPress={() => router.push("/(app)/upgrade")} /></View> : <>
-          <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
-            <AppText weight="bold">Ambil atau pilih foto makanan</AppText>
-            {image && <Image source={{ uri: image }} accessibilityLabel="Foto makanan yang dipilih" style={{ width: "100%", height: 210, borderRadius: 16 }} resizeMode="contain" />}
-            <AppButton title="Pilih dari galeri" variant="outline" disabled={busy} onPress={() => pick(false)} />
-            <AppButton title="Ambil foto" variant="outline" disabled={busy} onPress={() => pick(true)} />
-            <Input label="Keterangan porsi (opsional)" value={description} onChangeText={setDescription} maxLength={1000} editable={!busy} placeholder="Contoh: nasi 150 g, ayam goreng satu potong" />
-            <AppButton title="Estimasi kalori" loading={busy} disabled={!image} onPress={analyze} />
+      <ScrollView
+        ref={scroller}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingVertical: 12,
+          gap: 16,
+          paddingBottom: Math.max(insets.bottom, 24) + 20,
+        }}
+      >
+        {!estimate && !savedDate && (
+          <AppText style={{ color: colors.muted, fontSize: 13 }}>{t("assistant.openAiDisclaimer")}</AppText>
+        )}
+        {!isPremium ? (
+          <View style={{ padding: 20, backgroundColor: colors.card, borderRadius: 22, gap: 14 }}>
+            <Illustration
+              source={require("../../assets/images/features/feature-ai-scanner.png")}
+              maxWidth={252}
+            />
+            <AppText weight="semibold" style={{ fontSize: 20 }}>{t("assistant.premiumTitle")}</AppText>
+            <AppText>{t("assistant.premiumDesc")}</AppText>
+            <AppButton title={t("assistant.viewPlansBtn")} onPress={() => router.push("/(app)/upgrade")} />
           </View>
-          {estimate && <View style={{ padding: 20, backgroundColor: "#fbfdfc", borderRadius: 22, gap: 14 }}>
-            <AppText weight="bold" style={{ fontSize: 22 }}>Periksa hasil estimasi</AppText>
-            <AppText style={{ color: AssistantColors.primary.DEFAULT, fontSize: 28 }}>{estimate.calorieMin}–{estimate.calorieMax} kkal</AppText>
-            <AppText>{estimate.portion}</AppText><AppText>{estimate.notes}</AppText>
-            <AppText style={{ fontSize: 13, color: "#56605a" }}>Estimasi 1 porsi. Foto tidak menjamin keamanan alergi.</AppText>
-            <Input label="Nama makanan" value={estimate.title} editable={!saved && !busy} onChangeText={title => setEstimate({ ...estimate, title })} maxLength={150} />
-            {(["calories", "proteinGrams", "carbsGrams", "fatGrams"] as const).map((field, i) => <Input key={field} label={["Kalori per porsi (kkal)", "Protein (g)", "Karbohidrat (g)", "Lemak (g)"][i]} keyboardType="decimal-pad" value={String(estimate[field])} editable={!saved && !busy} onChangeText={text => { const value = Number(text.replace(",", ".")); if (Number.isFinite(value) && value >= 0 && value <= 10000) setEstimate({ ...estimate, [field]: value }); }} />)}
-            <Input label="Jumlah porsi dari foto" value={portion} onChangeText={setPortion} keyboardType="decimal-pad" editable={!saved && !busy} />
-            <AppText weight="bold">Waktu makan</AppText>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{categories.map((value, i) => <AppButton key={value} style={{ width: "48%" }} title={labels[i]} variant={category === value ? "primary" : "outline"} disabled={saved || busy} onPress={() => setCategory(value)} />)}</View>
-            <AppButton title={saved ? "Sudah ditambahkan ke jurnal hari ini" : "Tambahkan ke jurnal hari ini"} disabled={saved || !estimate.title.trim() || estimate.calories <= 0} loading={busy} onPress={save} />
-            {saved && <AppButton title="Lihat jurnal" variant="outline" onPress={() => router.push("/(app)/(tabs)/meals")} />}
-          </View>}
+        ) : savedDate ? (
+          <View className="p-5 bg-card rounded-[22px] gap-3">
+            <AppText accessibilityLiveRegion="polite" weight="bold" className="text-lg text-ink">{t("assistant.loggedTitle")}</AppText>
+            <AppButton title={t("assistant.viewJournalBtn")} onPress={() => {
+              useJournalStore.getState().setActiveDate(savedDate);
+              router.navigate("/(app)/(tabs)");
+            }} />
+            <AppButton title={t("assistant.anotherPhotoBtn")} variant="outline" onPress={() => setSavedDate(null)} />
+          </View>
+        ) : estimate ? (
+          <PhotoMealReview estimate={estimate} initialCategory={initialCategory} busy={busy}
+            dateLabel={journalDate === getTodayDateKey() ? t("assistant.todayLabel") : formatShortDateRange(journalDate, journalDate, language)}
+            onSave={save} onDiscard={() => { setEstimate(null); setError(""); }} />
+        ) : <>
+          <View style={{ padding: 20, backgroundColor: colors.card, borderRadius: 22, gap: 14 }}>
+            <View className="flex-row items-center gap-3">
+              <AppText weight="bold" className="flex-1">{t("assistant.pickTitle")}</AppText>
+              {!image && <Mascot pose="scan" size={64} />}
+            </View>
+            {image && <Image source={{ uri: image }} accessibilityLabel={t("assistant.pickedPhotoA11y")} style={{ width: "100%", height: 210, borderRadius: 16 }} resizeMode="contain" />}
+            <AppButton title={t("assistant.pickGalleryBtn")} variant="outline" disabled={busy} onPress={() => pick(false)} />
+            <AppButton title={t("assistant.takePhotoBtn")} variant="outline" disabled={busy} onPress={() => pick(true)} />
+            <Input label={t("assistant.portionDescLabel")} value={description} onChangeText={setDescription} maxLength={1000} editable={!busy} placeholder={t("assistant.portionDescPlaceholder")} />
+            <AppButton title={t("assistant.estimateCalBtn")} loading={busy} disabled={!image} onPress={analyze} />
+          </View>
         </>}
-        {!!error && <View accessibilityRole="alert"><AppText style={{ color: "#b3301b" }}>{error}</AppText></View>}
+        {!!error && <View accessibilityRole="alert"><AppText style={{ color: colors.bad }}>{error}</AppText></View>}
       </ScrollView>
     </KeyboardAvoidingView>
   </ScreenWrapper>;

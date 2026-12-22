@@ -13,8 +13,10 @@ import Animated, {
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
 import { LineIcon, LineIconName } from "./LineIcon";
-import { Colors } from "@/constants/DesignTokens";
+import { Colors, type RevealOrigin, type ThemePalette } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
 import { showAlert } from "@/lib/confirm";
+import { useTranslation } from "@/lib/i18n";
 import {
   AnimationEasings,
   MotionCurves,
@@ -49,17 +51,20 @@ export const Surface: React.FC<SurfaceProps> = ({
   style,
   children,
   ...props
-}) => (
-  <View
-    {...props}
-    className={`bg-card rounded-[22px] border border-line ${
-      noPadding ? "" : dense ? "px-4 py-3" : "p-4 sm:p-5"
-    } ${className ?? ""}`}
-    style={[{ boxShadow: SURFACE_SHADOW } as ViewStyle, style]}
-  >
-    {children}
-  </View>
-);
+}) => {
+  const { colors } = useTheme();
+  return (
+    <View
+      {...props}
+      className={`bg-card rounded-[22px] border border-line ${
+        noPadding ? "" : dense ? "px-4 py-3" : "p-4 sm:p-5"
+      } ${className ?? ""}`}
+      style={[{ boxShadow: colors.surfaceShadow } as ViewStyle, style]}
+    >
+      {children}
+    </View>
+  );
+};
 
 /* -------------------------------------------------------------- RingButton */
 
@@ -79,32 +84,34 @@ export interface RingButtonProps {
 export const RingButton: React.FC<RingButtonProps> = ({
   icon = "arrowUpRight",
   onPress,
-  accessibilityLabel = "Tombol aksi",
+  accessibilityLabel,
   variant = "ring",
   size = "sm",
   color,
   disabled,
   children,
 }) => {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
   const dim = size === "sm" ? 36 : 44;
-  const hitDim = Math.max(44, dim);
+  const hitDim = Math.max(Platform.OS === "android" ? 48 : 44, dim);
   const skin =
     variant === "solid"
       ? "bg-card border border-line"
       : variant === "onDark"
       ? "border border-white/40"
       : variant === "onLight"
-      ? "border border-black/20"
+      ? "border border-line-2"
       : "border border-line-2";
-  const iconColor = color ?? (variant === "onDark" ? "#f2f6f3" : Colors.neutral.dark);
+  const iconColor = color ?? (variant === "onDark" ? "#f2f6f3" : colors.ink);
   return (
     <PressableScale
       onPress={onPress}
       disabled={disabled}
       className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
-      style={{ minWidth: hitDim, minHeight: hitDim }}
+      style={{ minWidth: hitDim, minHeight: hitDim, opacity: disabled ? 0.4 : 1 }}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? t("ui.actionButton")}
     >
       <View
         accessible={false}
@@ -113,7 +120,7 @@ export const RingButton: React.FC<RingButtonProps> = ({
         }`}
         style={[
           { width: dim, height: dim },
-          variant === "solid" ? ({ boxShadow: SURFACE_SHADOW } as ViewStyle) : null,
+          variant === "solid" ? ({ boxShadow: colors.surfaceShadow } as ViewStyle) : null,
         ]}
       >
         {children ?? <LineIcon name={icon} size={size === "sm" ? 17 : 20} color={iconColor} />}
@@ -142,6 +149,7 @@ export const CardHead: React.FC<CardHeadProps> = ({
   right,
   className,
 }) => {
+  const { t } = useTranslation();
   const resolvedCaption = caption ?? subtitle;
   return (
     <View className={`flex-row items-center justify-between flex-wrap gap-3 mb-3.5 min-h-[36px] ${className ?? ""}`}>
@@ -161,8 +169,8 @@ export const CardHead: React.FC<CardHeadProps> = ({
           {info && (
             <PressableScale
               accessibilityRole="button"
-              accessibilityLabel={`Info: ${title}`}
-              onPress={() => showAlert(title, info)}
+              accessibilityLabel={t("ui.infoA11y", { title })}
+              onPress={() => showAlert(title, info, { tone: "info", icon: "info" })}
               className="min-w-[48px] min-h-[48px] items-center justify-center"
             >
               <View accessible={false} className="w-5 h-5 rounded-full border border-primary items-center justify-center">
@@ -229,16 +237,18 @@ export interface StatProps {
 }
 
 /** Headline metric: circular icon, figure, short label. */
-export const Stat: React.FC<StatProps> = ({ icon, value, label, accent, tag, className }) => (
-  <View className={`flex-row items-center gap-2.5 min-w-0 ${className ?? ""}`}>
-    <View
-      className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full items-center justify-center flex-shrink-0 ${
-        accent ? "bg-primary" : "bg-card border border-line"
-      }`}
-      style={accent ? undefined : ({ boxShadow: SURFACE_SHADOW } as ViewStyle)}
-    >
-      <LineIcon name={icon} size={18} color={accent ? "#ffffff" : Colors.neutral.darkSubtle} />
-    </View>
+export const Stat: React.FC<StatProps> = ({ icon, value, label, accent, tag, className }) => {
+  const { colors } = useTheme();
+  return (
+    <View className={`flex-row items-center gap-2.5 min-w-0 ${className ?? ""}`}>
+      <View
+        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full items-center justify-center flex-shrink-0 ${
+          accent ? "bg-primary" : "bg-card border border-line"
+        }`}
+        style={accent ? undefined : ({ boxShadow: colors.surfaceShadow } as ViewStyle)}
+      >
+        <LineIcon name={icon} size={18} color={accent ? colors.onPrimary : colors.iconDefault} />
+      </View>
     <View className="flex-1 min-w-0">
       <View className="flex-row items-center flex-wrap gap-x-1.5">
         <AppText
@@ -255,36 +265,50 @@ export const Stat: React.FC<StatProps> = ({ icon, value, label, accent, tag, cla
       </AppText>
     </View>
   </View>
-);
+  );
+};
 
 /* -------------------------------------------------------------- StatusPill */
 
 export type Tone = "good" | "ok" | "warn" | "bad" | "accent" | "plain" | "neutral" | "info";
 
-const TONES: Record<Tone, { bg: string; fg: string }> = {
-  good: { bg: "bg-good-soft", fg: "#12714f" },
-  ok: { bg: "bg-good-soft", fg: "#12714f" },
-  warn: { bg: "bg-warn-soft", fg: "#8f4e00" },
-  bad: { bg: "bg-bad-soft", fg: "#b3301b" },
-  accent: { bg: "bg-primary-light", fg: "#0b6b47" },
-  info: { bg: "bg-info-soft", fg: "#285c9c" },
-  plain: { bg: "bg-card-2", fg: "#2e3a33" },
-  neutral: { bg: "bg-card-2", fg: "#2e3a33" },
-};
+function getToneMeta(tone: Tone, colors: ThemePalette): { bg: string; fg: string } {
+  switch (tone) {
+    case "good":
+    case "ok":
+      return { bg: "bg-good-soft", fg: colors.good };
+    case "warn":
+      return { bg: "bg-warn-soft", fg: colors.warn };
+    case "bad":
+      return { bg: "bg-bad-soft", fg: colors.bad };
+    case "accent":
+      return { bg: "bg-primary-light", fg: colors.primaryText };
+    case "info":
+      return { bg: "bg-info-soft", fg: colors.info };
+    case "plain":
+    case "neutral":
+    default:
+      return { bg: "bg-card-2", fg: colors.iconDefault };
+  }
+}
 
 export const StatusPill: React.FC<{ label: string; tone?: Tone; dot?: boolean; className?: string }> = ({
   label,
   tone = "accent",
   dot = false,
   className,
-}) => (
-  <View className={`flex-row items-center gap-1.5 py-1 px-2 rounded self-start ${TONES[tone].bg} ${className ?? ""}`}>
-    {dot ? <View className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: TONES[tone].fg }} /> : null}
-    <AppText weight="semibold" className="text-[12px]" style={[{ color: TONES[tone].fg }, tnum]}>
-      {label}
-    </AppText>
-  </View>
-);
+}) => {
+  const { colors } = useTheme();
+  const meta = getToneMeta(tone, colors);
+  return (
+    <View className={`flex-row items-center gap-1.5 py-1 px-2 rounded self-start ${meta.bg} ${className ?? ""}`}>
+      {dot ? <View className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: meta.fg }} /> : null}
+      <AppText weight="semibold" className="text-[12px]" style={[{ color: meta.fg }, tnum]}>
+        {label}
+      </AppText>
+    </View>
+  );
+};
 
 /* ------------------------------------------------------------------ MixBar */
 
@@ -306,6 +330,7 @@ const AnimatedMixSegment: React.FC<{
   height: number;
   outlined?: boolean;
 }> = ({ targetGrow, minSegmentWidth, color, height, outlined }) => {
+  const { colors, isDark } = useTheme();
   const reduceMotion = useReducedMotion();
   const safeTarget = Math.max(0.5, targetGrow);
   const grow = useSharedValue(reduceMotion ? safeTarget : 1);
@@ -340,7 +365,7 @@ const AnimatedMixSegment: React.FC<{
           backgroundColor: color,
           borderRadius: Math.min(14, height / 2),
           borderWidth: outlined ? 1 : 0,
-          borderColor: "rgba(16, 32, 24, 0.12)",
+          borderColor: isDark ? colors.line : "rgba(14, 122, 82, 0.12)",
         },
         animatedStyle,
       ]}
@@ -399,6 +424,19 @@ export interface ColorBlockProps {
 }
 
 /** Filled tile. Foreground colours come from `blockColors(tone)`. */
+export function blockColorsForPalette(tone: BlockTone, colors: ThemePalette) {
+  switch (tone) {
+    case "mist":
+      return { bg: colors.blockMistBg, fg: colors.blockMistFg, sub: colors.blockMistSub };
+    case "amber":
+      return { bg: colors.blockAmberBg, fg: colors.blockAmberFg, sub: colors.blockAmberSub };
+    case "mint":
+      return { bg: colors.blockMintBg, fg: colors.blockMintFg, sub: colors.blockMintSub };
+    case "green":
+      return { bg: colors.blockGreenBg, fg: colors.blockGreenFg, sub: colors.blockGreenSub };
+  }
+}
+
 export const ColorBlock: React.FC<ColorBlockProps> = ({
   tone,
   className,
@@ -407,9 +445,13 @@ export const ColorBlock: React.FC<ColorBlockProps> = ({
   accessibilityLabel,
   children,
 }) => {
+  const { colors, isDark } = useTheme();
+  const palette = blockColorsForPalette(tone, colors);
   const blockStyle = [
-    { backgroundColor: Colors.blocks[tone].bg },
-    tone === "mist" ? { borderWidth: 1, borderColor: "rgba(16, 32, 24, 0.08)" } : null,
+    { backgroundColor: palette.bg },
+    tone === "mist"
+      ? { borderWidth: 1, borderColor: isDark ? colors.line : "rgba(14, 122, 82, 0.08)" }
+      : null,
     style,
   ];
   if (onPress) {
@@ -469,11 +511,11 @@ export const ListRow: React.FC<ListRowProps> = ({
     <>
       {resolvedLeading}
       <View className="flex-1 min-w-0">
-        <AppText weight="semibold" numberOfLines={2} className="text-[14.5px] text-ink leading-5">
+        <AppText weight="semibold" className="text-[14.5px] text-ink leading-5">
           {title}
         </AppText>
         {resolvedCaption ? (
-          <AppText weight="medium" numberOfLines={2} className="text-[12.5px] text-muted mt-0.5 leading-4" style={tnum}>
+          <AppText weight="medium" className="text-[12.5px] text-muted mt-0.5 leading-4" style={tnum}>
             {resolvedCaption}
           </AppText>
         ) : null}
@@ -501,17 +543,18 @@ export const ListRow: React.FC<ListRowProps> = ({
 /** Small circular glyph for list rows. */
 export const RowIcon: React.FC<{
   icon?: LineIconName;
-  tone?: "plain" | "soft" | "accent" | "green" | "amber" | "ink";
+  tone?: "plain" | "soft" | "accent" | "green" | "amber" | "mint";
   children?: React.ReactNode;
 }> = ({ icon = "sparkle", tone = "plain", children }) => {
+  const { colors } = useTheme();
   const skin =
     tone === "accent" || tone === "green"
-      ? { bg: "bg-primary-light", c: "#0b6b47" }
+      ? { bg: "bg-primary-light", c: colors.primaryText }
       : tone === "amber"
-      ? { bg: "bg-warn-soft", c: "#8f4e00" }
-      : tone === "ink"
-      ? { bg: "bg-block-ink", c: "#f2f6f3" }
-      : { bg: "bg-card-2 border border-line", c: Colors.neutral.darkSubtle };
+      ? { bg: "bg-warn-soft", c: colors.warn }
+      : tone === "mint"
+      ? { bg: "bg-selected", c: colors.primaryText }
+      : { bg: "bg-card-2 border border-line", c: colors.iconDefault };
   return (
     <View className={`w-9 h-9 rounded-full items-center justify-center flex-shrink-0 ${skin.bg}`}>
       {children ?? <LineIcon name={icon} size={17} color={skin.c} />}
@@ -524,7 +567,7 @@ export const RowIcon: React.FC<{
 export interface SegmentedProps<T extends string> {
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
-  onChange: (v: T) => void;
+  onChange: (v: T, origin?: RevealOrigin) => void;
   accessibilityLabel?: string;
   stretch?: boolean;
 }
@@ -536,7 +579,7 @@ const SegmentedOption: React.FC<{
   showStaticThumb: boolean;
   reduceMotion: boolean;
   onMeasure: (rect: { x: number; width: number }) => void;
-  onPress: () => void;
+  onPress: (origin?: RevealOrigin) => void;
 }> = ({
   label,
   selected,
@@ -546,7 +589,9 @@ const SegmentedOption: React.FC<{
   onMeasure,
   onPress,
 }) => {
+  const { colors } = useTheme();
   const activeScale = useSharedValue(selected || reduceMotion ? 1 : 0.97);
+  const optionRef = useRef<React.ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -570,9 +615,38 @@ const SegmentedOption: React.FC<{
     transform: [{ scale: reduceMotion ? 1 : activeScale.value }],
   }));
 
+  const handlePress = (event: any) => {
+    const pageX = event?.nativeEvent?.pageX;
+    const pageY = event?.nativeEvent?.pageY;
+    if (
+      typeof pageX === "number" &&
+      typeof pageY === "number" &&
+      Number.isFinite(pageX) &&
+      Number.isFinite(pageY) &&
+      (pageX > 0 || pageY > 0)
+    ) {
+      onPress({ x: pageX, y: pageY });
+      return;
+    }
+    const node = optionRef.current as unknown as {
+      measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+    } | null;
+    if (node && typeof node.measureInWindow === "function") {
+      try {
+        node.measureInWindow((x, y, w, h) => {
+          onPress(w > 0 && h > 0 ? { x: x + w / 2, y: y + h / 2 } : undefined);
+        });
+        return;
+      } catch {
+        // Fall through
+      }
+    }
+    onPress(undefined);
+  };
+
   return (
     <PressableScale
-      onPress={onPress}
+      onPress={handlePress}
       onLayout={(e) => {
         const { x, width } = e.nativeEvent.layout;
         if (width > 0) onMeasure({ x, width });
@@ -583,22 +657,24 @@ const SegmentedOption: React.FC<{
       }`}
       style={
         showStaticThumb && selected
-          ? ({ boxShadow: "0px 1px 2px rgba(0,0,0,0.08)" } as ViewStyle)
+          ? ({ boxShadow: colors.thumbShadow } as ViewStyle)
           : undefined
       }
       accessibilityRole="radio"
       accessibilityState={{ selected }}
       accessibilityLabel={label}
     >
-      <Animated.View style={labelStyle}>
-        <AppText
-          weight="semibold"
-          numberOfLines={1}
-          className={`text-[13px] ${selected ? "text-ink" : "text-muted"}`}
-        >
-          {label}
-        </AppText>
-      </Animated.View>
+      <View ref={optionRef} collapsable={false}>
+        <Animated.View style={labelStyle}>
+          <AppText
+            weight="semibold"
+            numberOfLines={1}
+            className={`text-[13px] ${selected ? "text-ink" : "text-muted"}`}
+          >
+            {label}
+          </AppText>
+        </Animated.View>
+      </View>
     </PressableScale>
   );
 };
@@ -611,6 +687,7 @@ export function Segmented<T extends string>({
   accessibilityLabel,
   stretch,
 }: SegmentedProps<T>) {
+  const { colors } = useTheme();
   const reduceMotion = Boolean(useReducedMotion());
   const layoutsRef = useRef<Record<string, { x: number; width: number }>>({});
   const hasMeasuredRef = useRef(false);
@@ -682,8 +759,8 @@ export function Segmented<T extends string>({
               bottom: 3,
               left: 0,
               borderRadius: 999,
-              backgroundColor: "#fbfdfc",
-              boxShadow: "0px 1px 2px rgba(0,0,0,0.08)",
+              backgroundColor: colors.card,
+              boxShadow: colors.thumbShadow,
             } as ViewStyle,
             thumbAnimatedStyle,
           ]}
@@ -698,7 +775,7 @@ export function Segmented<T extends string>({
           showStaticThumb={!hasMeasured}
           reduceMotion={reduceMotion}
           onMeasure={(rect) => handleMeasure(o.value, rect)}
-          onPress={() => onChange(o.value)}
+          onPress={(origin) => onChange(o.value, origin)}
         />
       ))}
     </View>
@@ -711,7 +788,7 @@ export interface PillButtonProps {
   label: string;
   onPress?: () => void;
   icon?: LineIconName | React.ReactNode;
-  variant?: "primary" | "plain" | "soft" | "ink" | "dark" | "ghost";
+  variant?: "primary" | "plain" | "soft" | "ghost" | "danger";
   size?: "sm" | "md";
   disabled?: boolean;
   accessibilityLabel?: string;
@@ -729,14 +806,17 @@ export const PillButton: React.FC<PillButtonProps> = ({
   accessibilityLabel,
   className,
 }) => {
+  const { colors } = useTheme();
   const skin =
     variant === "primary"
-      ? { box: "bg-primary", text: "text-white", icon: "#ffffff" }
-      : variant === "ink" || variant === "dark"
-      ? { box: "bg-block-ink", text: "text-block-on-ink", icon: "#f2f6f3" }
+      ? { box: "bg-primary", text: "text-on-primary", icon: colors.onPrimary }
+      : variant === "danger"
+      ? { box: "bg-bad-solid", text: "text-on-bad-solid", icon: colors.onBadSolid }
+      : variant === "soft"
+      ? { box: "bg-selected", text: "text-primary-text", icon: colors.primaryText }
       : variant === "ghost"
-      ? { box: "bg-card border border-line", text: "text-ink", icon: Colors.neutral.dark }
-      : { box: "bg-card border border-line-2", text: "text-ink", icon: Colors.neutral.dark };
+      ? { box: "bg-card border border-line", text: "text-ink", icon: colors.ink }
+      : { box: "bg-card border border-line-2", text: "text-ink", icon: colors.ink };
   return (
     <PressableScale
       onPress={onPress}
@@ -744,7 +824,15 @@ export const PillButton: React.FC<PillButtonProps> = ({
       className={`flex-row items-center justify-center gap-2 rounded-full ${
         size === "sm" ? "min-h-[44px] h-11 px-3.5" : "min-h-[44px] h-11 px-4"
       } ${skin.box} ${className ?? ""}`}
-      style={variant === "primary" ? ({ boxShadow: "0px 4px 10px rgba(14, 122, 82, 0.22)" } as ViewStyle) : undefined}
+      style={
+        variant === "primary"
+          ? ({
+              boxShadow: colors.scheme === "dark"
+                ? "0px 4px 12px rgba(72, 201, 149, 0.24)"
+                : "0px 4px 10px rgba(14, 122, 82, 0.22)",
+            } as ViewStyle)
+          : undefined
+      }
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
     >
@@ -784,10 +872,14 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   value,
   onValueChange,
   disabled = false,
-  activeColor = "#0e7a52",
-  inactiveColor = "#c6d0ca",
-  accessibilityLabel = "Sakelar pengaturan",
+  activeColor,
+  inactiveColor,
+  accessibilityLabel,
 }) => {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const resolvedActive = activeColor ?? colors.primary;
+  const resolvedInactive = inactiveColor ?? colors.toggleInactive;
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(value ? 1 : 0);
   const pressStretch = useSharedValue(0);
@@ -817,7 +909,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     backgroundColor: interpolateColor(
       progress.value,
       [0, 1],
-      [inactiveColor, activeColor]
+      [resolvedInactive, resolvedActive]
     ),
   }));
 
@@ -843,12 +935,18 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
         }
       }}
       disabled={disabled}
-      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       pressedScale={0.95}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
-      accessibilityLabel={accessibilityLabel}
-      style={{ opacity: disabled ? 0.5 : 1 }}
+      accessibilityLabel={accessibilityLabel ?? t("ui.toggleSwitch")}
+      style={{
+        minWidth: 48,
+        minHeight: 48,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: disabled ? 0.5 : 1,
+      }}
     >
       <Animated.View
         style={[
@@ -867,8 +965,8 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
             {
               height: 22,
               borderRadius: 999,
-              backgroundColor: "#ffffff",
-              boxShadow: "0px 1px 3px rgba(0, 0, 0, 0.22)",
+              backgroundColor: colors.toggleThumb,
+              boxShadow: colors.thumbShadow,
             } as ViewStyle,
             thumbAnimatedStyle,
           ]}

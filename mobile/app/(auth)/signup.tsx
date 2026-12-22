@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { View, Image } from "react-native";
+import { View, Image, Platform, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import {
   AppText,
@@ -15,14 +15,22 @@ import {
   LineIcon,
   PressableScale,
 } from "@/components/ui";
+import { supportsGoogleSignIn } from "@/lib/googleAuth";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { BrandImages, IconRenderer } from "@/constants/Assets";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
+import { useTranslation } from "@/lib/i18n";
 
 const TOTAL_SIGNUP_STEPS = 3;
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+const WORDMARK_STYLE = { width: 122, height: 38 } as const;
 
 export default function SignupScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const { height } = useWindowDimensions();
+  const shortScreen = height < 640;
   const signup = useAuthStore((state) => state.signup);
   const requestEmailVerification = useAuthStore((state) => state.requestEmailVerification);
 
@@ -75,11 +83,11 @@ export default function SignupScreen() {
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail) {
-      setEmailError("Alamat email wajib diisi.");
+      setEmailError(t("auth.signup.errEmailReq"));
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setEmailError("Masukkan format alamat email yang valid.");
+      setEmailError(t("auth.signup.errEmailInvalid"));
       return;
     }
 
@@ -107,11 +115,11 @@ export default function SignupScreen() {
     const trimmedPhone = phone.trim();
     let valid = true;
     if (!trimmedName || trimmedName.length < 2) {
-      setFullNameError("Username / nama lengkap minimal 2 karakter.");
+      setFullNameError(t("auth.signup.errNameMin"));
       valid = false;
     }
     if (trimmedPhone && (trimmedPhone.length < 6 || trimmedPhone.length > 30)) {
-      setPhoneError("Nomor telepon harus 6 hingga 30 karakter, atau kosongkan bila tidak digunakan.");
+      setPhoneError(t("auth.signup.errPhoneLen"));
       valid = false;
     }
     if (!valid) return;
@@ -127,27 +135,27 @@ export default function SignupScreen() {
 
     let valid = true;
     if (!password) {
-      setPasswordError("Kata sandi wajib diisi.");
+      setPasswordError(t("auth.login.errPasswordReq"));
       valid = false;
     } else if (password.length < 8) {
-      setPasswordError("Kata sandi minimal 8 karakter.");
+      setPasswordError(t("auth.signup.errPassMin"));
       valid = false;
     } else if (password.length > 72) {
-      setPasswordError("Kata sandi maksimal 72 karakter.");
+      setPasswordError(t("auth.signup.errPassMax"));
       valid = false;
     }
 
     if (!confirmPassword) {
-      setConfirmError("Konfirmasi kata sandi wajib diisi.");
+      setConfirmError(t("auth.signup.errConfirmReq"));
       valid = false;
     } else if (password !== confirmPassword) {
-      setConfirmError("Konfirmasi kata sandi belum sama.");
+      setConfirmError(t("auth.signup.errConfirmMatch"));
       valid = false;
     }
 
     if (!valid) return;
     if (!/^[0-9A-F]{12}$/i.test(verificationCode.trim())) {
-      setGeneralError("Masukkan kode verifikasi yang dikirim ke email Anda.");
+      setGeneralError(t("auth.signup.errCodeFormat"));
       return;
     }
 
@@ -164,14 +172,14 @@ export default function SignupScreen() {
       setIsLoading(false);
 
       if (!result.success) {
-        setGeneralError(result.error || "Gagal membuat akun. Silakan coba lagi.");
+        setGeneralError(result.error || t("auth.signup.errFailed"));
         return;
       }
 
       router.replace("/(onboarding)");
     } catch {
       setIsLoading(false);
-      setGeneralError("Terjadi kesalahan saat mendaftarkan akun.");
+      setGeneralError(t("auth.signup.errGeneric"));
     }
   };
 
@@ -184,24 +192,18 @@ export default function SignupScreen() {
   const primaryTitle =
     step === 1
       ? isLoading
-        ? "Memeriksa Email..."
-        : "Lanjutkan"
+        ? t("auth.signup.btnChecking")
+        : t("auth.signup.btnContinue")
       : step === 2
-      ? "Lanjutkan ke Kata Sandi"
+      ? t("auth.signup.btnToPassword")
       : isLoading
-      ? "Membuat Akun..."
-      : "Selesaikan & Mulai Personalisasi";
+      ? t("auth.signup.btnCreating")
+      : t("auth.signup.btnFinish");
 
   return (
     <FlowScreen
       onBack={handleBack}
       step={{ current: step, total: TOTAL_SIGNUP_STEPS }}
-      topRight={
-        <TextLink
-          label="Masuk"
-          onPress={() => router.push("/(auth)/login")}
-        />
-      }
       footer={
         <View className="gap-2.5">
           <Button
@@ -213,11 +215,11 @@ export default function SignupScreen() {
           />
           <View className="flex-row items-center justify-center gap-1.5 pt-1">
             <AppText weight="medium" className="text-[14px] text-muted">
-              Sudah punya akun?
+              {t("auth.signup.haveAccount")}
             </AppText>
             <TextLink
-              label="Masuk di sini"
-              onPress={() => router.push("/(auth)/login")}
+              label={t("auth.signup.loginHere")}
+              onPress={() => router.replace("/(auth)/login")}
             />
           </View>
         </View>
@@ -226,9 +228,10 @@ export default function SignupScreen() {
       <View className="flex-row items-center gap-2.5 mb-3">
         <Image
           source={BrandImages.wordmarkPng}
-          style={{ width: 122, height: 38 }}
+          style={WORDMARK_STYLE}
           resizeMode="contain"
-          accessibilityLabel="Better Life Logo"
+          fadeDuration={ANDROID_ZERO_FADE}
+          accessibilityLabel={t("ui.brandLogoA11y")}
         />
       </View>
 
@@ -238,15 +241,15 @@ export default function SignupScreen() {
       {step === 1 && (
         <FadeInView key="signup-step-1" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 1 dari 3 · Email"
-            title="Daftarkan email Anda"
-            caption="Buat akun untuk menyimpan progres."
+            eyebrow={t("auth.signup.step1Eyebrow")}
+            title={t("auth.signup.step1Title")}
+            caption={t("auth.signup.step1Caption")}
           />
 
           <TextField
-            label="Alamat Email"
+            label={t("auth.signup.emailLabel")}
             icon="mail"
-            placeholder="nama@email.com"
+            placeholder={t("auth.login.identifierPlaceholder")}
             value={email}
             onChangeText={(val) => {
               setEmail(val);
@@ -259,28 +262,32 @@ export default function SignupScreen() {
             autoCorrect={false}
             returnKeyType="done"
             onSubmitEditing={handleStep1Continue}
-            accessibilityLabel="Input alamat email pendaftaran"
+            accessibilityLabel={t("auth.signup.emailA11y")}
           />
 
-          <Divider label="ATAU" className="my-5" />
+          {supportsGoogleSignIn() && (
+            <>
+              <Divider label={t("auth.login.orDivider")} className={shortScreen ? "my-3" : "my-5"} />
 
-          <PressableScale
-            onPress={() => setShowGoogleModal(true)}
-            pressedScale={0.98}
-            style={{
-              backgroundColor: "#fbfdfc",
-              borderWidth: 1,
-              borderColor: "#d5dbd7",
-            }}
-            className="w-full h-[52px] flex-row items-center justify-center rounded-full gap-x-3"
-            accessibilityRole="button"
-            accessibilityLabel="Daftar dengan Google"
-          >
-            <IconRenderer name="Google" size={20} />
-            <AppText weight="bold" className="text-[15px] text-ink">
-              Daftar Cepat dengan Google
-            </AppText>
-          </PressableScale>
+              <PressableScale
+                onPress={() => setShowGoogleModal(true)}
+                pressedScale={0.98}
+                style={{
+                  backgroundColor: colors.card,
+                  borderWidth: 1,
+                  borderColor: colors.line2,
+                }}
+                className={`w-full ${shortScreen ? "h-[48px]" : "h-[52px]"} flex-row items-center justify-center rounded-full gap-x-3`}
+                accessibilityRole="button"
+                accessibilityLabel={t("auth.signup.googleA11y")}
+              >
+                <IconRenderer name="Google" size={20} />
+                <AppText weight="bold" className="text-[15px] text-ink">
+                  {t("auth.signup.googleBtn")}
+                </AppText>
+              </PressableScale>
+            </>
+          )}
         </FadeInView>
       )}
 
@@ -288,15 +295,15 @@ export default function SignupScreen() {
       {step === 2 && (
         <FadeInView key="signup-step-2" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 2 dari 3 · Profil"
-            title="Buat username Anda"
+            eyebrow={t("auth.signup.step2Eyebrow")}
+            title={t("auth.signup.step2Title")}
           />
 
           <View className="gap-4">
             <TextField
-              label="Username / Nama Lengkap"
+              label={t("auth.signup.nameLabel")}
               icon="user"
-              placeholder="contoh: Daffa Pratama"
+              placeholder={t("auth.signup.namePlaceholder")}
               value={fullName}
               onChangeText={(val) => {
                 setFullName(val);
@@ -306,13 +313,13 @@ export default function SignupScreen() {
               autoCapitalize="words"
               returnKeyType="next"
               onSubmitEditing={() => phoneRef.current?.focus()}
-              accessibilityLabel="Input username atau nama lengkap"
+              accessibilityLabel={t("auth.signup.nameA11y")}
             />
 
             <TextField
               ref={phoneRef}
-              label="Nomor Telepon (Opsional)"
-              placeholder="contoh: +62 812-3456-7890"
+              label={t("auth.signup.phoneLabel")}
+              placeholder={t("auth.signup.phonePlaceholder")}
               value={phone}
               onChangeText={(val) => {
                 setPhone(val);
@@ -322,7 +329,7 @@ export default function SignupScreen() {
               keyboardType="phone-pad"
               returnKeyType="done"
               onSubmitEditing={handleStep2ProfileContinue}
-              accessibilityLabel="Input nomor telepon opsional"
+              accessibilityLabel={t("auth.signup.phoneA11y")}
             />
           </View>
         </FadeInView>
@@ -332,14 +339,14 @@ export default function SignupScreen() {
       {step === 3 && (
         <FadeInView key="signup-step-3" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 3 dari 3 · Keamanan"
-            title="Buat kata sandi"
-            caption="Gunakan minimal 8 karakter."
+            eyebrow={t("auth.signup.step3Eyebrow")}
+            title={t("auth.signup.step3Title")}
+            caption={t("auth.signup.step3Caption")}
           />
 
           <View className="gap-4">
             <Button
-              title={sendingCode ? "Mengirim kode…" : codeSentTo === email.trim().toLowerCase() ? "Kirim ulang kode" : "Kirim kode ke email"}
+              title={sendingCode ? t("auth.signup.sendingCode") : codeSentTo === email.trim().toLowerCase() ? t("auth.signup.resendCode") : t("auth.signup.sendCode")}
               disabled={sendingCode || isLoading}
               onPress={async () => {
                 const address = email.trim().toLowerCase();
@@ -348,23 +355,23 @@ export default function SignupScreen() {
                 const result = await requestEmailVerification(address);
                 setSendingCode(false);
                 if (result.success) setCodeSentTo(address);
-                else setGeneralError(result.error || "Kode belum dapat dikirim.");
+                else setGeneralError(result.error || t("auth.signup.errSendCode"));
               }}
             />
             <TextField
-              label="Kode verifikasi email"
+              label={t("auth.signup.codeLabel")}
               value={verificationCode}
               onChangeText={setVerificationCode}
               autoCapitalize="characters"
               autoCorrect={false}
               maxLength={12}
-              hint={codeSentTo === email.trim().toLowerCase() ? `Cek kotak masuk ${codeSentTo}.` : undefined}
+              hint={codeSentTo === email.trim().toLowerCase() ? t("auth.signup.codeHint", { email: codeSentTo }) : undefined}
             />
             <TextField
-              label="Kata Sandi Baru"
+              label={t("auth.signup.newPassLabel")}
               icon="lock"
               password
-              placeholder="Minimal 8 karakter"
+              placeholder={t("auth.signup.newPassPlaceholder")}
               value={password}
               onChangeText={(val) => {
                 setPassword(val);
@@ -374,15 +381,15 @@ export default function SignupScreen() {
               error={passwordError}
               returnKeyType="next"
               onSubmitEditing={() => confirmRef.current?.focus()}
-              accessibilityLabel="Input kata sandi baru"
+              accessibilityLabel={t("auth.signup.newPassA11y")}
             />
 
             <TextField
               ref={confirmRef}
-              label="Konfirmasi Kata Sandi"
+              label={t("auth.signup.confirmPassLabel")}
               icon="lock"
               password
-              placeholder="Ketik ulang kata sandi"
+              placeholder={t("auth.signup.confirmPassPlaceholder")}
               value={confirmPassword}
               onChangeText={(val) => {
                 setConfirmPassword(val);
@@ -392,7 +399,7 @@ export default function SignupScreen() {
               error={confirmError}
               returnKeyType="done"
               onSubmitEditing={handleFinalSignup}
-              accessibilityLabel="Input konfirmasi kata sandi"
+              accessibilityLabel={t("auth.signup.confirmPassA11y")}
             />
           </View>
 
@@ -401,24 +408,24 @@ export default function SignupScreen() {
             {[
               {
                 ok: password.length >= 8,
-                text: "Minimal 8 karakter",
+                text: t("auth.signup.ruleMinChars"),
               },
               {
                 ok: password.length > 0 && password === confirmPassword,
-                text: "Konfirmasi kata sandi cocok",
+                text: t("auth.signup.ruleMatch"),
               },
             ].map((rule, idx) => (
               <View key={idx} className="flex-row items-center gap-2.5">
                 <View
                   className="w-5 h-5 rounded-full items-center justify-center"
                   style={{
-                    backgroundColor: rule.ok ? Colors.primary.DEFAULT : "#e6eae7",
+                    backgroundColor: rule.ok ? colors.primary : colors.line,
                   }}
                 >
                   <LineIcon
                     name="check"
                     size={12}
-                    color={rule.ok ? "#ffffff" : "#8a938d"}
+                    color={rule.ok ? colors.onPrimary : colors.iconMuted}
                     strokeWidth={2.5}
                   />
                 </View>

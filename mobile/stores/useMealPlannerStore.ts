@@ -10,6 +10,7 @@ import { mealPlannerApi } from "../lib/api/mealPlannerApi";
 import { sessionStorage } from "../lib/sessionStorage";
 import { useOnboardingStore } from "./useOnboardingStore";
 import { accountRevision } from "../lib/accountScope";
+import { PersonalizationMetrics } from "../lib/schemas";
 
 interface SubstitutionModalState {
   isOpen: boolean;
@@ -37,8 +38,9 @@ interface MealPlannerState {
   setSelectedDayIndex: (index: number) => void;
   setPreferenceModalOpen: (open: boolean) => void;
   updatePreferences: (partial: Partial<MealPlanPreferences>) => void;
+  syncProfilePreferences: (profile: Partial<PersonalizationMetrics>) => void;
   loadSavedPlan: () => Promise<void>;
-  generatePlan: () => Promise<void>;
+  generatePlan: (preferences?: MealPlanPreferences) => Promise<void>;
   savePlan: () => Promise<void>;
   openSubstitutionModal: (dayIndex: number, slot: MealSlot, currentRecipeId: string) => Promise<void>;
   closeSubstitutionModal: () => void;
@@ -76,6 +78,28 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
       preferences: { ...state.preferences, ...partial },
       hasUnsavedChanges: true,
     })),
+
+  syncProfilePreferences: (profile: Partial<PersonalizationMetrics>) => {
+    const state = get();
+    if (state.activePlan || state.hasUnsavedChanges) return;
+    const profileDiet = profile.dietType?.trim();
+    const derivedRestrictions =
+      profileDiet && profileDiet !== "Omnivore" ? [profileDiet] : [];
+    const derivedAllergies = Array.isArray(profile.allergies) ? [...profile.allergies] : [];
+    const derivedCalories =
+      profile.targetCalories && profile.targetCalories >= 800
+        ? Math.min(6000, Math.round(profile.targetCalories))
+        : state.preferences.dailyCalorieTarget;
+
+    set({
+      preferences: {
+        ...state.preferences,
+        dailyCalorieTarget: derivedCalories,
+        allergies: derivedAllergies,
+        dietaryRestrictions: derivedRestrictions,
+      },
+    });
+  },
 
   loadSavedPlan: async () => {
     const revision = accountRevision();
@@ -116,22 +140,24 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
         }));
       }
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      if (revision === accountRevision()) set({ error: err.message, isLoading: false });
     }
   },
 
-  generatePlan: async () => {
+  generatePlan: async (preferences = get().preferences) => {
     const revision = accountRevision();
     set({ isGenerating: true, error: null });
     try {
       const session = await sessionStorage.getSession();
       const token = session?.token;
-      const { preferences } = get();
-
+      if (revision !== accountRevision()) return;
       const newPlan = await mealPlannerApi.generatePlan(preferences, token);
       if (revision !== accountRevision()) return;
       set({
         activePlan: newPlan,
+        preferences: newPlan.preferences,
+        checkedShoppingItemIds: [],
+        selectedDayIndex: 0,
         hasUnsavedChanges: !token,
         isGenerating: false,
         preferenceModalOpen: false,
@@ -152,6 +178,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
       const session = await sessionStorage.getSession();
       const token = session?.token;
 
+      if (revision !== accountRevision()) return;
       const saved = await mealPlannerApi.savePlan(activePlan, token);
       if (revision !== accountRevision()) return;
       set({
@@ -166,6 +193,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
   },
 
   openSubstitutionModal: async (dayIndex: number, slot: MealSlot, currentRecipeId: string) => {
+    const revision = accountRevision();
     set({
       substitutionModal: {
         isOpen: true,
@@ -177,8 +205,11 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
       },
     });
 
+    const modal = get().substitutionModal;
+    const isCurrent = () => revision === accountRevision() && modal === get().substitutionModal;
     try {
       const session = await sessionStorage.getSession();
+      if (!isCurrent()) return;
       const token = session?.token;
       const { preferences } = get();
 
@@ -189,6 +220,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
         token
       );
 
+      if (!isCurrent()) return;
       set((state) => ({
         substitutionModal: {
           ...state.substitutionModal,
@@ -197,6 +229,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
         },
       }));
     } catch (err: any) {
+      if (!isCurrent()) return;
       set((state) => ({
         substitutionModal: {
           ...state.substitutionModal,
@@ -228,6 +261,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
       const session = await sessionStorage.getSession();
       const token = session?.token;
 
+      if (revision !== accountRevision()) return;
       const updatedPlan = await mealPlannerApi.replaceMeal(
         dayIndex,
         slot,
@@ -239,6 +273,7 @@ export const useMealPlannerStore = create<MealPlannerState>((set, get) => ({
       if (revision !== accountRevision()) return;
       set({
         activePlan: updatedPlan,
+        checkedShoppingItemIds: [],
         hasUnsavedChanges: false,
         isLoading: false,
         substitutionModal: {

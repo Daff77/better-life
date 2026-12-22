@@ -7,7 +7,7 @@
     "@react-native-google-signin/google-signin": "^17.0.0",
     "@tanstack/react-query": "^5.102.8",
     "expo": "~58.0.23",
-    "expo-auth-session": "~58.0.19",
+    "expo-blur": "~58.0.6",
     "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.13",
     "expo-crypto": "~58.0.8",
@@ -20,7 +20,9 @@
     "expo-secure-store": "~58.0.3",
     "expo-sensors": "~58.0.5",
     "expo-splash-screen": "~58.0.14",
+    "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
     "nativewind": "^4.2.6",
     "react": "19.3.0",
@@ -33,6 +35,7 @@
     "react-native-screens": "~4.30.1",
     "react-native-svg": "15.16.0",
     "react-native-svg-transformer": "^1.5.3",
+    "react-native-view-shot": "6.1.1",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0",
     "tailwindcss": "^3.4.19",
@@ -72,7 +75,10 @@
     "build": "expo export -p web",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc -p lib/__tests__/tsconfig.json --noEmit",
-    "test": "tsx --test \"lib/**/*.test.ts\""
+    "test": "tsx --test \"lib/**/*.test.ts\"",
+    "measure:export": "node scripts/measure-export.mjs",
+    "analyze:android": "node scripts/analyze-android-archive.mjs",
+    "profile:adb": "node scripts/adb-profile.mjs"
   },
   "expo": {
     "doctor": {

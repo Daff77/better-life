@@ -30,10 +30,10 @@ export const Card: React.FC<CardProps> = ({
   const isInteractive = pressable || !!onPress;
 
   const baseSurfaceClass = translucent
-    ? "bg-white/85 border border-[#e0ede6]/90"
+    ? "bg-card/85 border border-line/90"
     : elevated
-    ? "bg-white border border-[#e0ede6]"
-    : "bg-white border border-[#e8edea]";
+    ? "bg-card border border-line-2"
+    : "bg-card border border-line";
 
   if (!isInteractive) {
     return (

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { BrandImages } from "@/constants/Assets";
 import { AppText } from "./AppText";
+import { useTranslation } from "@/lib/i18n";
 
 export interface BrandLogoProps {
   size?: number;
@@ -23,7 +24,9 @@ export interface BrandLogoProps {
   accessibilityLabel?: string;
 }
 
-export const BrandLogo: React.FC<BrandLogoProps> = ({
+const ANDROID_ZERO_FADE = Platform.OS === "android" ? 0 : undefined;
+
+export const BrandLogo: React.FC<BrandLogoProps> = React.memo(({
   size = 32,
   withText = false,
   textSize = "base",
@@ -32,8 +35,10 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   style,
   imageStyle,
   onPress,
-  accessibilityLabel = "Better Life Logo",
+  accessibilityLabel,
 }) => {
+  const { t } = useTranslation();
+  const resolvedA11y = accessibilityLabel ?? t("ui.brandLogoA11y");
   const content = (
     <View
       className={`${
@@ -53,7 +58,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           imageStyle,
         ]}
         resizeMode="contain"
-        accessibilityLabel={accessibilityLabel}
+        fadeDuration={ANDROID_ZERO_FADE}
+        accessibilityLabel={resolvedA11y}
       />
       {withText && (
         <View className={orientation === "vertical" ? "items-center" : "justify-center"}>
@@ -68,11 +74,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           {subtitle && (
             <AppText
               weight="bold"
-              className={`text-[9px] text-[#2c5840] tracking-wider uppercase mt-1 ${
+              className={`text-[9px] text-primary-text tracking-wider uppercase mt-1 ${
                 orientation === "vertical" ? "text-center" : ""
               }`}
             >
-              {typeof subtitle === "string" ? subtitle : "Wellness & Nutrition"}
+              {typeof subtitle === "string" ? subtitle : t("ui.brandSubtitle")}
             </AppText>
           )}
         </View>
@@ -87,7 +93,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         activeOpacity={0.8}
         className={Platform.OS === "web" ? "cursor-pointer" : ""}
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
+        accessibilityLabel={resolvedA11y}
       >
         {content}
       </TouchableOpacity>
@@ -95,5 +101,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   }
 
   return content;
-};
+});
+
+BrandLogo.displayName = "BrandLogo";
 

@@ -770,29 +770,32 @@ export function calculateRecipeTotalNutrition(
   let totalFiber = 0;
   let totalCost = 0;
   const allergenSet = new Set<string>();
-  const tagSet = new Set<string>();
+  let commonTags: string[] | undefined;
 
   for (const { ingredient, grams } of items) {
-    const calc = calculateIngredientNutrition(ingredient, grams);
-    totalCalories += calc.calories;
-    totalProtein += calc.proteinGrams;
-    totalCarbs += calc.carbsGrams;
-    totalFat += calc.fatGrams;
-    totalFiber += calc.fiberGrams;
-    totalCost += calc.estimatedCostIdr;
+    if (grams <= 0) continue;
+    const ratio = grams / 100;
+    totalCalories += ingredient.per100g.calories * ratio;
+    totalProtein += ingredient.per100g.proteinGrams * ratio;
+    totalCarbs += ingredient.per100g.carbsGrams * ratio;
+    totalFat += ingredient.per100g.fatGrams * ratio;
+    totalFiber += ingredient.per100g.fiberGrams * ratio;
+    totalCost += ingredient.estimatedCostPer100g * ratio;
     ingredient.allergens?.forEach((a) => allergenSet.add(a));
-    ingredient.dietaryTags?.forEach((t) => tagSet.add(t));
+    const tags = ingredient.dietaryTags ?? [];
+    commonTags = commonTags ? commonTags.filter(tag => tags.includes(tag)) : tags;
   }
 
+  const gramsPerServing = (total: number) => Math.round(total / safeServings * 10) / 10;
   return {
     calories: Math.round(totalCalories / safeServings),
-    proteinGrams: Math.round(totalProtein / safeServings),
-    carbsGrams: Math.round(totalCarbs / safeServings),
-    fatGrams: Math.round(totalFat / safeServings),
-    fiberGrams: Math.round(totalFiber / safeServings),
-    estimatedCostIdr: Math.max(5000, Math.round(totalCost / safeServings / 500) * 500),
+    proteinGrams: gramsPerServing(totalProtein),
+    carbsGrams: gramsPerServing(totalCarbs),
+    fatGrams: gramsPerServing(totalFat),
+    fiberGrams: gramsPerServing(totalFiber),
+    estimatedCostIdr: Math.round(totalCost / safeServings),
     allergens: Array.from(allergenSet),
-    dietaryTags: Array.from(tagSet),
+    dietaryTags: commonTags ?? [],
   };
 }
 
@@ -815,82 +818,3 @@ export function suggestIngredients(query: string, limit = 4): IngredientItem[] {
   }
   return [...startsWithMatches, ...includesMatches].slice(0, limit);
 }
-
-/**
- * Matches a user-typed ingredient name against `INGREDIENTS_DATABASE` in the background.
- * If no exact/partial database entry matches, infers a realistic nutrition profile
- * based on common Indonesian food keywords so the user never has to browse a database UI.
- */
-export function resolveIngredientByName(rawName: string): {
-  ingredient: IngredientItem;
-  isFromDatabase: boolean;
-} {
-  const clean = rawName.trim();
-  const q = clean.toLowerCase();
-
-  // 1. Direct or partial match in INGREDIENTS_DATABASE
-  const exact = INGREDIENTS_DATABASE.find((i) => i.name.toLowerCase() === q);
-  if (exact) return { ingredient: exact, isFromDatabase: true };
-
-  const partial =
-    INGREDIENTS_DATABASE.find((i) => i.name.toLowerCase().includes(q)) ||
-    INGREDIENTS_DATABASE.find((i) => {
-      const words = i.name
-        .toLowerCase()
-        .replace(/[()\/,-]/g, " ")
-        .split(/\s+/)
-        .filter((w) => w.length >= 3);
-      return words.some((w) => q.includes(w));
-    });
-
-  if (partial) {
-    return {
-      ingredient: {
-        ...partial,
-        id: `matched-${partial.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: clean || partial.name,
-      },
-      isFromDatabase: true,
-    };
-  }
-
-  // 2. Smart keyword inference for any other typed ingredient name
-  const isOilOrButter = /minyak|mentega|butter|margarin|mayo|ghee/i.test(q);
-  const isMeatOrFish = /ayam|sapi|ikan|udang|cumi|bebek|kambing|daging|bakso|sosis|kornet|lele|tongkol|patin/i.test(q);
-  const isCarb = /nasi|mie|mi |bihun|kwetiau|roti|kentang|ubi|singkong|tepung|pasta|makaroni|lontong|beras|jagung/i.test(q);
-  const isVeggie = /sayur|bayam|kangkung|sawi|kol|kubis|wortel|brokoli|tomat|timun|buncis|terong|labu|daun|cabai|cabe|bawang|seledri/i.test(q);
-  const isSweet = /gula|madu|sirup|kecap|cokelat|coklat|selai|kental manis/i.test(q);
-
-  const inferredPer100g: IngredientNutrition = isOilOrButter
-    ? { calories: 820, proteinGrams: 0.5, carbsGrams: 0.5, fatGrams: 92, fiberGrams: 0 }
-    : isMeatOrFish
-    ? { calories: 185, proteinGrams: 24, carbsGrams: 1, fatGrams: 9, fiberGrams: 0 }
-    : isCarb
-    ? { calories: 145, proteinGrams: 3.5, carbsGrams: 30, fatGrams: 1.2, fiberGrams: 2 }
-    : isVeggie
-    ? { calories: 28, proteinGrams: 2, carbsGrams: 5, fatGrams: 0.3, fiberGrams: 2.4 }
-    : isSweet
-    ? { calories: 320, proteinGrams: 1, carbsGrams: 76, fatGrams: 1, fiberGrams: 0.5 }
-    : { calories: 120, proteinGrams: 6, carbsGrams: 15, fatGrams: 4, fiberGrams: 2 };
-
-  return {
-    ingredient: {
-      id: `custom-ing-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: clean,
-      category: isMeatOrFish
-        ? "Protein Hewani"
-        : isCarb
-        ? "Karbohidrat"
-        : isVeggie
-        ? "Sayuran"
-        : "Lemak & Bumbu",
-      defaultServingGrams: isOilOrButter || isSweet ? 15 : 100,
-      servingLabel: "100 g",
-      per100g: inferredPer100g,
-      estimatedCostPer100g: 4000,
-    },
-    isFromDatabase: false,
-  };
-}
-
-

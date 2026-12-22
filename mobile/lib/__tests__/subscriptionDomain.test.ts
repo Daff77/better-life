@@ -79,23 +79,23 @@ describe("Mobile Subscription Domain & Entitlements Unit Tests", () => {
   describe("3. Status Display Presentation", () => {
     it("should return human-friendly labels and proper badge variants for each state", () => {
       const activeInfo = getStatusDisplayLabel("premium_active", false);
-      assert.equal(activeInfo.label, "Premium Active");
+      assert.equal(activeInfo.label, "Premium aktif");
       assert.equal(activeInfo.badgeVariant, "success");
 
       const cancelingInfo = getStatusDisplayLabel("premium_active", true);
-      assert.equal(cancelingInfo.label, "Cancels at period end");
+      assert.equal(cancelingInfo.label, "Berakhir di akhir periode");
       assert.equal(cancelingInfo.badgeVariant, "warning");
 
       const canceledInfo = getStatusDisplayLabel("canceled", true);
-      assert.equal(canceledInfo.label, "Canceled (Active)");
+      assert.equal(canceledInfo.label, "Perpanjangan dibatalkan");
       assert.equal(canceledInfo.badgeVariant, "warning");
 
       const expiredInfo = getStatusDisplayLabel("expired");
-      assert.equal(expiredInfo.label, "Expired");
+      assert.equal(expiredInfo.label, "Berakhir");
       assert.equal(expiredInfo.badgeVariant, "neutral");
 
       const freeInfo = getStatusDisplayLabel("free");
-      assert.equal(freeInfo.label, "Free Member");
+      assert.equal(freeInfo.label, "Gratis");
       assert.equal(freeInfo.badgeVariant, "neutral");
     });
   });

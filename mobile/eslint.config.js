@@ -9,9 +9,10 @@ module.exports = [
       "node_modules/**",
       "web-build/**",
       "coverage/**",
+      "android/**",
+      "ios/**",
     ],
   },
-  prettier,
   {
     files: ["**/*.ts", "**/*.tsx"],
     languageOptions: {
@@ -26,4 +27,5 @@ module.exports = [
       "no-unused-vars": "warn",
     },
   },
+  prettier,
 ];

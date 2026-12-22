@@ -10,7 +10,8 @@ import {
   ViewStyle,
 } from "react-native";
 import { AppText } from "./AppText";
-import { Colors } from "@/constants/DesignTokens";
+import { useTheme } from "@/components/ThemeProvider";
+import { useTranslation } from "@/lib/i18n";
 
 export interface InputProps extends TextInputProps {
   label?: string;
@@ -47,6 +48,8 @@ export const Input = React.forwardRef<TextInput, InputProps>(
     },
     ref
   ) => {
+    const { t } = useTranslation();
+    const { colors } = useTheme();
     const isSecure = isPassword || secureTextEntry;
     const [isFocused, setIsFocused] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
@@ -58,16 +61,16 @@ export const Input = React.forwardRef<TextInput, InputProps>(
 
     // React Native dynamic style values instead of dynamic NativeWind class interpolation
     const borderColor = hasError
-      ? Colors.status.error
+      ? colors.bad
       : isFocused
-      ? Colors.primary.DEFAULT
-      : Colors.neutral.border;
+      ? colors.primary
+      : colors.line2;
 
     const labelColor = hasError
-      ? Colors.status.error
+      ? colors.bad
       : isFocused
-      ? Colors.primary.DEFAULT
-      : Colors.neutral.muted;
+      ? colors.primaryText
+      : colors.muted;
 
     const handleContainerPress = () => {
       if (editable) {
@@ -85,10 +88,10 @@ export const Input = React.forwardRef<TextInput, InputProps>(
           disabled={!editable}
           accessible={false}
           {...(Platform.OS === "web" ? ({ tabIndex: -1 } as any) : {})}
-          className="w-full min-h-[68px] bg-white rounded-xl border px-3.5 py-2.5 justify-center overflow-hidden"
+          className="w-full min-h-[68px] bg-card rounded-xl border px-3.5 py-2.5 justify-center overflow-hidden"
           style={[
             { borderColor },
-            !editable ? { opacity: 0.5, backgroundColor: Colors.neutral.bgPage } : null,
+            !editable ? { opacity: 0.5, backgroundColor: colors.canvas } : null,
           ]}
         >
           {Boolean(label) && (
@@ -126,7 +129,8 @@ export const Input = React.forwardRef<TextInput, InputProps>(
                 style,
               ]}
               placeholder={placeholder}
-              placeholderTextColor={Colors.neutral.muted}
+              placeholderTextColor={colors.placeholder}
+              keyboardAppearance={colors.keyboardAppearance}
               value={value}
               onChangeText={onChangeText}
               editable={editable}
@@ -140,7 +144,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(
                 onBlur?.(e);
               }}
               accessibilityLabel={props.accessibilityLabel || label || placeholder}
-              accessibilityHint={hasError ? `Error: ${error}` : helperText}
+              accessibilityHint={hasError ? `${t("ui.errorPrefix")}: ${error}` : helperText}
               accessibilityState={{ disabled: !editable }}
               {...props}
             />
@@ -150,11 +154,11 @@ export const Input = React.forwardRef<TextInput, InputProps>(
                 className="p-1 min-w-[44px] min-h-[44px] items-center justify-center flex-shrink-0"
                 onPress={() => setShowPassword(!showPassword)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                accessibilityLabel={showPassword ? t("ui.hidePassword") : t("ui.showPassword")}
                 accessibilityRole="button"
               >
                 <AppText weight="bold" className="text-xs text-primary">
-                  {showPassword ? "HIDE" : "SHOW"}
+                  {showPassword ? t("ui.hideShort") : t("ui.showShort")}
                 </AppText>
               </TouchableOpacity>
             ) : (

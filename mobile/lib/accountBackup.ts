@@ -6,10 +6,12 @@ import {
   isValidDateKey,
   isSafeImageUrl,
   isLocalUploadedUri,
+  shiftCalendarDateKey,
 } from "@better-life/shared";
 import { PersonalizationSchema, DailyJournal, JournalEntry } from "@/lib/schemas";
 import { sessionStorage } from "@/lib/sessionStorage";
-import { getStorageItem, journalStorage, setStorageItem, utf8ByteLength } from "@/lib/journalStorage";
+import { getStorageItem, setStorageItem, utf8ByteLength } from "@/lib/journalStorage";
+import { DEFAULT_JOURNAL_HYDRATION_DAYS, journalRepository } from "@/lib/journalRepository";
 import { API_BASE_URL } from "@/lib/api/config";
 import { notifyUnauthorizedSession } from "@/lib/authToken";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -19,6 +21,15 @@ import { useFavoritesStore } from "@/stores/useFavoritesStore";
 import { useReminderStore } from "@/stores/useReminderStore";
 import { useCustomRecipesStore } from "@/stores/useCustomRecipesStore";
 import { bumpJournalMutationEpoch } from "@/lib/journalSync";
+
+const msg = (id: string, en: string) => {
+  try {
+    const { getCurrentLanguage } = require("@/stores/usePreferencesStore");
+    return getCurrentLanguage() === "en" ? en : id;
+  } catch {
+    return id;
+  }
+};
 
 const BackupReminderSlotSchema = z.object({
   id: z.enum(["breakfast", "lunch", "snack", "dinner"]),
@@ -41,6 +52,7 @@ const BackupReminderSchema = z.object({
   eveningJournalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   weeklyWeightEnabled: z.boolean(),
   weeklyWeightTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  cookingTimerAlertEnabled: z.boolean().optional(),
   updatedAt: z.string().optional(),
 });
 
@@ -279,19 +291,27 @@ function semanticMealFingerprint(entry: {
 }
 
 export async function buildAccountBackupPayload(): Promise<AccountBackupPayload> {
+  const revision = accountRevision();
   const authUser = useAuthStore.getState().user;
   const session = await sessionStorage.getSession();
+  if (revision !== accountRevision()) throw new Error(msg("Akun aktif berubah.", "Active account changed."));
   const activeEmail = authUser?.email || session?.user?.email;
 
   if (!activeEmail) {
-    throw new Error("Silakan masuk ke akun terlebih dahulu sebelum mengekspor data.");
+    throw new Error(
+      msg(
+        "Silakan masuk ke akun terlebih dahulu sebelum mengekspor data.",
+        "Please sign in before exporting your data."
+      )
+    );
   }
 
   const personalization = useOnboardingStore.getState().personalization;
   const reminders = useReminderStore.getState().getSnapshot();
   const favorites = useFavoritesStore.getState().favorites;
-  const journals = useJournalStore.getState().journals;
   const customRecipes = useCustomRecipesStore.getState().customRecipes;
+  const journals = await journalRepository.getAllJournals();
+  if (revision !== accountRevision()) throw new Error(msg("Akun aktif berubah.", "Active account changed."));
 
   const meals: AccountBackupPayload["meals"] = [];
   for (const [dateKey, day] of Object.entries(journals)) {
@@ -323,7 +343,9 @@ export async function buildAccountBackupPayload(): Promise<AccountBackupPayload>
         headers: { Authorization: `Bearer ${session.token}` },
       });
       if (res.status === 401) {
-        await notifyUnauthorizedSession("Sesi berakhir. Silakan masuk kembali.");
+        await notifyUnauthorizedSession(
+          msg("Sesi berakhir. Silakan masuk kembali.", "Session expired. Please sign in again.")
+        );
       } else if (res.ok) {
         const remote = await res.json();
         if (Array.isArray(remote?.activities)) {
@@ -335,6 +357,7 @@ export async function buildAccountBackupPayload(): Promise<AccountBackupPayload>
     }
   }
 
+  if (revision !== accountRevision()) throw new Error(msg("Akun aktif berubah.", "Active account changed."));
   const payload: AccountBackupPayload = {
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
@@ -406,40 +429,61 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
   const revision = accountRevision();
   const restoreKey = accountStorageKey("account_backup_restore_v1");
   const requireActiveAccount = () => {
-    if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+    if (revision !== accountRevision()) throw new Error(msg("Akun aktif berubah.", "Active account changed."));
   };
   const authUser = useAuthStore.getState().user;
   const session = await sessionStorage.getSession();
   const activeEmail = authUser?.email || session?.user?.email;
 
   if (!activeEmail) {
-    throw new Error("Silakan masuk ke akun terlebih dahulu sebelum memulihkan cadangan.");
+    throw new Error(
+      msg(
+        "Silakan masuk ke akun terlebih dahulu sebelum memulihkan cadangan.",
+        "Please sign in before restoring a backup."
+      )
+    );
   }
 
   if (!rawJson || !rawJson.trim()) {
-    throw new Error("Data cadangan kosong. Tempel atau pilih file JSON cadangan Better Life.");
+    throw new Error(
+      msg(
+        "Data cadangan kosong. Tempel atau pilih file JSON cadangan Better Life.",
+        "Backup data is empty. Paste or pick a Better Life JSON backup file."
+      )
+    );
   }
 
   let parsedRaw: unknown;
   try {
     parsedRaw = JSON.parse(rawJson);
   } catch {
-    throw new Error("Format file tidak valid: bukan dokumen JSON yang utuh.");
+    throw new Error(
+      msg(
+        "Format file tidak valid: bukan dokumen JSON yang utuh.",
+        "Invalid file format: not a valid JSON document."
+      )
+    );
   }
 
   const validation = AccountBackupSchema.safeParse(parsedRaw);
   if (!validation.success) {
     const firstIssue = validation.error.issues[0];
-    const field = firstIssue?.path?.join(".") || "dokumen";
+    const field = firstIssue?.path?.join(".") || msg("dokumen", "document");
     throw new Error(
-      `Format cadangan tidak sesuai skema Better Life v1 (bagian: ${field}).`
+      msg(
+        `Format cadangan tidak sesuai skema Better Life v1 (bagian: ${field}).`,
+        `Backup format does not match Better Life v1 schema (field: ${field}).`
+      )
     );
   }
 
   const payload = validation.data;
   if (normalizeEmail(payload.account.email) !== normalizeEmail(activeEmail)) {
     throw new Error(
-      `Cadangan ini milik akun lain (${payload.account.email}) dan ditolak demi isolasi data akun Anda.`
+      msg(
+        `Cadangan ini milik akun lain (${payload.account.email}) dan ditolak demi isolasi data akun Anda.`,
+        `This backup belongs to another account (${payload.account.email}) and was rejected to protect your data isolation.`
+      )
     );
   }
 
@@ -505,7 +549,15 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
 
   // Merge journals idempotently without creating duplicates
   requireActiveAccount();
-  const currentJournals = { ...useJournalStore.getState().journals };
+  const incomingDateKeys = Array.from(
+    new Set((payload.meals || []).map((m) => m.dateKey).filter(Boolean))
+  );
+  const existingFromRepo =
+    incomingDateKeys.length > 0
+      ? await journalRepository.getJournalsByDates(incomingDateKeys)
+      : {};
+  requireActiveAccount();
+  const currentJournals: Record<string, DailyJournal> = { ...existingFromRepo };
   const targetKcal = useOnboardingStore.getState().personalization.targetCalories || 2000;
   let addedMeals = 0;
   let updatedMeals = 0;
@@ -580,13 +632,52 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
     touchedDates.add(m.dateKey);
   }
 
-  for (const dateKey of touchedDates) {
+  const touchedDays = Array.from(touchedDates).map((d) => currentJournals[d]);
+  if (touchedDays.length > 0) {
     requireActiveAccount();
-    await journalStorage.saveDailyJournal(currentJournals[dateKey]);
+    await journalRepository.saveDailyJournalsBatch(touchedDays);
   }
   requireActiveAccount();
   bumpJournalMutationEpoch();
-  useJournalStore.setState({ journals: currentJournals });
+  const recentConsumedHistory = await journalRepository.getRecentEntries(20).catch(() => null);
+  requireActiveAccount();
+
+  const todayKey = formatLocalDateKey();
+  const hydrationDays = DEFAULT_JOURNAL_HYDRATION_DAYS || 30;
+  const windowStart = shiftCalendarDateKey(todayKey, -(hydrationDays - 1));
+  const isSmallRestore = touchedDays.length <= 14;
+
+  useJournalStore.setState((state) => {
+    const activeDate = state.activeDate || todayKey;
+    const nextJournals = { ...state.journals };
+    const nextLoadedDates = { ...state.loadedDates };
+    let hasOlder = state.hasOlderHistory;
+
+    for (const day of touchedDays) {
+      if (day.date < windowStart) {
+        hasOlder = true;
+      }
+      const shouldHoldInMemory =
+        Boolean(state.journals[day.date]) ||
+        Boolean(state.loadedDates?.[day.date]) ||
+        day.date === activeDate ||
+        day.date === todayKey ||
+        (day.date >= windowStart && day.date <= todayKey) ||
+        isSmallRestore;
+
+      if (shouldHoldInMemory) {
+        nextJournals[day.date] = day;
+        nextLoadedDates[day.date] = true;
+      }
+    }
+
+    return {
+      journals: nextJournals,
+      loadedDates: nextLoadedDates,
+      hasOlderHistory: hasOlder,
+      ...(recentConsumedHistory ? { recentConsumedHistory } : {}),
+    };
+  });
 
   // Also restore to server if authenticated
   let serverStatus: RestoreServerStatus = "local_only";
@@ -622,7 +713,7 @@ export async function restoreAccountBackupJson(rawJson: string): Promise<Restore
       };
 
       await activeRestore.get(restoreKey);
-      if (revision !== accountRevision()) throw new Error("Akun aktif berubah.");
+      if (revision !== accountRevision()) throw new Error(msg("Akun aktif berubah.", "Active account changed."));
       const job = {
         email: normalizeEmail(activeEmail),
         batches: buildRestoreBatches(serverPayload),

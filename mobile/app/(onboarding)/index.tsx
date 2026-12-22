@@ -1,5 +1,6 @@
-import { ageOn } from "@better-life/shared";
-import React, { useState, useMemo } from "react";
+import { ageOn, birthDateKey } from "@better-life/shared";
+import React, { useMemo, useState } from "react";
+import { calculateBmi } from "@/lib/bmi";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import {
@@ -15,7 +16,6 @@ import {
   ModalSheet,
   PressableScale,
   Surface,
-  StatusPill,
 } from "@/components/ui";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import {
@@ -23,46 +23,19 @@ import {
   FemaleIconSvg,
   MaleIconSvg,
 } from "@/constants/Assets";
-import { Colors } from "@/constants/DesignTokens";
-
-const MONTHS_LIST = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-const MONTHS_ID: Record<string, string> = {
-  January: "Januari",
-  February: "Februari",
-  March: "Maret",
-  April: "April",
-  May: "Mei",
-  June: "Juni",
-  July: "Juli",
-  August: "Agustus",
-  September: "September",
-  October: "Oktober",
-  November: "November",
-  December: "Desember",
-};
+import { useTheme } from "@/components/ThemeProvider";
+import { getBirthMonthOptions, validateBirthDate } from "@/lib/birthDate";
+import { useTranslation } from "@/lib/i18n";
 
 const TOTAL_STEPS = 8;
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
+  const { t, language } = useTranslation();
+  const monthOptions = useMemo(() => getBirthMonthOptions(language), [language]);
   const personalization = useOnboardingStore((state) => state.personalization);
-  const updatePersonalization = useOnboardingStore((state) => state.updatePersonalization);
   const savePersonalization = useOnboardingStore((state) => state.savePersonalization);
-  const calculateCalories = useOnboardingStore((state) => state.calculateCalories);
 
   // Steps 1..7 are input steps; Step 8 is the Personalized Results screen (/(onboarding)/plan)
   const [currentStep, setCurrentStep] = useState(1);
@@ -87,7 +60,10 @@ export default function OnboardingScreen() {
 
   // Step 4: Birth Date
   const [birthDay, setBirthDay] = useState(personalization.birthDate.day.toString());
-  const [birthMonth, setBirthMonth] = useState(personalization.birthDate.month || "June");
+  const [birthMonth, setBirthMonth] = useState(() => {
+    const date = birthDateKey(personalization.birthDate);
+    return date ? getBirthMonthOptions("en")[Number(date.slice(5, 7)) - 1]?.value ?? "June" : "June";
+  });
   const [birthYear, setBirthYear] = useState(personalization.birthDate.year.toString());
   const [showMonthPicker, setShowMonthPicker] = useState(false);
 
@@ -102,96 +78,67 @@ export default function OnboardingScreen() {
   // Step 7: Food Allergies & Intolerances
   const [allergies, setAllergies] = useState<string[]>(personalization.allergies || []);
 
-  // Live BMI calculation for Step 2
-  const bmiInfo = useMemo(() => {
-    const w = parseFloat(weight);
-    const h = parseFloat(height);
-    if (isNaN(w) || isNaN(h) || w < 30 || h < 100) return null;
-    const bmi = w / Math.pow(h / 100, 2);
-    const rounded = Math.round(bmi * 10) / 10;
-    let label = "Ideal";
-    let tone: "good" | "warn" | "info" = "good";
-    if (bmi < 18.5) {
-      label = "Di bawah ideal";
-      tone = "info";
-    } else if (bmi >= 25) {
-      label = "Di atas ideal";
-      tone = "warn";
-    }
-    return { value: rounded, label, tone };
-  }, [weight, height]);
+  // The birth date is entered later, so show the measurement only here.
+  const bmi = calculateBmi(Number(weight), Number(height));
 
   // Live Age calculation for Step 4
-  const calculatedAge = useMemo(() => {
-    const y = parseInt(birthYear, 10);
-    const currentYear = new Date().getFullYear();
-    if (isNaN(y) || y < 1920 || y > currentYear) return null;
-    return currentYear - y;
-  }, [birthYear]);
+  const calculatedAge = ageOn({ day: Number(birthDay), month: birthMonth, year: Number(birthYear) });
+  const selectedMonthLabel =
+    monthOptions.find((m) => m.value.toLowerCase() === birthMonth.trim().toLowerCase())?.label ||
+    birthMonth;
 
   const validateCurrentStep = (): boolean => {
     setStepError(null);
     switch (currentStep) {
       case 1:
         if (!goal) {
-          setStepError("Pilih tujuan kesehatan utama Anda.");
+          setStepError(t("onboarding.errGoal"));
           return false;
         }
         return true;
       case 2: {
-        const w = parseFloat(weight);
-        const tw = parseFloat(targetWeight);
-        const h = parseFloat(height);
-        if (isNaN(w) || w < 30 || w > 250) {
-          setStepError("Masukkan berat badan yang valid antara 30 hingga 250 kg.");
+        const w = Number(weight);
+        const tw = Number(targetWeight);
+        const h = Number(height);
+        if (isNaN(w) || w < 30 || w > 300) {
+          setStepError(t("onboarding.errWeight"));
           return false;
         }
-        if (isNaN(tw) || tw < 30 || tw > 250) {
-          setStepError("Masukkan target berat badan yang valid antara 30 hingga 250 kg.");
+        if (isNaN(tw) || tw < 30 || tw > 300) {
+          setStepError(t("onboarding.errTargetWeight"));
           return false;
         }
         if (isNaN(h) || h < 100 || h > 250) {
-          setStepError("Masukkan tinggi badan yang valid antara 100 hingga 250 cm.");
+          setStepError(t("onboarding.errHeight"));
           return false;
         }
         return true;
       }
       case 3:
         if (!gender) {
-          setStepError("Pilih jenis kelamin biologis Anda.");
+          setStepError(t("onboarding.errGender"));
           return false;
         }
         return true;
       case 4: {
         const d = parseInt(birthDay, 10);
         const y = parseInt(birthYear, 10);
-        const age = ageOn({ day: d, month: birthMonth, year: y });
-        const monthIdx = MONTHS_LIST.indexOf(birthMonth.trim());
-        if (!birthMonth.trim() || monthIdx === -1) {
-          setStepError("Pilih bulan kelahiran Anda.");
-          return false;
-        }
-        if (!Number.isInteger(y) || (age !== null && (age < 14 || age > 100))) {
-          setStepError("Usia harus berada di antara 14 hingga 100 tahun.");
-          return false;
-        }
-        const maxDaysInMonth = new Date(y, monthIdx + 1, 0).getDate();
-        if (age === null || d < 1 || d > maxDaysInMonth) {
-          const monthLabel = MONTHS_ID[birthMonth.trim()] || birthMonth;
-          setStepError(`Tanggal lahir untuk bulan ${monthLabel} ${y} harus antara 1 hingga ${maxDaysInMonth}.`);
+        const check = validateBirthDate({ day: d, month: birthMonth, year: y }, new Date(), language);
+        if (!check.valid) {
+          setStepError(check.error);
           return false;
         }
         return true;
       }
       case 5:
         if (!cookingSkill) {
-          setStepError("Pilih tingkat keahlian memasak Anda.");
+          setStepError(t("onboarding.errSkill"));
           return false;
         }
         return true;
       case 6:
         if (!dietType) {
-          setStepError("Pilih preferensi pola makan Anda.");
+          setStepError(t("onboarding.errDiet"));
           return false;
         }
         return true;
@@ -202,55 +149,47 @@ export default function OnboardingScreen() {
     }
   };
 
-  const persistCurrentFields = () => {
-    const parsedW = parseFloat(weight) || 65;
-    const payload = {
-      goal,
-      weight: parsedW,
-      targetWeight: parseFloat(targetWeight) || parsedW,
-      height: parseFloat(height) || 170,
-      gender,
-      birthDate: {
-        day: parseInt(birthDay, 10) || 15,
-        month: birthMonth || "June",
-        year: parseInt(birthYear, 10) || 2000,
-      },
-      cookingSkill,
-      dietType,
-      allergies,
-    };
-    updatePersonalization(payload);
-    return payload;
-  };
-
   const handleNext = async () => {
-    if (isSaving) return;
-    if (!validateCurrentStep()) return;
-
-    const payload = persistCurrentFields();
-
+    if (isSaving || !validateCurrentStep()) return;
     if (currentStep < 7) {
       setStepDir(1);
       setCurrentStep(currentStep + 1);
       return;
     }
 
-    // Step 7 completed -> Calculate & save personalized plan, then open Step 8 (Results)
+    const payload = {
+      goal,
+      weight: Number(weight),
+      targetWeight: Number(targetWeight),
+      height: Number(height),
+      gender,
+      birthDate: {
+        day: Number(birthDay),
+        month: birthMonth,
+        year: Number(birthYear),
+      },
+      cookingSkill,
+      dietType,
+      allergies,
+    };
     setIsSaving(true);
     try {
-      calculateCalories();
-      await savePersonalization(payload);
-      setIsSaving(false);
+      const result = await savePersonalization(payload);
+      if (!result.success) {
+        setStepError(result.error || t("onboarding.errSave"));
+        return;
+      }
       router.push("/(onboarding)/plan");
     } catch {
+      setStepError(t("onboarding.errSave"));
+    } finally {
       setIsSaving(false);
-      router.push("/(onboarding)/plan");
     }
   };
 
   const handleBack = () => {
+    if (isSaving) return;
     setStepError(null);
-    persistCurrentFields();
     if (currentStep > 1) {
       setStepDir(-1);
       setCurrentStep(currentStep - 1);
@@ -291,15 +230,15 @@ export default function OnboardingScreen() {
           title={
             currentStep === 7
               ? isSaving
-                ? "Menghitung Rencana..."
-                : "Lihat Hasil Personalisasi"
-              : "Lanjutkan"
+                ? t("onboarding.btnCalculating")
+                : t("onboarding.btnSeePlan")
+              : t("onboarding.btnContinue")
           }
           size="lg"
           loading={isSaving}
           onPress={handleNext}
           accessibilityLabel={
-            currentStep === 7 ? "Lihat hasil personalisasi" : "Langkah berikutnya"
+            currentStep === 7 ? t("onboarding.btnSeePlanA11y") : t("onboarding.btnContinueA11y")
           }
         />
       }
@@ -310,18 +249,18 @@ export default function OnboardingScreen() {
       {currentStep === 1 && (
         <FadeInView key="onboard-step-1" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 1 dari 8 · Tujuan Utama"
-            title="Apa tujuan kesehatan utama Anda?"
-            caption="Menentukan target kalori dan makro harian."
+            eyebrow={t("onboarding.step1.eyebrow")}
+            title={t("onboarding.step1.title")}
+            caption={t("onboarding.step1.caption")}
           />
 
           <View className="gap-3">
             <ChoiceTile
-              title="Makan seimbang (Eat balanced)"
-              caption="Pertahankan berat badan ideal dengan energi stabil sepanjang hari"
+              title={t("onboarding.step1.balancedTitle")}
+              caption={t("onboarding.step1.balancedCaption")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-primary-light items-center justify-center">
-                  <LineIcon name="leaf" size={20} color="#0b6b47" />
+                  <LineIcon name="leaf" size={20} color={colors.primaryText} />
                 </View>
               }
               selected={goal === "Eat balanced"}
@@ -329,11 +268,11 @@ export default function OnboardingScreen() {
             />
 
             <ChoiceTile
-              title="Turunkan berat badan (Lose weight)"
-              caption="Defisit kalori terukur (~18%) tinggi serat & protein agar tetap kenyang"
+              title={t("onboarding.step1.loseTitle")}
+              caption={t("onboarding.step1.loseCaption")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-warn-soft items-center justify-center">
-                  <LineIcon name="flame" size={20} color="#8f4e00" />
+                  <LineIcon name="flame" size={20} color={colors.warn} />
                 </View>
               }
               selected={goal === "Lose weight"}
@@ -341,11 +280,11 @@ export default function OnboardingScreen() {
             />
 
             <ChoiceTile
-              title="Bentuk otot (Gain muscle)"
-              caption="Surplus kalori bersih (~15%) dengan fokus sintesis protein otot"
+              title={t("onboarding.step1.gainTitle")}
+              caption={t("onboarding.step1.gainCaption")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-info-soft items-center justify-center">
-                  <LineIcon name="target" size={20} color="#285c9c" />
+                  <LineIcon name="target" size={20} color={colors.info} />
                 </View>
               }
               selected={goal === "Gain muscle"}
@@ -359,9 +298,9 @@ export default function OnboardingScreen() {
       {currentStep === 2 && (
         <FadeInView key="onboard-step-2" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 2 dari 8 · Metrik Tubuh"
-            title="Berapa berat dan tinggi badan Anda?"
-            caption="Untuk menghitung kebutuhan energi harian."
+            eyebrow={t("onboarding.step2.eyebrow")}
+            title={t("onboarding.step2.title")}
+            caption={t("onboarding.step2.caption")}
           />
 
           <View className="gap-4">
@@ -370,10 +309,10 @@ export default function OnboardingScreen() {
               <View className="flex-row items-center justify-between gap-2 mb-2.5">
                 <View className="flex-row items-center gap-2 flex-1 min-w-0">
                   <View className="w-8 h-8 rounded-full bg-primary-light items-center justify-center flex-shrink-0">
-                    <LineIcon name="scale" size={16} color="#0b6b47" />
+                    <LineIcon name="scale" size={16} color={colors.primaryText} />
                   </View>
                   <AppText weight="semibold" numberOfLines={1} className="text-[15px] text-ink flex-1">
-                    Berat Badan
+                    {t("onboarding.step2.weight")}
                   </AppText>
                 </View>
                 <AppText weight="medium" className="text-[12px] text-muted flex-shrink-0">
@@ -387,9 +326,9 @@ export default function OnboardingScreen() {
                   pressedScale={0.93}
                   className="w-12 h-12 rounded-2xl bg-card-2 border border-line items-center justify-center"
                   accessibilityRole="button"
-                  accessibilityLabel="Kurangi berat 1 kilogram"
+                  accessibilityLabel={t("onboarding.step2.weightMinusA11y")}
                 >
-                  <LineIcon name="minus" size={18} color="#121a16" />
+                  <LineIcon name="minus" size={18} color={colors.ink} />
                 </PressableScale>
 
                 <View className="flex-1">
@@ -399,12 +338,12 @@ export default function OnboardingScreen() {
                     suffix="kg"
                     value={weight}
                     onChangeText={(val) => {
-                      setWeight(val.replace(/[^0-9.]/g, ""));
+                      setWeight(val.replace(",", ".").replace(/[^0-9.]/g, ""));
                       if (stepError) setStepError(null);
                     }}
                     keyboardType="numeric"
                     placeholder="65"
-                    accessibilityLabel="Berat badan dalam kilogram"
+                    accessibilityLabel={t("onboarding.step2.weightInputA11y")}
                   />
                 </View>
 
@@ -413,9 +352,9 @@ export default function OnboardingScreen() {
                   pressedScale={0.93}
                   className="w-12 h-12 rounded-2xl bg-card-2 border border-line items-center justify-center"
                   accessibilityRole="button"
-                  accessibilityLabel="Tambah berat 1 kilogram"
+                  accessibilityLabel={t("onboarding.step2.weightPlusA11y")}
                 >
-                  <LineIcon name="plus" size={18} color="#121a16" />
+                  <LineIcon name="plus" size={18} color={colors.ink} />
                 </PressableScale>
               </View>
             </Surface>
@@ -425,10 +364,10 @@ export default function OnboardingScreen() {
               <View className="flex-row items-center justify-between gap-2 mb-2.5">
                 <View className="flex-row items-center gap-2 flex-1 min-w-0">
                   <View className="w-8 h-8 rounded-full bg-primary-light items-center justify-center flex-shrink-0">
-                    <LineIcon name="target" size={16} color="#0b6b47" />
+                    <LineIcon name="target" size={16} color={colors.primaryText} />
                   </View>
                   <AppText weight="semibold" numberOfLines={1} className="text-[15px] text-ink flex-1">
-                    Target Berat Badan
+                    {t("onboarding.step2.targetWeight")}
                   </AppText>
                 </View>
                 <AppText weight="medium" className="text-[12px] text-muted flex-shrink-0">
@@ -442,9 +381,9 @@ export default function OnboardingScreen() {
                   pressedScale={0.93}
                   className="w-12 h-12 rounded-2xl bg-card-2 border border-line items-center justify-center"
                   accessibilityRole="button"
-                  accessibilityLabel="Kurangi target berat 1 kilogram"
+                  accessibilityLabel={t("onboarding.step2.targetMinusA11y")}
                 >
-                  <LineIcon name="minus" size={18} color="#121a16" />
+                  <LineIcon name="minus" size={18} color={colors.ink} />
                 </PressableScale>
 
                 <View className="flex-1">
@@ -454,12 +393,12 @@ export default function OnboardingScreen() {
                     suffix="kg"
                     value={targetWeight}
                     onChangeText={(val) => {
-                      setTargetWeight(val.replace(/[^0-9.]/g, ""));
+                      setTargetWeight(val.replace(",", ".").replace(/[^0-9.]/g, ""));
                       if (stepError) setStepError(null);
                     }}
                     keyboardType="numeric"
                     placeholder="60"
-                    accessibilityLabel="Target berat badan dalam kilogram"
+                    accessibilityLabel={t("onboarding.step2.targetInputA11y")}
                   />
                 </View>
 
@@ -468,9 +407,9 @@ export default function OnboardingScreen() {
                   pressedScale={0.93}
                   className="w-12 h-12 rounded-2xl bg-card-2 border border-line items-center justify-center"
                   accessibilityRole="button"
-                  accessibilityLabel="Tambah target berat 1 kilogram"
+                  accessibilityLabel={t("onboarding.step2.targetPlusA11y")}
                 >
-                  <LineIcon name="plus" size={18} color="#121a16" />
+                  <LineIcon name="plus" size={18} color={colors.ink} />
                 </PressableScale>
               </View>
             </Surface>
@@ -480,10 +419,10 @@ export default function OnboardingScreen() {
               <View className="flex-row items-center justify-between gap-2 mb-2.5">
                 <View className="flex-row items-center gap-2 flex-1 min-w-0">
                   <View className="w-8 h-8 rounded-full bg-primary-light items-center justify-center flex-shrink-0">
-                    <LineIcon name="ruler" size={16} color="#0b6b47" />
+                    <LineIcon name="ruler" size={16} color={colors.primaryText} />
                   </View>
                   <AppText weight="semibold" numberOfLines={1} className="text-[15px] text-ink flex-1">
-                    Tinggi Badan
+                    {t("onboarding.step2.height")}
                   </AppText>
                 </View>
                 <AppText weight="medium" className="text-[12px] text-muted flex-shrink-0">
@@ -497,9 +436,9 @@ export default function OnboardingScreen() {
                   pressedScale={0.93}
                   className="w-12 h-12 rounded-2xl bg-card-2 border border-line items-center justify-center"
                   accessibilityRole="button"
-                  accessibilityLabel="Kurangi tinggi 1 sentimeter"
+                  accessibilityLabel={t("onboarding.step2.heightMinusA11y")}
                 >
-                  <LineIcon name="minus" size={18} color="#121a16" />
+                  <LineIcon name="minus" size={18} color={colors.ink} />
                 </PressableScale>
 
                 <View className="flex-1">
@@ -509,12 +448,12 @@ export default function OnboardingScreen() {
                     suffix="cm"
                     value={height}
                     onChangeText={(val) => {
-                      setHeight(val.replace(/[^0-9.]/g, ""));
+                      setHeight(val.replace(",", ".").replace(/[^0-9.]/g, ""));
                       if (stepError) setStepError(null);
                     }}
                     keyboardType="numeric"
                     placeholder="170"
-                    accessibilityLabel="Tinggi badan dalam sentimeter"
+                    accessibilityLabel={t("onboarding.step2.heightInputA11y")}
                   />
                 </View>
 
@@ -523,19 +462,19 @@ export default function OnboardingScreen() {
                   pressedScale={0.93}
                   className="w-12 h-12 rounded-2xl bg-card-2 border border-line items-center justify-center"
                   accessibilityRole="button"
-                  accessibilityLabel="Tambah tinggi 1 sentimeter"
+                  accessibilityLabel={t("onboarding.step2.heightPlusA11y")}
                 >
-                  <LineIcon name="plus" size={18} color="#121a16" />
+                  <LineIcon name="plus" size={18} color={colors.ink} />
                 </PressableScale>
               </View>
             </Surface>
 
-            {bmiInfo && (
+            {bmi !== null && (
               <FadeInView duration={220} translateY={4}>
                 <View className="flex-row items-center justify-between gap-2 px-4 py-3 rounded-[16px] bg-card border border-line">
                   <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-[13px] text-ink">
-                      Indeks Massa Tubuh (BMI)
+                      {t("onboarding.step2.bmiLabel")}
                     </AppText>
                   </View>
                   <View className="flex-row items-center gap-2">
@@ -544,9 +483,8 @@ export default function OnboardingScreen() {
                       className="text-[18px] text-ink"
                       style={{ fontVariant: ["tabular-nums"] }}
                     >
-                      {bmiInfo.value}
+                      {bmi.toFixed(1)} {t("bmi.unit")}
                     </AppText>
-                    <StatusPill label={bmiInfo.label} tone={bmiInfo.tone} dot={false} />
                   </View>
                 </View>
               </FadeInView>
@@ -559,17 +497,17 @@ export default function OnboardingScreen() {
       {currentStep === 3 && (
         <FadeInView key="onboard-step-3" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 3 dari 8 · Profil Biologis"
-            title="Apa jenis kelamin biologis Anda?"
-            caption="Menentukan perhitungan metabolisme basal."
+            eyebrow={t("onboarding.step3.eyebrow")}
+            title={t("onboarding.step3.title")}
+            caption={t("onboarding.step3.caption")}
           />
 
           <View className="gap-3.5">
             <ChoiceTile
-              title="Perempuan (Female)"
+              title={t("gender.female")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-primary-light items-center justify-center">
-                  <FemaleIconSvg size={22} color="#0b6b47" strokeWidth={2.3} />
+                  <FemaleIconSvg size={22} color={colors.primaryText} strokeWidth={2.3} />
                 </View>
               }
               selected={gender === "Female"}
@@ -577,10 +515,10 @@ export default function OnboardingScreen() {
             />
 
             <ChoiceTile
-              title="Laki-laki (Male)"
+              title={t("gender.male")}
               leading={
                 <View className="w-11 h-11 rounded-2xl bg-primary-light items-center justify-center">
-                  <MaleIconSvg size={22} color="#0b6b47" strokeWidth={2.3} />
+                  <MaleIconSvg size={22} color={colors.primaryText} strokeWidth={2.3} />
                 </View>
               }
               selected={gender === "Male"}
@@ -594,15 +532,15 @@ export default function OnboardingScreen() {
       {currentStep === 4 && (
         <FadeInView key="onboard-step-4" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 4 dari 8 · Tanggal Lahir"
-            title="Kapan Anda lahir?"
-            caption="Usia memengaruhi kebutuhan energi harian."
+            eyebrow={t("onboarding.step4.eyebrow")}
+            title={t("onboarding.step4.title")}
+            caption={t("onboarding.step4.caption")}
           />
 
           <View className="flex-row gap-2">
             <View className="flex-[0.9] min-w-0">
               <TextField
-                label="Tanggal"
+                label={t("onboarding.step4.dayLabel")}
                 placeholder="15"
                 value={birthDay}
                 onChangeText={(val) => {
@@ -611,31 +549,31 @@ export default function OnboardingScreen() {
                 }}
                 keyboardType="number-pad"
                 maxLength={2}
-                accessibilityLabel="Tanggal lahir"
+                accessibilityLabel={t("onboarding.step4.dayA11y")}
               />
             </View>
 
             <View className="flex-[1.5] min-w-0">
               <AppText weight="semibold" className="text-[13.5px] text-ink-2 mb-2">
-                Bulan
+                {t("onboarding.step4.monthLabel")}
               </AppText>
               <PressableScale
                 onPress={() => setShowMonthPicker(true)}
                 pressedScale={0.98}
                 className="h-[54px] px-3 rounded-[16px] bg-card border border-line-2 flex-row items-center justify-between gap-1"
                 accessibilityRole="button"
-                accessibilityLabel={`Pilih bulan lahir, saat ini ${birthMonth}`}
+                accessibilityLabel={t("onboarding.step4.monthPickA11y", { month: selectedMonthLabel })}
               >
                 <AppText weight="semibold" className="text-[15px] text-ink flex-1 min-w-0" numberOfLines={1}>
-                  {MONTHS_ID[birthMonth] || birthMonth}
+                  {selectedMonthLabel}
                 </AppText>
-                <LineIcon name="chevronDown" size={16} color="#56605a" />
+                <LineIcon name="chevronDown" size={16} color={colors.muted} />
               </PressableScale>
             </View>
 
             <View className="flex-[1.15] min-w-0">
               <TextField
-                label="Tahun"
+                label={t("onboarding.step4.yearLabel")}
                 placeholder="2000"
                 value={birthYear}
                 onChangeText={(val) => {
@@ -644,7 +582,7 @@ export default function OnboardingScreen() {
                 }}
                 keyboardType="number-pad"
                 maxLength={4}
-                accessibilityLabel="Tahun lahir"
+                accessibilityLabel={t("onboarding.step4.yearA11y")}
               />
             </View>
           </View>
@@ -653,9 +591,9 @@ export default function OnboardingScreen() {
             <FadeInView duration={220} translateY={4}>
               <View className="mt-4 px-4 py-3 rounded-[16px] bg-primary-light flex-row items-center justify-between">
                 <View className="flex-row items-center gap-2">
-                  <LineIcon name="calendar" size={17} color="#0b6b47" />
+                  <LineIcon name="calendar" size={17} color={colors.primaryText} />
                   <AppText weight="semibold" className="text-[13.5px] text-primary-text">
-                    Usia terhitung
+                    {t("onboarding.step4.ageLabel")}
                   </AppText>
                 </View>
                 <AppText
@@ -663,7 +601,7 @@ export default function OnboardingScreen() {
                   className="text-[15px] text-primary-text"
                   style={{ fontVariant: ["tabular-nums"] }}
                 >
-                  {calculatedAge} tahun
+                  {t("common.yearsFull", { count: calculatedAge })}
                 </AppText>
               </View>
             </FadeInView>
@@ -675,31 +613,31 @@ export default function OnboardingScreen() {
       {currentStep === 5 && (
         <FadeInView key="onboard-step-5" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 5 dari 8 · Keahlian Memasak"
-            title="Seberapa sering Anda memasak?"
-            caption="Menyesuaikan rekomendasi waktu masak resep."
+            eyebrow={t("onboarding.step5.eyebrow")}
+            title={t("onboarding.step5.title")}
+            caption={t("onboarding.step5.caption")}
           />
 
           <View className="gap-3">
             <ChoiceTile
-              title="Pemula (Low)"
-              caption="Menu cepat di bawah 15 menit dengan bahan praktis"
+              title={t("foodPref.skill.low.title")}
+              caption={t("foodPref.skill.low.caption")}
               leading={<IconRenderer name="Clock" size={24} />}
               selected={cookingSkill === "Low"}
               onPress={() => setCookingSkill("Low")}
             />
 
             <ChoiceTile
-              title="Menengah (Middle)"
-              caption="Nyaman menumis, merebus, memanggang, dan persiapan harian"
+              title={t("foodPref.skill.middle.title")}
+              caption={t("foodPref.skill.middle.caption")}
               leading={<IconRenderer name="Cook" size={24} />}
               selected={cookingSkill === "Middle"}
               onPress={() => setCookingSkill("Middle")}
             />
 
             <ChoiceTile
-              title="Mahir (High)"
-              caption="Senang bereksperimen dengan resep lengkap dan bumbu segar"
+              title={t("foodPref.skill.high.title")}
+              caption={t("foodPref.skill.high.caption")}
               leading={<IconRenderer name="Fire" size={24} />}
               selected={cookingSkill === "High"}
               onPress={() => setCookingSkill("High")}
@@ -712,37 +650,37 @@ export default function OnboardingScreen() {
       {currentStep === 6 && (
         <FadeInView key="onboard-step-6" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 6 dari 8 · Pola Makan"
-            title="Apa preferensi diet Anda?"
-            caption="Menyesuaikan filter resep dan rencana makan."
+            eyebrow={t("onboarding.step6.eyebrow")}
+            title={t("onboarding.step6.title")}
+            caption={t("onboarding.step6.caption")}
           />
 
           <View className="gap-2.5">
             {[
               {
                 id: "Omnivore",
-                title: "Omnivora",
-                caption: "Semua bahan segar: ayam, daging, ikan, telur, sayur",
+                title: t("foodPref.diet.omnivore.title"),
+                caption: t("foodPref.diet.omnivore.caption"),
               },
               {
                 id: "Mediterranean",
-                title: "Mediterania",
-                caption: "Kaya sayuran, ikan, minyak zaitun, dan biji-bijian utuh",
+                title: t("foodPref.diet.mediterranean.title"),
+                caption: t("foodPref.diet.mediterranean.caption"),
               },
               {
                 id: "Pescatarian",
-                title: "Pescatarian",
-                caption: "Ikan, boga bahari, telur, dan sumber pangan nabati",
+                title: t("foodPref.diet.pescatarian.title"),
+                caption: t("foodPref.diet.pescatarian.caption"),
               },
               {
                 id: "Vegetarian",
-                title: "Vegetarian",
-                caption: "Pangan nabati, telur, dan susu tanpa daging atau ikan",
+                title: t("foodPref.diet.vegetarian.title"),
+                caption: t("foodPref.diet.vegetarian.caption"),
               },
               {
                 id: "Vegan",
-                title: "Vegan",
-                caption: "100% pangan nabati murni tanpa produk hewani",
+                title: t("foodPref.diet.vegan.title"),
+                caption: t("foodPref.diet.vegan.caption"),
               },
             ].map((item) => (
               <ChoiceTile
@@ -761,21 +699,21 @@ export default function OnboardingScreen() {
       {currentStep === 7 && (
         <FadeInView key="onboard-step-7" index={0} translateX={stepDir * 18} translateY={0}>
           <FlowTitle
-            eyebrow="Langkah 7 dari 8 · Alergi & Intoleransi"
-            title="Apakah Anda memiliki alergi makanan?"
-            caption="Pilih bahan yang perlu dihindari."
+            eyebrow={t("onboarding.step7.eyebrow")}
+            title={t("onboarding.step7.title")}
+            caption={t("onboarding.step7.caption")}
           />
 
           <View className="gap-2.5">
             <ChoiceTile
-              title="Tidak ada alergi makanan"
+              title={t("onboarding.step7.none")}
               selected={allergies.length === 0}
               onPress={() => setAllergies([])}
             />
 
             <ChoiceTile
-              title="Intoleransi Laktosa (Lactose)"
-              caption="Kecualikan susu sapi, krim, dan keju lembut"
+              title={t("foodPref.allergen.lactose.title")}
+              caption={t("foodPref.allergen.lactose.caption")}
               leading={<IconRenderer name="Lactose" size={24} />}
               multi
               selected={allergies.includes("Lactose")}
@@ -783,8 +721,8 @@ export default function OnboardingScreen() {
             />
 
             <ChoiceTile
-              title="Sensitif Gluten (Gluten)"
-              caption="Kecualikan terigu, gandum, roti, dan mie gandum"
+              title={t("foodPref.allergen.gluten.title")}
+              caption={t("foodPref.allergen.gluten.caption")}
               leading={<IconRenderer name="Gluten" size={24} />}
               multi
               selected={allergies.includes("Gluten")}
@@ -792,8 +730,8 @@ export default function OnboardingScreen() {
             />
 
             <ChoiceTile
-              title="Kacang-kacangan (Nuts)"
-              caption="Kecualikan kacang tanah, almond, mete, dan kenari"
+              title={t("foodPref.allergen.nuts.title")}
+              caption={t("foodPref.allergen.nuts.caption")}
               leading={<IconRenderer name="Nuts" size={24} />}
               multi
               selected={allergies.includes("Nuts")}
@@ -801,8 +739,8 @@ export default function OnboardingScreen() {
             />
 
             <ChoiceTile
-              title="Seafood & Kerang (Seafood)"
-              caption="Kecualikan udang, kepiting, kerang, dan boga bahari"
+              title={t("foodPref.allergen.seafood.title")}
+              caption={t("foodPref.allergen.seafood.caption")}
               leading={<IconRenderer name="Seafood" size={24} />}
               multi
               selected={allergies.includes("Seafood")}
@@ -810,8 +748,8 @@ export default function OnboardingScreen() {
             />
 
             <ChoiceTile
-              title="Telur (Eggs)"
-              caption="Kecualikan telur ayam, bebek, dan olahan albumin"
+              title={t("foodPref.allergen.eggs.title")}
+              caption={t("foodPref.allergen.eggs.caption")}
               leading={<IconRenderer name="Egg" size={24} />}
               multi
               selected={allergies.includes("Eggs")}
@@ -827,47 +765,51 @@ export default function OnboardingScreen() {
         onClose={() => setShowMonthPicker(false)}
         variant="dialog"
         showHandle={false}
-        accessibilityLabel="Pilih Bulan Lahir"
+        accessibilityLabel={t("onboarding.step4.monthModalTitle")}
         contentClassName="bg-card rounded-[24px] p-5 w-full max-w-sm border border-line"
       >
         <View className="flex-row items-center justify-between mb-4">
           <AppText weight="bold" className="text-[17px] text-ink">
-            Pilih Bulan Lahir
+            {t("onboarding.step4.monthModalTitle")}
           </AppText>
           <PressableScale
             onPress={() => setShowMonthPicker(false)}
             pressedScale={0.92}
             className="w-11 h-11 rounded-full bg-card-2 items-center justify-center"
-            accessibilityLabel="Tutup"
+            accessibilityRole="button"
+            accessibilityLabel={t("common.close")}
           >
-            <LineIcon name="close" size={18} color="#56605a" />
+            <LineIcon name="close" size={18} color={colors.muted} />
           </PressableScale>
         </View>
 
         <View className="flex-row flex-wrap gap-2 justify-between">
-          {MONTHS_LIST.map((m) => {
-            const isSelected = birthMonth.trim().toLowerCase() === m.toLowerCase();
+          {monthOptions.map((m) => {
+            const isSelected = birthMonth.trim().toLowerCase() === m.value.toLowerCase();
             return (
               <PressableScale
-                key={m}
+                key={m.value}
                 onPress={() => {
-                  setBirthMonth(m);
+                  setBirthMonth(m.value);
                   setShowMonthPicker(false);
                 }}
                 pressedScale={0.95}
                 style={{
                   width: "31%",
-                  backgroundColor: isSelected ? Colors.primary.DEFAULT : "#f0f4f1",
-                  borderColor: isSelected ? Colors.primary.DEFAULT : "#e6eae7",
+                  backgroundColor: isSelected ? colors.primary : colors.card2,
+                  borderColor: isSelected ? colors.primary : colors.line,
                   borderWidth: 1,
                 }}
                 className="min-h-[44px] py-3 px-2 rounded-[12px] items-center justify-center"
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={t("profile.monthA11y", { label: m.label })}
               >
                 <AppText
                   weight="semibold"
-                  className={`text-[13px] ${isSelected ? "text-white" : "text-ink"}`}
+                  className={`text-[13px] ${isSelected ? "text-on-primary" : "text-ink"}`}
                 >
-                  {(MONTHS_ID[m] || m).slice(0, 3)}
+                  {m.shortLabel}
                 </AppText>
               </PressableScale>
             );

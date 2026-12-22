@@ -80,7 +80,7 @@ export interface SubscriptionPlan {
 export const SUBSCRIPTION_PLANS: Record<PlanId, SubscriptionPlan> = {
   monthly: {
     id: "monthly",
-    name: "Monthly Membership",
+    name: "Paket bulanan",
     interval: "month",
     currency: "IDR",
     priceAmount: 49000,
@@ -97,7 +97,7 @@ export const SUBSCRIPTION_PLANS: Record<PlanId, SubscriptionPlan> = {
   },
   annual: {
     id: "annual",
-    name: "Annual Membership",
+    name: "Paket tahunan",
     badge: "Save 32%",
     interval: "year",
     currency: "IDR",
@@ -114,7 +114,7 @@ export const SUBSCRIPTION_PLANS: Record<PlanId, SubscriptionPlan> = {
   },
   lifetime: {
     id: "lifetime",
-    name: "Lifetime Wellness",
+    name: "Paket seumur hidup",
     badge: "One-time",
     interval: "lifetime",
     currency: "IDR",
@@ -172,61 +172,82 @@ export function isEntitled(
   return false;
 }
 
-export function getStatusDisplayLabel(status: SubscriptionStatus, cancelAtPeriodEnd?: boolean): {
+export function getStatusDisplayLabel(
+  status: SubscriptionStatus,
+  cancelAtPeriodEnd?: boolean,
+  lang: "id" | "en" = "id"
+): {
   label: string;
   badgeVariant: "success" | "neutral" | "warning" | "error";
   description: string;
 } {
+  const isEn = lang === "en";
   switch (status) {
     case "premium_active":
       if (cancelAtPeriodEnd) {
         return {
-          label: "Cancels at period end",
+          label: isEn ? "Ending at period end" : "Berakhir di akhir periode",
           badgeVariant: "warning",
-          description: "Your membership will remain active until the end of your billing cycle.",
+          description: isEn
+            ? "Your Premium access remains active until the end of the billing period."
+            : "Akses Premium Anda berlaku hingga akhir periode tagihan.",
         };
       }
       return {
-        label: "Premium Active",
+        label: isEn ? "Premium active" : "Premium aktif",
         badgeVariant: "success",
-        description: "Your account has full access to all premium nutrition features.",
+        description: isEn
+          ? "All Premium features are active for your account."
+          : "Semua fitur Premium tersedia untuk akun Anda.",
       };
     case "canceled":
       return {
-        label: "Canceled (Active)",
+        label: isEn ? "Auto-renew canceled" : "Perpanjangan dibatalkan",
         badgeVariant: "warning",
-        description: "Auto-renew is turned off. Access continues until your period ends.",
+        description: isEn
+          ? "Premium access remains available until the end of the current period."
+          : "Akses Premium tetap tersedia hingga akhir periode ini.",
       };
     case "pending_verification":
       return {
-        label: "Verifying Payment",
+        label: isEn ? "Pending verification" : "Menunggu verifikasi",
         badgeVariant: "warning",
-        description: "Your transaction is being confirmed with the billing provider.",
+        description: isEn
+          ? "The payment provider is verifying your transaction."
+          : "Penyedia pembayaran sedang memeriksa transaksi Anda.",
       };
     case "payment_failed":
       return {
-        label: "Payment Issue",
+        label: isEn ? "Payment failed" : "Pembayaran gagal",
         badgeVariant: "error",
-        description: "A renewal payment failed. Please update your billing method.",
+        description: isEn
+          ? "Check your payment method to renew your subscription."
+          : "Periksa metode pembayaran untuk memperpanjang langganan.",
       };
     case "expired":
       return {
-        label: "Expired",
+        label: isEn ? "Expired" : "Berakhir",
         badgeVariant: "neutral",
-        description: "Your previous subscription has ended. Upgrade to regain premium access.",
+        description: isEn
+          ? "Your Premium subscription period has ended."
+          : "Masa langganan Premium Anda sudah berakhir.",
       };
     case "revoked":
       return {
-        label: "Revoked",
+        label: isEn ? "Access ended" : "Akses berakhir",
         badgeVariant: "error",
-        description: "Your entitlement has been revoked or refunded.",
+        description: isEn
+          ? "Premium access was revoked or refunded."
+          : "Akses Premium dicabut atau pembayaran telah dikembalikan.",
       };
     case "free":
     default:
       return {
-        label: "Free Member",
+        label: isEn ? "Free" : "Gratis",
         badgeVariant: "neutral",
-        description: "Enjoying core food logging and daily calorie tracking.",
+        description: isEn
+          ? "Log meals and monitor your daily calories anytime."
+          : "Anda bisa mencatat makanan dan memantau kalori harian.",
       };
   }
 }

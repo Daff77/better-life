@@ -73,7 +73,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Toasted artisan sourdough with smashed avocado, farm poached egg, chili flakes.",
     svgIcon: "Breakfast",
-    imageUrl: "https://images.unsplash.com/photo-1603046891726-36bfd957e0bf?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1613769049987-b31b641f25b1?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 25000,
     nutrition: {
       proteinGrams: 16,
@@ -106,7 +106,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Thick acai blend topped with banana, blueberries, chia seeds, and coconut flakes.",
     svgIcon: "Breakfast",
-    imageUrl: "https://images.unsplash.com/photo-1536304929831-ee1ca9d44906?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1627308594190-a057cd4bfac8?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 32000,
     nutrition: {
       proteinGrams: 9,
@@ -137,7 +137,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Creamy slow-steeped rolled oats with black chia seeds, cinnamon, and fresh banana slices.",
     svgIcon: "Breakfast",
-    imageUrl: "https://images.unsplash.com/photo-1517673132405-a56a62b18caf?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1681150405668-cd5b2a37195d?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 18000,
     nutrition: {
       proteinGrams: 14,
@@ -168,7 +168,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Soft farm scrambled eggs folded with tender baby spinach, olive oil, and crushed black pepper.",
     svgIcon: "Breakfast",
-    imageUrl: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1797284281874-5e7a0214c4b8?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 14000,
     nutrition: {
       proteinGrams: 20,
@@ -184,7 +184,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     ],
     instructions: [
       { step: 1, text: "Whisk eggs gently with a pinch of sea salt." },
-      { step: 2, text: "Wilt spinach in olive oil on low heat for 1 minute." },
+      { step: 2, text: "Wilt spinach in olive oil on low heat for 1 minute.", timerMinutes: 1 },
       { step: 3, text: "Pour in eggs and gently fold on low heat until soft curds form.", timerMinutes: 2 },
     ],
     dietaryTags: ["Vegetarian", "Keto", "Gluten-Free", "Dairy-Free", "Budget-Friendly", "High-Protein"],
@@ -199,7 +199,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Medium",
     description: "Tender grilled chicken breast, crisp cucumbers, cherry tomatoes, and warm brown rice.",
     svgIcon: "Lunch",
-    imageUrl: "https://images.unsplash.com/photo-1602881916963-5daf2d97c06e?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1668665771757-4d42737d295a?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 24000,
     nutrition: {
       proteinGrams: 48,
@@ -216,7 +216,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     instructions: [
       { step: 1, text: "Marinate chicken with garlic, oregano, and olive oil." },
       { step: 2, text: "Grill for 6-7 minutes on each side." },
-      { step: 3, text: "Rest for 5 minutes and slice." },
+      { step: 3, text: "Rest for 5 minutes and slice.", timerMinutes: 5 },
       { step: 4, text: "Serve over warm brown rice with fresh veggies." },
     ],
     dietaryTags: ["High-Protein", "Gluten-Free", "Dairy-Free", "Halal"],
@@ -231,7 +231,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Indonesian tempeh and yellow tofu pan-sautéed with aromatic turmeric, garlic, and fresh green beans.",
     svgIcon: "Lunch",
-    imageUrl: "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1546069901-55d1670321aa?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 14000,
     nutrition: {
       proteinGrams: 32,
@@ -249,7 +249,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     instructions: [
       { step: 1, text: "Dice tempeh and tofu into 2cm cubes." },
       { step: 2, text: "Sauté with garlic, shallots, and turmeric in coconut oil until golden.", timerMinutes: 6 },
-      { step: 3, text: "Toss in green beans and cook for 3 minutes." },
+      { step: 3, text: "Toss in green beans and cook for 3 minutes.", timerMinutes: 3 },
       { step: 4, text: "Serve over warm rice for complete plant protein." },
     ],
     dietaryTags: ["Vegan", "Vegetarian", "Gluten-Free", "Dairy-Free", "Budget-Friendly", "Halal"],
@@ -264,7 +264,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Hearty brown lentils tossed with crisp cucumbers, cherry tomatoes, parsley, and lemon tahini dressing.",
     svgIcon: "Lunch",
-    imageUrl: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1702650657375-934239d8b472?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 16000,
     nutrition: {
       proteinGrams: 22,
@@ -279,7 +279,7 @@ export const MOCK_RECIPES: FoodItem[] = [
       { name: "Lemon Tahini Dressing", amount: "1.5 tbsp" },
     ],
     instructions: [
-      { step: 1, text: "Rinse and warm cooked brown lentils in a pan for 2 minutes." },
+      { step: 1, text: "Rinse and warm cooked brown lentils in a pan for 2 minutes.", timerMinutes: 2 },
       { step: 2, text: "Chop cucumbers and halve cherry tomatoes." },
       { step: 3, text: "Toss warm lentils with fresh vegetables, parsley, and lemon tahini dressing." },
     ],
@@ -295,7 +295,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Medium",
     description: "Lean grass-fed beef slices, caramel-roasted Japanese kabocha squash, broccolini, and avocado.",
     svgIcon: "Lunch",
-    imageUrl: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1755811248299-7a6867dc163d?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 85000,
     isPremium: true,
     isLocked: true,
@@ -342,7 +342,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     ],
     instructions: [
       { step: 1, text: "Pat salmon dry. Season with sea salt and pepper." },
-      { step: 2, text: "Sear in hot olive oil skin-side down for 4 minutes." },
+      { step: 2, text: "Sear in hot olive oil skin-side down for 4 minutes.", timerMinutes: 4 },
       { step: 3, text: "Flip and cook for 3-4 minutes." },
       { step: 4, text: "Serve with warm quinoa and roasted asparagus." },
     ],
@@ -358,7 +358,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Medium",
     description: "Lean sirloin beef strips seared with roasted garlic and herbs, steamed broccoli, and quinoa.",
     svgIcon: "Dinner",
-    imageUrl: "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1600289031464-74d374b64991?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 45000,
     nutrition: {
       proteinGrams: 46,
@@ -391,7 +391,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Aromatic turmeric coconut stew with firm organic tofu cubes, sweet pumpkin, green beans, and jasmine rice.",
     svgIcon: "Dinner",
-    imageUrl: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 22000,
     nutrition: {
       proteinGrams: 24,
@@ -409,7 +409,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     instructions: [
       { step: 1, text: "Sauté turmeric paste and lemongrass until fragrant in 1 tsp coconut oil." },
       { step: 2, text: "Add coconut milk and pumpkin cubes, simmering for 10 minutes until tender.", timerMinutes: 10 },
-      { step: 3, text: "Fold in tofu cubes and green beans, cooking for another 4 minutes." },
+      { step: 3, text: "Fold in tofu cubes and green beans, cooking for another 4 minutes.", timerMinutes: 4 },
       { step: 4, text: "Serve warm over steamed jasmine rice." },
     ],
     dietaryTags: ["Vegan", "Vegetarian", "Gluten-Free", "Dairy-Free", "Budget-Friendly", "Halal"],
@@ -424,7 +424,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Clean steamed white fish fillet seasoned with fresh ginger matchsticks, scallions, tamari, and steamed baby bok choy.",
     svgIcon: "Dinner",
-    imageUrl: "https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1760504526044-840cade997b2?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 36000,
     nutrition: {
       proteinGrams: 38,
@@ -441,7 +441,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     instructions: [
       { step: 1, text: "Place fish on heatproof dish with ginger strips and scallions." },
       { step: 2, text: "Steam for 8 minutes until tender and opaque.", timerMinutes: 8 },
-      { step: 3, text: "Steam bok choy for 3 minutes alongside the fish." },
+      { step: 3, text: "Steam bok choy for 3 minutes alongside the fish.", timerMinutes: 3 },
       { step: 4, text: "Drizzle with sesame oil and tamari." },
     ],
     dietaryTags: ["Pescatarian", "Gluten-Free", "Dairy-Free", "High-Protein", "Halal"],
@@ -486,7 +486,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Crunchy oven-roasted whole almonds paired with crisp green Granny Smith apple slices.",
     svgIcon: "Snacks",
-    imageUrl: "https://images.unsplash.com/photo-1508736793122-f516e3ba5569?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1691731982394-c8bdd16b81eb?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 15000,
     nutrition: {
       proteinGrams: 6,
@@ -515,7 +515,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Quick protein booster featuring two soft-boiled farm eggs and lightly salted steamed edamame pods.",
     svgIcon: "Snacks",
-    imageUrl: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1557621956-ce58555aa0ce?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 10000,
     nutrition: {
       proteinGrams: 18,
@@ -529,7 +529,7 @@ export const MOCK_RECIPES: FoodItem[] = [
       { name: "Sea Salt & Black Pepper", amount: "to taste" },
     ],
     instructions: [
-      { step: 1, text: "Boil eggs for 6.5 minutes, plunge into cold water.", timerMinutes: 7 },
+      { step: 1, text: "Boil eggs for 6.5 minutes, plunge into cold water.", timerMinutes: 6.5 },
       { step: 2, text: "Steam edamame pods for 5 minutes with pinch of salt.", timerMinutes: 5 },
       { step: 3, text: "Peel eggs, slice in half, enjoy fresh." },
     ],
@@ -545,7 +545,7 @@ export const MOCK_RECIPES: FoodItem[] = [
     difficulty: "Easy",
     description: "Cool cucumber spears and cherry tomatoes served with smooth chickpeas hummus and cold-pressed olive oil.",
     svgIcon: "Snacks",
-    imageUrl: "https://images.unsplash.com/photo-1541518763669-27fef04b14ea?auto=format&fit=crop&w=800&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1753364547864-679728b22c31?auto=format&fit=crop&w=800&q=80",
     estimatedCostIdr: 9000,
     nutrition: {
       proteinGrams: 6,

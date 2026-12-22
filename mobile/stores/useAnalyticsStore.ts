@@ -6,6 +6,7 @@ import {
 } from "../lib/analyticsDomain";
 import { analyticsApi } from "../lib/api/analyticsApi";
 import { accountRevision } from "../lib/accountScope";
+import { getCurrentLanguage } from "@/lib/i18n";
 
 interface AnalyticsState {
   range: DateRangeOption;
@@ -21,6 +22,8 @@ interface AnalyticsState {
   fetchAnalytics: () => Promise<void>;
   exportReport: (format?: "csv" | "json") => Promise<string | object>;
 }
+
+let latestRequest = 0;
 
 export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
   range: "7d",
@@ -42,11 +45,12 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
 
   fetchAnalytics: async () => {
     const revision = accountRevision();
+    const request = ++latestRequest;
     set({ isLoading: true, error: null });
     try {
       const { range, startDate, endDate } = get();
       const data = await analyticsApi.getAdvancedAnalytics(range, startDate, endDate);
-      if (revision !== accountRevision()) return;
+      if (revision !== accountRevision() || request !== latestRequest) return;
       
       // Auto-select latest day or first point with data if no point is currently selected
       let selectedPoint = get().selectedPoint;
@@ -64,8 +68,13 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
         isLoading: false,
       });
     } catch (err: any) {
+      if (revision !== accountRevision() || request !== latestRequest) return;
       set({
-        error: err.message || "Failed to load nutrition analytics.",
+        error:
+          err.message ||
+          (getCurrentLanguage() === "en"
+            ? "Failed to load nutrition analytics."
+            : "Gagal memuat analitik nutrisi."),
         isLoading: false,
       });
     }

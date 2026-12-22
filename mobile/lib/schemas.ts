@@ -10,15 +10,29 @@ export const AuthUserSchema = z.object({
   name: z.string().min(2, "Name must have at least 2 characters"),
   email: z.string().email("Invalid email address"),
   phone: z.string().optional(),
+  photoUrl: z
+    .string()
+    .max(960_000)
+    .refine((val) => isSafeImageUrl(val, { allowDataImage: true, allowHttpLocalhost: true, maxLength: 960_000 }), {
+      message: "URL foto profil tidak valid.",
+    })
+    .optional(),
+  hasPassword: z.boolean().optional(),
+  googleLinked: z.boolean().optional(),
+  isModerator: z.boolean().optional(),
   isAuthenticated: z.boolean().default(false),
 });
 
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
+export const AppLanguageSchema = z.enum(["id", "en"]);
+export type AppLanguage = z.infer<typeof AppLanguageSchema>;
+
 export const UserPreferencesSchema = z.object({
   notificationsEnabled: z.boolean().default(true),
-  theme: z.enum(["light", "dark", "system"]).default("light"),
+  theme: z.enum(["light", "dark", "system"]).default("system"),
   unitSystem: z.enum(["metric", "imperial"]).default("metric"),
+  language: AppLanguageSchema.default("id"),
 });
 
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
@@ -174,6 +188,24 @@ export const FoodItemSchema = z.object({
   ),
   dietaryTags: z.array(z.string()).optional(),
   allergens: z.array(z.string()).optional(),
+  source: z.enum(["catalog", "community"]).optional(),
+  communityPostId: z.string().optional(),
+  authorName: z.string().nullable().optional(),
+  authorPhotoUrl: z
+    .string()
+    .max(960_000)
+    .refine((val) => isSafeImageUrl(val, { allowDataImage: true, allowHttpLocalhost: true, maxLength: 960_000 }), {
+      message: "URL foto penulis tidak valid.",
+    })
+    .nullable()
+    .optional(),
+  verified: z.boolean().optional(),
+  verifiedAt: z.string().nullable().optional(),
+  ratingAverage: z.number().min(1).max(5).nullable().optional(),
+  ratingCount: z.number().int().nonnegative().optional(),
+  myRating: z.number().int().min(1).max(5).nullable().optional(),
+  commentCount: z.number().int().nonnegative().optional(),
+  createdAt: z.string().optional(),
 });
 
 export type FoodItem = z.infer<typeof FoodItemSchema>;

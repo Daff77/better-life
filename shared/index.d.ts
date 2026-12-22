@@ -49,7 +49,8 @@ export function buildLocalDateWindow(
   range: "7d" | "30d" | "custom",
   customStart?: string,
   customEnd?: string,
-  referenceDate?: Date | string
+  referenceDate?: Date | string,
+  lang?: "id" | "en"
 ): string[];
 
 export function checkRecipeAllergies(
@@ -74,7 +75,8 @@ export function filterEligibleRecipes<T extends RecipeLike>(
 
 export function inspectIngredientsToVerify(
   recipe: RecipeLike,
-  userAllergies?: string[]
+  userAllergies?: string[],
+  lang?: "id" | "en"
 ): IngredientVerificationNote[];
 
 export interface SafeImageUrlOptions {
@@ -91,10 +93,101 @@ export function isSafeImageUrl(
 
 export function explainRecipeSelection(
   recipe: RecipeLike,
-  context?: RecipeSelectionContext
+  context?: RecipeSelectionContext,
+  lang?: "id" | "en"
 ): string[];
 
 export const MAX_ANALYTICS_DAYS: number;
 export function isSupportedAnalyticsWindow(start: unknown, end: unknown): boolean;
 export function birthDateKey(birthDate?: { day: number; month: string | number; year: number } | null): string | null;
 export function ageOn(birthDate?: { day: number; month: string | number; year: number } | null, date?: Date): number | null;
+
+export type FoodPostContent = {
+  kind: "meal" | "recipe";
+  title: string;
+  caption: string;
+  serving: string;
+  calories: number;
+  nutrition: { proteinGrams: number; carbsGrams: number; fatGrams: number; fiberGrams: number };
+  ingredients: string;
+  steps: string;
+};
+
+export type PostDecision = "dismiss" | "hide" | "restore";
+export type FoodPost = FoodPostContent & {
+  reported?: boolean;
+  hidden?: boolean;
+  review?: { version: number; reasons: { reason: string; count: number }[] };
+  id: string;
+  author: string;
+  mine: boolean;
+  chefTemplate: boolean;
+  verified: boolean;
+  verifiedAt?: string;
+  ratingAverage: number | null;
+  ratingCount: number;
+  myRating: number | null;
+  commentCount: number;
+  createdAt: string;
+};
+export type FoodPostPage = {
+  posts: FoodPost[];
+  next: string | null;
+  canModerate: boolean;
+  canPublishTemplate: boolean;
+  canVerify: boolean;
+};
+export type FoodPostComment = {
+  id: string;
+  postId: string;
+  author: string;
+  body: string;
+  mine: boolean;
+  canDelete: boolean;
+  createdAt: string;
+};
+export type FoodPostCommentPage = {
+  comments: FoodPostComment[];
+  next: string | null;
+};
+export type FoodPostRatingSummary = {
+  ratingAverage: number | null;
+  ratingCount: number;
+  myRating: number | null;
+};
+export type FoodPostVerificationResult = {
+  verified: boolean;
+  verifiedAt: string | null;
+};
+
+export type RecipeSortOption = "newest" | "highest_rated" | "popular";
+
+export type RecipeRatingSummary = {
+  recipeId: string;
+  ratingAverage: number | null;
+  ratingCount: number;
+  myRating: number | null;
+  commentCount: number;
+};
+
+export type RecipeComment = {
+  id: string;
+  recipeId: string;
+  author: string;
+  authorPhotoUrl: string | null;
+  rating: number | null;
+  body: string;
+  mine: boolean;
+  canDelete: boolean;
+  createdAt: string;
+};
+
+export type RecipeCommentPage = {
+  comments: RecipeComment[];
+  next: string | null;
+};
+
+export type RecipeVerificationResult = {
+  verified: boolean;
+  verifiedAt: string | null;
+};

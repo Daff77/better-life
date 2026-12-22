@@ -2,6 +2,7 @@ import { fetchApi } from "@/lib/api/transport";
 import {
   buildLocalDateWindow,
   formatLocalDateKey,
+  isValidDateKey,
 } from "@better-life/shared";
 import { API_BASE_URL } from "./config";
 import {
@@ -10,9 +11,12 @@ import {
   DailyAnalyticsPoint,
 } from "../analyticsDomain";
 import { sessionStorage } from "../sessionStorage";
-import { journalStorage } from "../journalStorage";
+import { journalRepository } from "../journalRepository";
 import { accountRevision } from "../accountScope";
 import { notifyUnauthorizedSession } from "../authToken";
+import { getCurrentLanguage } from "@/lib/i18n";
+
+const msg = (id: string, en: string) => (getCurrentLanguage() === "en" ? en : id);
 
 export interface WeeklySummaryDigest {
   startDate: string;
@@ -42,15 +46,18 @@ export const analyticsApi = {
     endDate?: string,
     referenceDate?: Date | string
   ): Promise<AdvancedAnalyticsResponse> {
+    const activeLang = getCurrentLanguage();
     if (range === "custom") {
       // Validate custom date window upfront (throws descriptive error if invalid or start > end)
-      buildLocalDateWindow("custom", startDate, endDate, referenceDate);
+      buildLocalDateWindow("custom", startDate, endDate, referenceDate, activeLang);
     }
 
     const rev = accountRevision();
     const session = await sessionStorage.getSession();
     const token = session?.token;
-    const localToday = formatLocalDateKey(referenceDate || new Date());
+    const localToday = isValidDateKey(referenceDate)
+      ? referenceDate
+      : formatLocalDateKey(referenceDate || new Date());
 
     if (token) {
       try {
@@ -70,7 +77,7 @@ export const analyticsApi = {
 
         if (res.status === 401) {
           await notifyUnauthorizedSession(rev);
-          throw new Error("Sesi telah berakhir.");
+          throw new Error(msg("Sesi telah berakhir.", "Session expired."));
         }
 
         if (res.ok) {
@@ -78,7 +85,7 @@ export const analyticsApi = {
           return data;
         }
       } catch (err: any) {
-        if (err?.message === "Sesi telah berakhir.") {
+        if (err?.message === "Sesi telah berakhir." || err?.message === "Session expired.") {
           throw err;
         }
         // Offline or non-200 fallback to honest local computation
@@ -95,7 +102,9 @@ export const analyticsApi = {
     const rev = accountRevision();
     const session = await sessionStorage.getSession();
     const token = session?.token;
-    const localToday = formatLocalDateKey(referenceDate || new Date());
+    const localToday = isValidDateKey(referenceDate)
+      ? referenceDate
+      : formatLocalDateKey(referenceDate || new Date());
 
     if (token) {
       try {
@@ -127,7 +136,7 @@ export const analyticsApi = {
       const { activityApi } = require("./activityApi");
       const activityAccount = session?.user?.id || session?.user?.email || "signed-out";
       for (const pt of local.dailyTrends) {
-        const stats = await activityApi.getActivityStats(activityAccount, pt.date);
+        const stats = await activityApi.getLocalActivityStats(activityAccount, pt.date);
         totalSteps += stats.steps || 0;
         totalWaterGlasses += stats.waterGlasses || 0;
       }
@@ -187,7 +196,7 @@ export const analyticsApi = {
       return neutralized.replace(/"/g, '""');
     };
 
-    const journals = await journalStorage.getJournals();
+    const journals = await journalRepository.getAllJournals();
     if (format === "csv") {
       let csv = "ID,Name,Type,Calories,Protein(g),Carbs(g),Fat(g),Fiber(g),Quantity,Date\n";
       Object.values(journals).forEach((j) => {
@@ -214,14 +223,23 @@ export const analyticsApi = {
     customEnd?: string,
     referenceDate?: Date | string
   ): Promise<AdvancedAnalyticsResponse> {
+    const activeLang = getCurrentLanguage();
+    const isEn = activeLang === "en";
     const dateKeys = buildLocalDateWindow(
       range,
       customStart,
       customEnd,
-      referenceDate || new Date()
+      referenceDate || new Date(),
+      activeLang
     );
     const daysCount = dateKeys.length;
-    const journals = await journalStorage.getJournals();
+    const journals =
+      dateKeys.length > 0
+        ? await journalRepository.getJournalsInRange(
+            dateKeys[0],
+            dateKeys[dateKeys.length - 1]
+          )
+        : {};
 
     let targetCalories = 2000;
     let targetProteinGrams = Math.round((2000 * 0.25) / 4);
@@ -487,18 +505,34 @@ export const analyticsApi = {
       },
       narrative:
         loggedDaysCount === 0
-          ? `Belum ada makanan yang dicatat dalam ${daysCount} hari ini. Catat menu harian di jurnal untuk melihat tren nutrisi.`
-          : `Dalam ${daysCount} hari (${startDate} s/d ${endDate}), Anda mencatat makanan pada ${loggedDaysCount} hari (${Math.round((loggedDaysCount / Math.max(1, daysCount)) * 100)}% konsistensi) dengan rata-rata ${averageDailyCalories.toLocaleString("id-ID")} kcal terhadap target ${targetCalories.toLocaleString("id-ID")} kcal.`,
+          ? isEn
+            ? `No meals logged across these ${daysCount} days. Log daily meals in your journal to track real nutrition trends.`
+            : `Belum ada makanan yang dicatat dalam ${daysCount} hari ini. Catat menu harian di jurnal untuk melihat tren nutrisi.`
+          : isEn
+            ? `Across ${daysCount} days (${startDate} to ${endDate}), you logged meals on ${loggedDaysCount} days (${Math.round((loggedDaysCount / Math.max(1, daysCount)) * 100)}% consistency) averaging ${averageDailyCalories.toLocaleString("en-US")} kcal against a ${targetCalories.toLocaleString("en-US")} kcal target.`
+            : `Dalam ${daysCount} hari (${startDate} s/d ${endDate}), Anda mencatat makanan pada ${loggedDaysCount} hari (${Math.round((loggedDaysCount / Math.max(1, daysCount)) * 100)}% konsistensi) dengan rata-rata ${averageDailyCalories.toLocaleString("id-ID")} kcal terhadap target ${targetCalories.toLocaleString("id-ID")} kcal.`,
       insights:
         loggedDaysCount === 0
-          ? ["Mulai catat menu sarapan, makan siang, atau makan malam untuk membangun analisis nyata."]
+          ? [
+              isEn
+                ? "Start logging breakfast, lunch, or dinner to build real nutrition insights."
+                : "Mulai catat menu sarapan, makan siang, atau makan malam untuk membangun analisis nyata.",
+            ]
           : [
-              `Rata-rata protein harian ${avgProtein}g (${proteinPercentage}% dari total energi).`,
+              isEn
+                ? `Average daily protein is ${avgProtein}g (${proteinPercentage}% of total energy).`
+                : `Rata-rata protein harian ${avgProtein}g (${proteinPercentage}% dari total energi).`,
               avgFiber >= 25
-                ? `Rata-rata serat ${avgFiber}g/hari sudah memenuhi rekomendasi 25g.`
-                : `Rata-rata serat ${avgFiber}g/hari; tambahkan sayur, buah, atau kacang-kacangan menuju 25g.`,
+                ? isEn
+                  ? `Average fiber intake (${avgFiber}g/day) meets the 25g daily target.`
+                  : `Rata-rata serat ${avgFiber}g/hari sudah memenuhi rekomendasi 25g.`
+                : isEn
+                  ? `Average fiber intake is ${avgFiber}g/day; add vegetables, fruits, or nuts toward 25g.`
+                  : `Rata-rata serat ${avgFiber}g/hari; tambahkan sayur, buah, atau kacang-kacangan menuju 25g.`,
             ],
-      disclaimer: "Dihitung murni dari catatan jurnal Anda tanpa data buatan.",
+      disclaimer: isEn
+        ? "Calculated directly from your real journal logs with zero fabricated data."
+        : "Dihitung murni dari catatan jurnal Anda tanpa data buatan.",
     };
   },
 };

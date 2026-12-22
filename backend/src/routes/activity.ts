@@ -49,10 +49,10 @@ activityRouter.post(
     const userId = req.user!.userId;
     const dateKey = resolveLocalDateKey(parseResult.data.date);
     const increment = Math.round(parseResult.data.steps);
-    const updated = await activityRepository.upsert(userId, dateKey, (current) => ({
-      steps: Math.min(200000, current.steps + increment),
-      manualSteps: Math.min(200000, current.manualSteps + increment),
-    }));
+    const updated = await activityRepository.upsert(userId, dateKey, (current) => {
+      const steps = Math.min(200000, current.steps + increment);
+      return { steps, manualSteps: steps };
+    });
 
     return res.json(updated);
   })
@@ -96,17 +96,17 @@ activityRouter.put(
     const dateKey = resolveLocalDateKey(parseResult.data.date);
     const data = parseResult.data;
     const updated = await activityRepository.upsert(userId, dateKey, (current) => {
-      const nextSensorSteps = data.sensorSteps ?? current.sensorSteps;
-      const nextManualSteps = data.manualSteps ?? current.manualSteps;
-      const computedSteps =
-        data.steps !== undefined
-          ? data.steps
-          : data.sensorSteps !== undefined || data.manualSteps !== undefined
-          ? Math.max(nextSensorSteps, nextManualSteps)
-          : current.steps;
+      // A delayed sensor snapshot must not undo a newer reading from this day.
+      const sensorSteps = Math.max(current.sensorSteps, data.sensorSteps ?? 0);
+      const legacyTotal = data.sensorSteps === undefined ? data.steps : undefined;
+      const manualSteps = data.manualSteps ?? legacyTotal ?? current.manualSteps;
       return {
         ...data,
-        steps: computedSteps,
+        sensorSteps,
+        manualSteps,
+        steps: data.steps === undefined && data.sensorSteps === undefined && data.manualSteps === undefined
+          ? current.steps
+          : Math.max(sensorSteps, manualSteps),
       };
     });
     return res.json(updated);

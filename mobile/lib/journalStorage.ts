@@ -150,40 +150,7 @@ function withKeyLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-async function getStorageItemUnlocked(key: string): Promise<string | null> {
-  const { isWeb, hasSecureStore } = getPlatformInfo();
-  const SecureStore = hasSecureStore ? getSecureStore() : null;
-
-  if (!isWeb && SecureStore) {
-    try {
-      const raw = await SecureStore.getItemAsync(key);
-      if (raw === null || raw === undefined) return null;
-
-      if (!raw.startsWith(CHUNK_MANIFEST_PREFIX)) {
-        return raw;
-      }
-
-      const count = parseChunkManifestCount(raw);
-      if (count === null) {
-        return null;
-      }
-
-      const parts: string[] = [];
-      for (let i = 0; i < count; i++) {
-        const part = await SecureStore.getItemAsync(chunkKey(key, i));
-        if (typeof part !== "string") {
-          // Fail safely on missing/corrupt chunk rather than returning truncated JSON
-          return null;
-        }
-        parts.push(part);
-      }
-      return parts.join("");
-    } catch (err) {
-      lastSecureStoreError = err instanceof Error ? err : new Error(String(err));
-      return null;
-    }
-  }
-
+function readWebOrMemoryItem(key: string): string | null {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
       return window.localStorage.getItem(key);
@@ -192,6 +159,90 @@ async function getStorageItemUnlocked(key: string): Promise<string | null> {
   } catch {
     return memoryStore[key] ?? null;
   }
+}
+
+async function readNativeSecureStoreItem(
+  SecureStore: NonNullable<ReturnType<typeof getSecureStore>>,
+  key: string,
+  strict: boolean
+): Promise<string | null> {
+  let raw: string | null | undefined;
+  try {
+    raw = await SecureStore.getItemAsync(key);
+  } catch (err) {
+    lastSecureStoreError = err instanceof Error ? err : new Error(String(err));
+    if (strict) throw lastSecureStoreError;
+    return null;
+  }
+
+  if (raw === null || raw === undefined) {
+    lastSecureStoreError = null;
+    return null;
+  }
+
+  if (!raw.startsWith(CHUNK_MANIFEST_PREFIX)) {
+    lastSecureStoreError = null;
+    return raw;
+  }
+
+  const count = parseChunkManifestCount(raw);
+  if (count === null) {
+    if (strict) {
+      const err = new Error(`Invalid SecureStore chunk manifest for key "${key}"`);
+      lastSecureStoreError = err;
+      throw err;
+    }
+    return null;
+  }
+
+  const parts: string[] = [];
+  for (let i = 0; i < count; i++) {
+    let part: string | null | undefined;
+    try {
+      part = await SecureStore.getItemAsync(chunkKey(key, i));
+    } catch (err) {
+      lastSecureStoreError = err instanceof Error ? err : new Error(String(err));
+      if (strict) throw lastSecureStoreError;
+      return null;
+    }
+    if (typeof part !== "string") {
+      if (strict) {
+        const err = new Error(
+          `Missing or invalid SecureStore chunk ${i} of ${count} for key "${key}"`
+        );
+        lastSecureStoreError = err;
+        throw err;
+      }
+      // Fail safely on missing/corrupt chunk rather than returning truncated JSON
+      return null;
+    }
+    parts.push(part);
+  }
+
+  lastSecureStoreError = null;
+  return parts.join("");
+}
+
+async function getStorageItemUnlocked(key: string): Promise<string | null> {
+  const { isWeb, hasSecureStore } = getPlatformInfo();
+  const SecureStore = hasSecureStore ? getSecureStore() : null;
+
+  if (!isWeb && SecureStore) {
+    return readNativeSecureStoreItem(SecureStore, key, false);
+  }
+
+  return readWebOrMemoryItem(key);
+}
+
+async function readStorageItemStrictUnlocked(key: string): Promise<string | null> {
+  const { isWeb, hasSecureStore } = getPlatformInfo();
+  const SecureStore = hasSecureStore ? getSecureStore() : null;
+
+  if (!isWeb && SecureStore) {
+    return readNativeSecureStoreItem(SecureStore, key, true);
+  }
+
+  return readWebOrMemoryItem(key);
 }
 
 async function setStorageItemUnlocked(key: string, value: string): Promise<void> {
@@ -277,6 +328,10 @@ export function getStorageItem(key: string): Promise<string | null> {
   return withKeyLock(key, () => getStorageItemUnlocked(key));
 }
 
+export function readStorageItemStrict(key: string): Promise<string | null> {
+  return withKeyLock(key, () => readStorageItemStrictUnlocked(key));
+}
+
 export function setStorageItem(key: string, value: string): Promise<void> {
   return withKeyLock(key, () => setStorageItemUnlocked(key, value));
 }
@@ -305,8 +360,7 @@ export const journalStorage = {
     return journals[date] || null;
   },
 
-  async saveDailyJournal(journal: DailyJournal): Promise<void> {
-    const key = accountStorageKey(JOURNALS_KEY);
+  async saveDailyJournal(journal: DailyJournal, key = accountStorageKey(JOURNALS_KEY)): Promise<void> {
     await withKeyLock(key, async () => {
       const raw = await getStorageItemUnlocked(key);
       let journals: Record<string, DailyJournal> = {};
@@ -322,7 +376,7 @@ export const journalStorage = {
     });
   },
 
-  async clearAllJournals(): Promise<void> {
-    await deleteStorageItem(accountStorageKey(JOURNALS_KEY));
+  async clearAllJournals(key = accountStorageKey(JOURNALS_KEY)): Promise<void> {
+    await deleteStorageItem(key);
   },
 };

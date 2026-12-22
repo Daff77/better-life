@@ -2,9 +2,9 @@ import React, { useState, useEffect } from "react";
 import {
   View,
   ScrollView,
-  Alert,
   Platform,
   Linking,
+  RefreshControl,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
@@ -23,17 +23,21 @@ import {
   PillButton,
   RingButton,
   LineIcon,
-  SURFACE_SHADOW,
 } from "@/components/ui";
+import { useTheme } from "@/components/ThemeProvider";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
+import { Mascot } from "@/components/ui/Mascot";
 import {
   PlanId,
-  SUBSCRIPTION_PLANS,
-  getStatusDisplayLabel,
+  SubscriptionStatus,
 } from "@/lib/subscriptionDomain";
+import { useTranslation } from "@/lib/i18n";
+import { showAlert } from "@/lib/confirm";
 
 export default function UpgradeScreen() {
   const router = useRouter();
+  const { t, localeTag } = useTranslation();
+  const { colors, isDark } = useTheme();
   const { checkout, session_id } = useLocalSearchParams<{ checkout?: string; session_id?: string }>();
 
   const {
@@ -43,6 +47,8 @@ export default function UpgradeScreen() {
     cancelAtPeriodEnd,
     paymentReadiness,
     pendingSessionId,
+    checkoutUrl,
+    planId,
     isLoading,
     isUpgrading,
     fetchStatus,
@@ -56,68 +62,93 @@ export default function UpgradeScreen() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await fetchStatus();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     fetchStatus();
   }, [fetchStatus]);
 
   const returnedSessionId = checkout === "success" && typeof session_id === "string" &&
-    /^cs_[A-Za-z0-9_]{1,240}$/.test(session_id) ? session_id : null;
+    /^cs_live_[A-Za-z0-9_]{1,235}$/.test(session_id) ? session_id : null;
   const sessionToVerify = returnedSessionId ?? (checkout === "cancelled" ? null : pendingSessionId);
-  const statusInfo = getStatusDisplayLabel(status, cancelAtPeriodEnd);
+  const statusInfo = (() => {
+    switch (status as SubscriptionStatus) {
+      case "premium_active":
+        return cancelAtPeriodEnd
+          ? { label: t("upgrade.status.activeCancelLabel"), badgeVariant: "warning" as const, description: t("upgrade.status.activeCancelDesc") }
+          : { label: t("upgrade.status.activeLabel"), badgeVariant: "success" as const, description: t("upgrade.status.activeDesc") };
+      case "canceled":
+        return { label: t("upgrade.status.canceledLabel"), badgeVariant: "warning" as const, description: t("upgrade.status.canceledDesc") };
+      case "pending_verification":
+        return { label: t("upgrade.status.pendingLabel"), badgeVariant: "warning" as const, description: t("upgrade.status.pendingDesc") };
+      case "payment_failed":
+        return { label: t("upgrade.status.failedLabel"), badgeVariant: "error" as const, description: t("upgrade.status.failedDesc") };
+      case "expired":
+        return { label: t("upgrade.status.expiredLabel"), badgeVariant: "neutral" as const, description: t("upgrade.status.expiredDesc") };
+      case "revoked":
+        return { label: t("upgrade.status.revokedLabel"), badgeVariant: "error" as const, description: t("upgrade.status.revokedDesc") };
+      case "free":
+      default:
+        return { label: t("upgrade.status.freeLabel"), badgeVariant: "neutral" as const, description: t("upgrade.status.freeDesc") };
+    }
+  })();
+  const selectedPlanName =
+    selectedPlan === "monthly"
+      ? t("upgrade.planMonthlyName")
+      : selectedPlan === "annual"
+      ? t("upgrade.planAnnualName")
+      : t("upgrade.planLifetimeName");
+  const canChoosePlan = !isPremium && paymentReadiness.liveCheckoutAvailable;
+
+  const openCheckout = async (url: string) => {
+    setErrorMessage(null);
+    try {
+      await Linking.openURL(url);
+      setSuccessMessage(t("upgrade.openStripeToast"));
+    } catch {
+      setSuccessMessage(null);
+      setErrorMessage(t("upgrade.openStripeErr"));
+    }
+  };
 
   const handleUpgrade = async () => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    if (!paymentReadiness.canCheckout) {
-      setErrorMessage(
-        "Gateway pembayaran terverifikasi belum dikonfigurasi pada server. Aktivasi tanpa verifikasi pembayaran dinonaktifkan demi keamanan akun."
-      );
-      return;
-    }
-
-    const provider = paymentReadiness.stripeConfigured ? "stripe" : "mock_sandbox";
-    const result = await upgradePlan(selectedPlan, provider);
-
+    if (!canChoosePlan) return;
+    const result = await upgradePlan(selectedPlan, "stripe");
     if (!result.success) {
-      setErrorMessage(
-        result.error || "Tidak dapat memulai proses pembayaran. Silakan coba lagi."
-      );
+      setErrorMessage(result.error || t("upgrade.errStartCheckout"));
       return;
     }
 
     if (result.checkoutUrl) {
-      setSuccessMessage(
-        "Sesi pembayaran Stripe telah dibuat. Selesaikan pembayaran pada halaman Stripe lalu ketuk Verifikasi Pembayaran."
-      );
-      try {
-        await Linking.openURL(result.checkoutUrl);
-      } catch {
-        // User can still copy or inspect status
-      }
+      await openCheckout(result.checkoutUrl);
       return;
     }
 
-    if (result.sandboxMode) {
-      setSuccessMessage(
-        `Mode Sandbox Pengujian aktif: paket ${SUBSCRIPTION_PLANS[selectedPlan].name} diaktifkan khusus untuk pengujian lokal (bukan transaksi uang nyata).`
-      );
-      return;
-    }
-
-    setSuccessMessage(result.message || "Permintaan langganan dicatat dan menunggu verifikasi.");
+    setSuccessMessage(result.message || t("upgrade.pendingVerifyToast"));
   };
 
   const handleVerifyPending = async () => {
     if (!sessionToVerify) return;
     setErrorMessage(null);
     setSuccessMessage(null);
-    const res = await verifyCheckoutSession(sessionToVerify, selectedPlan);
+    const res = await verifyCheckoutSession(sessionToVerify, planId ?? selectedPlan);
     if (res.success) {
-      setSuccessMessage(res.message || "Pembayaran berhasil diverifikasi dan akses Premium aktif.");
+      setSuccessMessage(res.message || t("upgrade.verifySuccess"));
     } else {
-      setErrorMessage(res.error || "Pembayaran belum selesai atau belum terverifikasi.");
+      setErrorMessage(res.error || t("upgrade.verifyErr"));
     }
   };
 
@@ -126,11 +157,9 @@ export default function UpgradeScreen() {
     setErrorMessage(null);
     const result = await cancelSubscription("User requested cancellation via settings");
     if (result.success) {
-      setSuccessMessage(
-        "Perpanjangan otomatis telah dibatalkan. Akses Premium Anda tetap aktif hingga akhir periode berjalan."
-      );
+      setSuccessMessage(t("upgrade.cancelSuccess"));
     } else {
-      setErrorMessage(result.error || "Tidak dapat membatalkan langganan.");
+      setErrorMessage(result.error || t("upgrade.cancelErr"));
     }
   };
 
@@ -144,62 +173,65 @@ export default function UpgradeScreen() {
       if (Platform.OS === "web") {
         setErrorMessage(result.message);
       } else {
-        Alert.alert("Pulihkan Pembelian", result.message);
+        showAlert(t("upgrade.restoreAlertTitle"), result.message, {
+          tone: "info",
+          icon: "info",
+        });
       }
     }
   };
 
   const COMPARISON_ROWS = [
     {
-      feature: "Catat makan & kalori",
-      free: "Termasuk",
-      premium: "Termasuk",
+      feature: t("upgrade.compEat"),
+      free: t("upgrade.valIncluded"),
+      premium: t("upgrade.valIncluded"),
     },
     {
-      feature: "Target makronutrisi",
-      free: "Dasar",
-      premium: "Lengkap + Serat",
+      feature: t("upgrade.compMacros"),
+      free: t("upgrade.valBasic"),
+      premium: t("upgrade.valFullFiber"),
     },
     {
-      feature: "Resep sehat kurasi",
-      free: "Standar",
-      premium: "Penuh + Chef",
+      feature: t("upgrade.compRecipes"),
+      free: t("upgrade.valStandard"),
+      premium: t("upgrade.valFullCatalog"),
     },
     {
-      feature: "Analitik 7 & 30 hari",
+      feature: t("upgrade.compAnalytics"),
       free: false,
       premium: true,
     },
     {
-      feature: "Rencana menu 7 hari",
+      feature: t("upgrade.compPlanner"),
       free: false,
       premium: true,
     },
     {
-      feature: "Menu sesuai anggaran",
+      feature: t("upgrade.compBudget"),
       free: false,
       premium: true,
     },
     {
-      feature: "Ekspor laporan (CSV/JSON)",
+      feature: t("upgrade.compExport"),
       free: false,
       premium: true,
     },
   ];
 
   return (
-    <ScreenWrapper maxWidth="wide" className="flex-1 bg-[#edf1ee]">
+    <ScreenWrapper maxWidth="wide" className="flex-1 bg-canvas">
       <Header
-        onBack={() => router.back()}
-        title="Better Life Premium"
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/profile")}
+        title={t("upgrade.title")}
         rightComponent={
           <PillButton
-            label="Pulihkan"
+            label={t("upgrade.restoreBtn")}
             size="sm"
             variant="ghost"
             onPress={handleRestore}
             disabled={isLoading || isUpgrading}
-            accessibilityLabel="Pulihkan pembelian"
+            accessibilityLabel={t("upgrade.restoreA11y")}
           />
         }
       />
@@ -208,6 +240,14 @@ export default function UpgradeScreen() {
         className="flex-1 pt-1"
         contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 64 : 112 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
       >
         <View className="max-w-3xl mx-auto w-full gap-4">
           {/* Current Membership Status Card */}
@@ -219,13 +259,13 @@ export default function UpgradeScreen() {
                     <LineIcon
                       name="crown"
                       size={18}
-                      color={isPremium ? "#946000" : "#0e7a52"}
+                      color={isPremium ? colors.warn : colors.primary}
                     />
                   </RowIcon>
                   <View className="flex-1 min-w-0">
                     <View className="flex-row items-center gap-2 flex-wrap">
-                      <AppText weight="semibold" className="text-[15px] text-[#121a16]">
-                        Status Keanggotaan
+                      <AppText weight="semibold" className="text-[15px] text-ink">
+                        {t("upgrade.membershipStatusTitle")}
                       </AppText>
                       <StatusPill
                         tone={
@@ -238,23 +278,27 @@ export default function UpgradeScreen() {
                         label={statusInfo.label}
                       />
                     </View>
-                    <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
+                    <AppText weight="regular" className="text-xs text-muted mt-0.5">
                       {statusInfo.description}
                     </AppText>
                   </View>
                 </View>
 
+                {!isPremium && !currentPeriodEnd && (
+                  <Mascot pose="heart" size={64} />
+                )}
+
                 {currentPeriodEnd && (
                   <View className="items-end">
-                    <AppText weight="medium" className="text-[11px] text-[#56605a]">
-                      {cancelAtPeriodEnd ? "Akses berakhir" : "Perpanjangan berikutnya"}
+                    <AppText weight="medium" className="text-[11px] text-muted">
+                      {cancelAtPeriodEnd ? t("upgrade.accessEnds") : t("upgrade.nextRenewal")}
                     </AppText>
                     <AppText
                       weight="semibold"
-                      className="text-xs text-[#121a16] mt-0.5"
+                      className="text-xs text-ink mt-0.5"
                       style={{ fontVariant: ["tabular-nums"] }}
                     >
-                      {new Date(currentPeriodEnd).toLocaleDateString("id-ID", {
+                      {new Date(currentPeriodEnd).toLocaleDateString(localeTag, {
                         month: "short",
                         day: "numeric",
                         year: "numeric",
@@ -264,28 +308,28 @@ export default function UpgradeScreen() {
                 )}
               </View>
 
-              {isPremium && !cancelAtPeriodEnd && (
-                <View className="mt-3.5 pt-3.5 border-t border-[#e6eae7] flex-row items-center justify-between flex-wrap gap-2">
-                  <AppText weight="regular" className="text-xs text-[#56605a] flex-1">
-                    Perpanjangan otomatis aktif. Anda dapat membatalkan kapan saja tanpa kehilangan sisa hari berbayar.
+              {isPremium && planId !== "lifetime" && !cancelAtPeriodEnd && (
+                <View className="mt-3.5 pt-3.5 border-t border-line flex-row items-center justify-between flex-wrap gap-2">
+                  <AppText weight="regular" className="text-xs text-muted flex-1">
+                    {t("upgrade.autoRenewNote")}
                   </AppText>
                   <PillButton
-                    label="Kelola Langganan"
+                    label={t("upgrade.manageSubBtn")}
                     size="sm"
                     variant="soft"
                     onPress={() => setCancelModalVisible(true)}
-                    accessibilityLabel="Batalkan perpanjangan otomatis"
+                    accessibilityLabel={t("upgrade.cancelAutoRenewA11y")}
                   />
                 </View>
               )}
             </Surface>
           </FadeInView>
 
-          {!paymentReadiness.canCheckout && (
+          {!isPremium && !isLoading && !canChoosePlan && !sessionToVerify && (
             <FadeInView duration={220} translateY={4}>
               <Surface className="py-3 px-4 bg-card-2 border-line">
                 <AppText weight="medium" className="text-xs text-muted">
-                  Pembayaran online belum tersedia saat ini.
+                  {t("upgrade.onlineUnavailable")}
                 </AppText>
               </Surface>
             </FadeInView>
@@ -294,16 +338,16 @@ export default function UpgradeScreen() {
           {/* Feedback Banners */}
           {successMessage && (
             <FadeInView duration={220} translateY={4}>
-              <Surface className="py-3.5 px-4 bg-[#e2f2ec] border-[#bfe0d2]">
+              <Surface className="py-3.5 px-4 bg-good-soft border-selected-line">
                 <View className="flex-row items-center justify-between gap-2">
                   <View className="flex-row items-center gap-2 flex-1">
-                    <LineIcon name="check" size={16} color="#0e7a52" />
-                    <AppText weight="semibold" className="text-xs text-[#0e7a52] flex-1">
+                    <LineIcon name="check" size={16} color={colors.good} />
+                    <AppText weight="semibold" className="text-xs text-good flex-1">
                       {successMessage}
                     </AppText>
                   </View>
-                  <RingButton onPress={() => setSuccessMessage(null)} accessibilityLabel="Tutup pesan">
-                    <LineIcon name="close" size={14} color="#0e7a52" />
+                  <RingButton onPress={() => setSuccessMessage(null)} accessibilityLabel={t("upgrade.closeMsgA11y")}>
+                    <LineIcon name="close" size={14} color={colors.good} />
                   </RingButton>
                 </View>
               </Surface>
@@ -312,16 +356,16 @@ export default function UpgradeScreen() {
 
           {errorMessage && (
             <FadeInView duration={220} translateY={4}>
-              <Surface className="py-3.5 px-4 bg-[#fde9e7] border-[#f5c2be]">
+              <Surface className="py-3.5 px-4 bg-bad-soft border-bad/30">
                 <View className="flex-row items-center justify-between gap-2">
                   <View className="flex-row items-center gap-2 flex-1">
-                    <LineIcon name="alert" size={16} color="#b92d26" />
-                    <AppText weight="semibold" className="text-xs text-[#b92d26] flex-1">
+                    <LineIcon name="alert" size={16} color={colors.bad} />
+                    <AppText weight="semibold" className="text-xs text-bad flex-1">
                       {errorMessage}
                     </AppText>
                   </View>
-                  <RingButton onPress={() => setErrorMessage(null)} accessibilityLabel="Tutup pesan">
-                    <LineIcon name="close" size={14} color="#b92d26" />
+                  <RingButton onPress={() => setErrorMessage(null)} accessibilityLabel={t("upgrade.closeMsgA11y")}>
+                    <LineIcon name="close" size={14} color={colors.bad} />
                   </RingButton>
                 </View>
               </Surface>
@@ -334,14 +378,23 @@ export default function UpgradeScreen() {
               <View className="flex-row items-center justify-between flex-wrap gap-3">
                 <View className="flex-1 min-w-[200px]">
                   <AppText weight="semibold" className="text-[13.5px] text-ink">
-                    Menunggu konfirmasi pembayaran Stripe
+                    {t("upgrade.pendingStripeTitle")}
                   </AppText>
                   <AppText weight="regular" className="text-xs text-muted mt-0.5">
-                    Setelah menyelesaikan pembayaran di jendela checkout, ketuk tombol verifikasi untuk memperbarui status keanggotaan.
+                    {t("upgrade.pendingStripeDesc")}
                   </AppText>
                 </View>
+                {checkoutUrl && sessionToVerify === pendingSessionId && (
+                  <PillButton
+                    label={t("upgrade.reopenBtn")}
+                    variant="soft"
+                    size="sm"
+                    onPress={() => void openCheckout(checkoutUrl)}
+                    disabled={isUpgrading}
+                  />
+                )}
                 <PillButton
-                  label={isUpgrading ? "Memverifikasi..." : "Verifikasi Pembayaran"}
+                  label={isUpgrading ? t("upgrade.verifyingBtn") : t("upgrade.verifyPaymentBtn")}
                   variant="primary"
                   size="sm"
                   onPress={handleVerifyPending}
@@ -351,7 +404,8 @@ export default function UpgradeScreen() {
             </Surface>
           )}
 
-          {/* Plan Selector Cards */}
+          {canChoosePlan && (
+          <>
           <FadeInView index={1}>
             <View className="flex-col sm:flex-row gap-3.5">
               {/* Annual Plan */}
@@ -359,78 +413,92 @@ export default function UpgradeScreen() {
                 <ColorBlock
                   tone={selectedPlan === "annual" ? "green" : "mist"}
                   onPress={() => setSelectedPlan("annual")}
-                  accessibilityLabel="Pilih paket tahunan"
+                  accessibilityLabel={t("upgrade.selectAnnualA11y")}
                 >
                   <View className="flex-row items-center justify-between mb-2">
                     <AppText
                       weight="semibold"
-                      className={`text-xs uppercase tracking-wider ${
-                        selectedPlan === "annual" ? "text-white/80" : "text-[#56605a]"
-                      }`}
+                      className="text-xs uppercase tracking-wider"
+                      style={{
+                        color: selectedPlan === "annual" ? colors.blockGreenSub : colors.blockMistSub,
+                      }}
                     >
-                      Tahunan · Hemat 32%
+                      {t("upgrade.annualBadge")}
                     </AppText>
                     <View
-                      className={`w-5 h-5 rounded-full items-center justify-center ${
+                      className="w-5 h-5 rounded-full items-center justify-center"
+                      style={
                         selectedPlan === "annual"
-                          ? "bg-white"
-                          : "border border-[#56605a]"
-                      }`}
+                          ? { backgroundColor: colors.onPrimary }
+                          : { borderWidth: 1, borderColor: colors.blockMistSub }
+                      }
                     >
                       {selectedPlan === "annual" && (
-                        <LineIcon name="check" size={12} color="#0e7a52" />
+                        <LineIcon name="check" size={12} color={colors.primary} />
                       )}
                     </View>
                   </View>
 
                   <AppText
                     weight="semibold"
-                    className={`text-3xl ${
-                      selectedPlan === "annual" ? "text-white" : "text-[#121a16]"
-                    }`}
-                    style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.9 }}
+                    className="text-3xl"
+                    style={{
+                      color: selectedPlan === "annual" ? colors.blockGreenFg : colors.blockMistFg,
+                      fontVariant: ["tabular-nums"],
+                      letterSpacing: -0.9,
+                    }}
                   >
                     Rp 399.000
                     <AppText
                       weight="regular"
-                      className={`text-xs ${
-                        selectedPlan === "annual" ? "text-white/75" : "text-[#56605a]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "annual" ? colors.blockGreenSub : colors.blockMistSub,
+                      }}
                     >
-                      {" "}/ tahun
+                      {" "}{t("upgrade.perYear")}
                     </AppText>
                   </AppText>
 
                   <AppText
                     weight="regular"
-                    className={`text-xs mt-1 ${
-                      selectedPlan === "annual" ? "text-white/85" : "text-[#56605a]"
-                    }`}
-                    style={{ fontVariant: ["tabular-nums"] }}
+                    className="text-xs mt-1"
+                    style={{
+                      color: selectedPlan === "annual" ? colors.blockGreenSub : colors.blockMistSub,
+                      fontVariant: ["tabular-nums"],
+                    }}
                   >
-                    Setara Rp 33.250 / bulan · Ditagih sekali setahun
+                    {t("upgrade.annualDesc")}
                   </AppText>
 
                   <View
-                    className={`mt-4 pt-3 border-t gap-1.5 ${
-                      selectedPlan === "annual" ? "border-white/20" : "border-[#121a16]/10"
-                    }`}
+                    className="mt-4 pt-3 border-t gap-1.5"
+                    style={{
+                      borderTopColor:
+                        selectedPlan === "annual"
+                          ? isDark
+                            ? "rgba(11, 25, 20, 0.18)"
+                            : "rgba(255, 255, 255, 0.22)"
+                          : colors.line,
+                    }}
                   >
                     <AppText
                       weight="medium"
-                      className={`text-xs ${
-                        selectedPlan === "annual" ? "text-white" : "text-[#121a16]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "annual" ? colors.blockGreenFg : colors.blockMistFg,
+                      }}
                     >
-                      • Akses penuh seluruh fitur Premium & Koleksi Chef
+                      {t("upgrade.annualBullet1")}
                     </AppText>
                     <AppText
                       weight="medium"
-                      className={`text-xs ${
-                        selectedPlan === "annual" ? "text-white" : "text-[#121a16]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "annual" ? colors.blockGreenFg : colors.blockMistFg,
+                      }}
                     >
-                      • Nilai terbaik untuk konsistensi nutrisi jangka panjang
+                      {t("upgrade.annualBullet2")}
                     </AppText>
                   </View>
                 </ColorBlock>
@@ -441,77 +509,91 @@ export default function UpgradeScreen() {
                 <ColorBlock
                   tone={selectedPlan === "monthly" ? "green" : "mist"}
                   onPress={() => setSelectedPlan("monthly")}
-                  accessibilityLabel="Pilih paket bulanan"
+                  accessibilityLabel={t("upgrade.selectMonthlyA11y")}
                 >
                   <View className="flex-row items-center justify-between mb-2">
                     <AppText
                       weight="semibold"
-                      className={`text-xs uppercase tracking-wider ${
-                        selectedPlan === "monthly" ? "text-white/80" : "text-[#56605a]"
-                      }`}
+                      className="text-xs uppercase tracking-wider"
+                      style={{
+                        color: selectedPlan === "monthly" ? colors.blockGreenSub : colors.blockMistSub,
+                      }}
                     >
-                      Bulanan · Fleksibel
+                      {t("upgrade.monthlyBadge")}
                     </AppText>
                     <View
-                      className={`w-5 h-5 rounded-full items-center justify-center ${
+                      className="w-5 h-5 rounded-full items-center justify-center"
+                      style={
                         selectedPlan === "monthly"
-                          ? "bg-white"
-                          : "border border-[#56605a]"
-                      }`}
+                          ? { backgroundColor: colors.onPrimary }
+                          : { borderWidth: 1, borderColor: colors.blockMistSub }
+                      }
                     >
                       {selectedPlan === "monthly" && (
-                        <LineIcon name="check" size={12} color="#0e7a52" />
+                        <LineIcon name="check" size={12} color={colors.primary} />
                       )}
                     </View>
                   </View>
 
                   <AppText
                     weight="semibold"
-                    className={`text-3xl ${
-                      selectedPlan === "monthly" ? "text-white" : "text-[#121a16]"
-                    }`}
-                    style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.9 }}
+                    className="text-3xl"
+                    style={{
+                      color: selectedPlan === "monthly" ? colors.blockGreenFg : colors.blockMistFg,
+                      fontVariant: ["tabular-nums"],
+                      letterSpacing: -0.9,
+                    }}
                   >
                     Rp 49.000
                     <AppText
                       weight="regular"
-                      className={`text-xs ${
-                        selectedPlan === "monthly" ? "text-white/75" : "text-[#56605a]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "monthly" ? colors.blockGreenSub : colors.blockMistSub,
+                      }}
                     >
-                      {" "}/ bulan
+                      {" "}{t("upgrade.perMonth")}
                     </AppText>
                   </AppText>
 
                   <AppText
                     weight="regular"
-                    className={`text-xs mt-1 ${
-                      selectedPlan === "monthly" ? "text-white/85" : "text-[#56605a]"
-                    }`}
+                    className="text-xs mt-1"
+                    style={{
+                      color: selectedPlan === "monthly" ? colors.blockGreenSub : colors.blockMistSub,
+                    }}
                   >
-                    Fleksibilitas bulanan · Batalkan kapan saja
+                    {t("upgrade.monthlyDesc")}
                   </AppText>
 
                   <View
-                    className={`mt-4 pt-3 border-t gap-1.5 ${
-                      selectedPlan === "monthly" ? "border-white/20" : "border-[#121a16]/10"
-                    }`}
+                    className="mt-4 pt-3 border-t gap-1.5"
+                    style={{
+                      borderTopColor:
+                        selectedPlan === "monthly"
+                          ? isDark
+                            ? "rgba(11, 25, 20, 0.18)"
+                            : "rgba(255, 255, 255, 0.22)"
+                          : colors.line,
+                    }}
                   >
                     <AppText
                       weight="medium"
-                      className={`text-xs ${
-                        selectedPlan === "monthly" ? "text-white" : "text-[#121a16]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "monthly" ? colors.blockGreenFg : colors.blockMistFg,
+                      }}
                     >
-                      • Akses penuh seluruh fitur Premium & Koleksi Chef
+                      {t("upgrade.monthlyBullet1")}
                     </AppText>
                     <AppText
                       weight="medium"
-                      className={`text-xs ${
-                        selectedPlan === "monthly" ? "text-white" : "text-[#121a16]"
-                      }`}
+                      className="text-xs"
+                      style={{
+                        color: selectedPlan === "monthly" ? colors.blockGreenFg : colors.blockMistFg,
+                      }}
                     >
-                      • Tanpa komitmen tahunan di awal
+                      {t("upgrade.monthlyBullet2")}
                     </AppText>
                   </View>
                 </ColorBlock>
@@ -523,49 +605,39 @@ export default function UpgradeScreen() {
           <FadeInView index={2}>
             <Surface className="py-4 px-5 flex-col sm:flex-row sm:items-center justify-between gap-3">
               <View className="flex-1">
-                <AppText weight="semibold" className="text-sm text-[#121a16]">
-                  {SUBSCRIPTION_PLANS[selectedPlan].name}
+                <AppText weight="semibold" className="text-sm text-ink">
+                  {selectedPlanName}
                 </AppText>
-                  <AppText weight="regular" className="text-xs text-[#56605a] mt-0.5">
-                  {paymentReadiness.stripeConfigured
-                    ? "Pembayaran diproses melalui Stripe Checkout."
-                    : paymentReadiness.sandboxEnabled
-                    ? "Mode uji coba lokal aktif."
-                    : "Pembayaran online belum tersedia saat ini."}
+                <AppText weight="regular" className="text-xs text-muted mt-0.5">
+                  {t("upgrade.stripeProcessedNote")}
                 </AppText>
               </View>
               <PillButton
-                label={
-                  isUpgrading
-                    ? "Memproses..."
-                    : !paymentReadiness.canCheckout
-                    ? "Pembayaran Belum Tersedia"
-                    : paymentReadiness.stripeConfigured
-                    ? `Lanjut ke Checkout`
-                    : `Uji di Sandbox`
-                }
-                variant={paymentReadiness.canCheckout ? "primary" : "soft"}
-                icon={<LineIcon name="crown" size={15} color={paymentReadiness.canCheckout ? "#ffffff" : "#121a16"} />}
+                label={isUpgrading ? t("upgrade.processingBtn") : t("upgrade.continuePaymentBtn")}
+                variant="primary"
                 onPress={handleUpgrade}
-                disabled={isUpgrading || !paymentReadiness.canCheckout}
-                accessibilityLabel={`Checkout ${SUBSCRIPTION_PLANS[selectedPlan].name}`}
+                disabled={isUpgrading || isLoading}
+                accessibilityLabel={t("upgrade.checkoutA11y", { plan: selectedPlanName })}
               />
             </Surface>
           </FadeInView>
+
+          </>
+          )}
 
           {/* Feature Comparison Matrix */}
           <FadeInView index={3}>
             <Surface>
               <CardHead
-                title="Perbandingan fitur"
-                subtitle="Fitur dasar gratis selamanya"
+                title={t("upgrade.comparisonTitle")}
+                subtitle={t("upgrade.comparisonSubtitle")}
                 right={
                   <View className="flex-row items-center gap-1.5 sm:gap-5">
-                    <AppText weight="semibold" className="text-[11px] sm:text-xs text-[#56605a] w-12 sm:w-16 text-center">
-                      Gratis
+                    <AppText weight="semibold" className="text-[11px] sm:text-xs text-muted w-12 sm:w-16 text-center">
+                      {t("upgrade.freeCol")}
                     </AppText>
-                    <AppText weight="bold" className="text-[11px] sm:text-xs text-[#0e7a52] w-16 sm:w-20 text-center">
-                      Premium
+                    <AppText weight="bold" className="text-[11px] sm:text-xs text-primary w-16 sm:w-20 text-center">
+                      {t("upgrade.premiumCol")}
                     </AppText>
                   </View>
                 }
@@ -581,25 +653,25 @@ export default function UpgradeScreen() {
                     <View className="flex-row items-center gap-1.5 sm:gap-5 flex-shrink-0">
                       <View className="w-12 sm:w-16 items-center justify-center">
                         {typeof row.free === "string" ? (
-                          <AppText weight="regular" className="text-[11px] sm:text-xs text-[#56605a] text-center">
+                          <AppText weight="regular" className="text-[11px] sm:text-xs text-muted text-center">
                             {row.free}
                           </AppText>
                         ) : row.free ? (
-                          <LineIcon name="check" size={15} color="#0e7a52" />
+                          <LineIcon name="check" size={15} color={colors.primary} />
                         ) : (
-                          <LineIcon name="close" size={14} color="#8a938d" />
+                          <LineIcon name="close" size={14} color={colors.iconMuted} />
                         )}
                       </View>
 
                       <View className="w-16 sm:w-20 items-center justify-center">
                         {typeof row.premium === "string" ? (
-                          <AppText weight="semibold" className="text-[11px] sm:text-xs text-[#0e7a52] text-center">
+                          <AppText weight="semibold" className="text-[11px] sm:text-xs text-primary text-center">
                             {row.premium}
                           </AppText>
                         ) : row.premium ? (
-                          <LineIcon name="check" size={16} color="#0e7a52" />
+                          <LineIcon name="check" size={16} color={colors.primary} />
                         ) : (
-                          <LineIcon name="close" size={14} color="#8a938d" />
+                          <LineIcon name="close" size={14} color={colors.iconMuted} />
                         )}
                       </View>
                     </View>
@@ -611,9 +683,9 @@ export default function UpgradeScreen() {
 
           {/* Transparent Subscription Policy */}
           <FadeInView index={4}>
-            <Surface className="bg-[#f0f4f1]">
-              <AppText weight="medium" className="text-[12px] text-[#56605a] leading-relaxed">
-                Pembatalan dapat dilakukan kapan saja; akses Premium tetap aktif hingga akhir periode berjalan.
+            <Surface className="bg-card-2">
+              <AppText weight="medium" className="text-[12px] text-muted leading-relaxed">
+                {t("upgrade.policyFooter")}
               </AppText>
             </Surface>
           </FadeInView>
@@ -626,31 +698,31 @@ export default function UpgradeScreen() {
         onClose={() => setCancelModalVisible(false)}
         variant="dialog"
         showHandle={false}
-        accessibilityLabel="Batalkan perpanjangan otomatis"
-        contentClassName="w-full max-w-[380px] bg-[#fbfdfc] rounded-[24px] border border-[#e6eae7] p-5"
-        contentStyle={{ boxShadow: SURFACE_SHADOW } as any}
+        accessibilityLabel={t("upgrade.cancelAutoRenewA11y")}
+        contentClassName="w-full max-w-[380px] bg-card rounded-[24px] border border-line p-5"
+        contentStyle={{ boxShadow: colors.surfaceShadow } as any}
       >
-        <AppText weight="semibold" className="text-lg text-[#121a16] mb-1.5">
-          Batalkan perpanjangan otomatis?
+        <AppText weight="semibold" className="text-lg text-ink mb-1.5">
+          {t("upgrade.cancelModalTitle")}
         </AppText>
-        <AppText weight="regular" className="text-xs text-[#56605a] leading-relaxed mb-5">
-          Anda tetap memiliki akses penuh ke fitur Premium hingga akhir periode penagihan saat ini. Riwayat makanan dan data profil Anda tidak akan pernah dihapus.
+        <AppText weight="regular" className="text-xs text-muted leading-relaxed mb-5">
+          {t("upgrade.cancelModalBody")}
         </AppText>
 
         <View className="flex-row justify-end gap-2.5">
           <PillButton
-            label="Pertahankan"
+            label={t("upgrade.keepBtn")}
             variant="soft"
             onPress={() => setCancelModalVisible(false)}
           />
           <PressableScale
             onPress={handleCancelAutoRenew}
-            className="px-4 min-h-[44px] rounded-full bg-[#b3301b] items-center justify-center"
+            className="px-4 min-h-[44px] rounded-full bg-bad-solid items-center justify-center"
             accessibilityRole="button"
-            accessibilityLabel="Konfirmasi batalkan perpanjangan otomatis"
+            accessibilityLabel={t("upgrade.confirmCancelA11y")}
           >
-            <AppText weight="semibold" className="text-xs text-white">
-              Ya, batalkan
+            <AppText weight="semibold" className="text-xs text-on-bad-solid">
+              {t("upgrade.confirmCancelBtn")}
             </AppText>
           </PressableScale>
         </View>
