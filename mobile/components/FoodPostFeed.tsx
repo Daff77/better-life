@@ -390,6 +390,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
                       : "breathe"
                   }
                   size={term || reviewing ? 72 : 84}
+                  motion="change"
                 />
                 <AppText className="text-center text-muted text-[15px]">
                   {term ? t("community.noSearchMatch") : view === "reports" || view === "hidden"

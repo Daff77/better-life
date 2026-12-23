@@ -270,7 +270,7 @@ export function AssistantChat({ request }: Props) {
             {!ready && !error && <ActivityIndicator color={colors.primary} />}
             {ready && !messages.length && (
               <View style={{ flex: 1, justifyContent: "center", padding: 16, gap: 14 }}>
-                <Mascot pose="wave" size={96} />
+                <Mascot pose="wave" size={96} motion="welcome" />
                 <AppText weight="bold" style={{ fontSize: 26, color: colors.ink }}>
                   {t("chat.emptyTitle")}
                 </AppText>

@@ -358,7 +358,7 @@ export default function RecipesScreen() {
 
       <Surface className="mb-3.5">
         <View className="flex-row items-center gap-3.5">
-          <Mascot pose={onlyMine ? "carrot" : "chef"} size={60} />
+          <Mascot pose={onlyMine ? "carrot" : "chef"} size={60} motion="change" />
           <View className="flex-1 min-w-0">
             <AppText weight="semibold" className="text-[15.5px] text-ink leading-5">
               {onlyMine ? t("recipes.chefBannerMineTitle") : t("recipes.chefBannerTitle")}
@@ -527,7 +527,12 @@ export default function RecipesScreen() {
     </Surface>
   ) : (
     <Surface className="items-center py-10 px-6">
-      <Mascot pose={onlyMine ? "carrot" : "bowl"} size={84} marginBottom={12} />
+      <Mascot
+        pose={searchQuery.trim() ? "focus" : onlyMine ? "carrot" : "bowl"}
+        size={84}
+        marginBottom={12}
+        motion="change"
+      />
       <AppText weight="semibold" className="text-base text-ink text-center">
         {t("recipes.emptyTitle")}
       </AppText>

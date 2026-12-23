@@ -957,7 +957,7 @@ export default function HomeScreen() {
 
         {allEntries.length === 0 && (
           <View className="mt-4 items-center py-3 px-2 gap-1.5">
-            <Mascot pose="bowl" size={60} />
+            <Mascot pose="bowl" size={60} motion="welcome" touchFeedback />
             <AppText weight="medium" className="text-[12.5px] text-muted text-center">
               {isViewingToday
                 ? t("home.journalEmptyToday")

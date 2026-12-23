@@ -213,7 +213,7 @@ export function CookingTimerEffects(): React.ReactElement | null {
           style={bannerCardStyle}
         >
           <View className="w-10 h-10 rounded-full bg-primary-light items-center justify-center flex-shrink-0 overflow-hidden">
-            <Mascot pose="chef" size={38} />
+            <Mascot pose="chef" size={38} motion="celebrate" key={banner.seq} />
           </View>
 
           <View className="flex-1 min-w-0">

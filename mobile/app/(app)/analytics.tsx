@@ -595,7 +595,7 @@ export default function AnalyticsScreen() {
                     {t("analytics.premiumHeadline")}
                   </AppText>
                 </View>
-                <Mascot pose="focus" size={56} />
+                <Mascot pose="focus" size={56} motion="welcome" />
               </View>
               <AppText
                 weight="regular"

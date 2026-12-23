@@ -567,7 +567,21 @@ export default function RemindersScreen() {
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
               <CardHead
                 title={t("reminders.waterTitle")}
-                right={<Mascot pose="water" size={64} />}
+                right={
+                  <Mascot
+                    pose="water"
+                    size={64}
+                    motion="change"
+                    reactionKey={
+                      [
+                        waterReminderEnabled,
+                        morningWaterEnabled,
+                        morningWaterTime,
+                        waterIntervalHours,
+                      ].join(":")
+                    }
+                  />
+                }
                 caption={t("reminders.waterCaption", { start: waterStartHour, end: waterEndHour })}
                 className="mb-1"
               />
@@ -635,7 +649,16 @@ export default function RemindersScreen() {
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
               <CardHead
                 title={t("reminders.mealsTitle")}
-                right={<Mascot pose="bowl" size={56} />}
+                right={
+                  <Mascot
+                    pose="bowl"
+                    size={56}
+                    motion="change"
+                    reactionKey={
+                      mealSlots.map((slot) => `${slot.enabled}:${slot.time}`).join("|")
+                    }
+                  />
+                }
                 className="mb-1"
               />
               {mealSlots.map((slot, index) => {
@@ -663,7 +686,21 @@ export default function RemindersScreen() {
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
               <CardHead
                 title={t("reminders.evaluationTitle")}
-                right={<Mascot pose="sleep" size={52} />}
+                right={
+                  <Mascot
+                    pose="sleep"
+                    size={52}
+                    motion="change"
+                    reactionKey={
+                      [
+                        eveningJournalEnabled,
+                        eveningJournalTime,
+                        weeklyWeightEnabled,
+                        weeklyWeightTime,
+                      ].join(":")
+                    }
+                  />
+                }
                 className="mb-1"
               />
               <AlarmRow
@@ -706,7 +743,12 @@ export default function RemindersScreen() {
             <Surface>
               <View className="flex-row items-center justify-between gap-3 mb-2">
                 <View className="flex-row items-center gap-3 flex-1 min-w-0">
-                  <Mascot pose="chef" size={48} />
+                  <Mascot
+                    pose="chef"
+                    size={48}
+                    motion="change"
+                    reactionKey={cookingTimerAlertEnabled !== false}
+                  />
                   <View className="flex-1 min-w-0">
                     <AppText weight="semibold" className="text-[15px] text-ink">
                       {t("reminders.cookingTimerTitle")}

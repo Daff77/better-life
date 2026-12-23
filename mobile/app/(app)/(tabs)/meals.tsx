@@ -709,7 +709,12 @@ export default function MealsScreen() {
     </Surface>
   ) : (
     <Surface className="items-center py-10 px-6">
-      <Mascot pose="bowl" size={84} marginBottom={12} />
+      <Mascot
+        pose={searchQuery.trim() ? "focus" : "bowl"}
+        size={84}
+        marginBottom={12}
+        motion="change"
+      />
       <AppText weight="semibold" className="text-base text-ink text-center">
         {favoritesOnly ? t("meals.emptyFavTitle") : t("meals.emptyTitle")}
       </AppText>
@@ -718,7 +723,7 @@ export default function MealsScreen() {
       </AppText>
       <PillButton label={t("meals.resetFilter")} size="sm" onPress={resetFilters} />
     </Surface>
-  )), [isLoading, useRowCards, isError, favoritesOnly, refetch, resetFilters, t]);
+  )), [isLoading, useRowCards, isError, favoritesOnly, searchQuery, refetch, resetFilters, t]);
 
   const contentContainerStyle = useMemo(
     () => ({

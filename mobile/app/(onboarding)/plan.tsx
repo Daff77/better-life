@@ -129,7 +129,7 @@ export default function PersonalizedPlanScreen() {
               caption={getGoalExplanation()}
             />
           </View>
-          <Mascot pose="celebrate" size={80} />
+          <Mascot pose="celebrate" size={80} motion="celebrate" />
         </View>
       </FadeInView>
 

@@ -306,7 +306,7 @@ export default function MealPlannerScreen() {
             <Surface>
               <CardHead
                 title={t("mealPlanner.featuresTitle")}
-                right={<Mascot pose="chef" size={64} />}
+                right={<Mascot pose="chef" size={64} motion="welcome" />}
               />
               {[
                 t("mealPlanner.feat1"),
@@ -771,7 +771,7 @@ export default function MealPlannerScreen() {
                         variant="soft"
                         onPress={clearCheckedShoppingItems}
                       />
-                      ) : <Mascot pose="shop" size={60} />
+                      ) : <Mascot pose="shop" size={60} motion="welcome" />
                   }
                 />
 

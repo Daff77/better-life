@@ -285,7 +285,7 @@ export default function UpgradeScreen() {
                 </View>
 
                 {!isPremium && !currentPeriodEnd && (
-                  <Mascot pose="heart" size={64} />
+                  <Mascot pose="heart" size={64} motion="welcome" />
                 )}
 
                 {currentPeriodEnd && (

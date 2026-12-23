@@ -70,7 +70,7 @@ export default function HelpScreen() {
           <FadeInView index={0}>
             <Surface>
               <View className="flex-row items-center gap-3.5">
-                <Mascot pose="wave" size={60} />
+                <Mascot pose="wave" size={60} motion="welcome" />
                 <View className="flex-1 min-w-0">
                   <AppText
                     weight="semibold"

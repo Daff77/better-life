@@ -15,7 +15,7 @@ import {
   StatusPill,
   Surface,
 } from "@/components/ui";
-import { useActivityStats } from "@/hooks/useActivityQuery";
+import { useActivityIdentity, useActivityStats } from "@/hooks/useActivityQuery";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
 import { formatNumber, useTranslation, type TranslationKey } from "@/lib/i18n";
 import { useTheme } from "@/components/ThemeProvider";
@@ -51,6 +51,7 @@ export default function StepsScreen() {
   const { t, language } = useTranslation();
   const { colors } = useTheme();
   const activity = useActivityStats();
+  const { account, date } = useActivityIdentity();
   const { status, enabled, historyAvailable, error, requestTracking, stopTracking } =
     useStepTrackerStore();
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -171,7 +172,12 @@ export default function StepsScreen() {
                 {busy ? t("steps.checkingPerms") : description}
               </AppText>
             </View>
-            <Mascot pose={goal > 0 && steps >= goal ? "reach" : "runner"} size={80} />
+            <Mascot
+              key={`${account}:${date}:${goal}`}
+              pose={goal > 0 && steps >= goal ? "reach" : "runner"}
+              size={80}
+              motion={activity.isSuccess ? "goal" : undefined}
+            />
           </View>
           {!unsupported && !active && (
             <Button
