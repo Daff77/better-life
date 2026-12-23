@@ -533,6 +533,10 @@ export const MascotImages = {
   water: require("../assets/images/mascot/mascot-water.png"),
   celebrate: require("../assets/images/mascot/mascot-celebrate.png"),
   bowl: require("../assets/images/mascot/mascot-bowl.png"),
+  metricEnergy: require("../assets/images/tunas/metrics/energy.png"),
+  metricMeals: require("../assets/images/tunas/metrics/meals.png"),
+  metricSteps: require("../assets/images/tunas/metrics/steps.png"),
+  metricWater: require("../assets/images/tunas/metrics/water.png"),
 } as const;
 
 export const MealLogImages = {

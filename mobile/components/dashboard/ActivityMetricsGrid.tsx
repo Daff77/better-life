@@ -1,7 +1,9 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, ViewStyle } from "react-native";
 import { MealCheck, MealPressable } from "@/components/ui/MealFeedback";
-import { useRouter } from "expo-router";
+import { useStepCelebration } from "@/hooks/useStepCelebration";
+import { useAppActive } from "@/hooks/useAppActive";
+import { useRouter, useIsFocused } from "expo-router";
 import {
   AppText,
   ProgressRing,
@@ -9,8 +11,23 @@ import {
   LineIcon,
   LineIconName,
 } from "@/components/ui";
+import { Mascot, useTunasMode, type MascotPose } from "@/components/ui/Mascot";
 import { useTheme } from "@/components/ThemeProvider";
-import { useActivityStats, useAddWaterMutation } from "@/hooks/useActivityQuery";
+import {
+  useActivityIdentity,
+  useActivityStats,
+  useAddWaterMutation,
+  type WaterConfirmedPayload,
+} from "@/hooks/useActivityQuery";
+import { useLiveReducedMotion } from "@/hooks/useLiveReducedMotion";
+import { triggerLightHaptic } from "@/lib/haptics";
+import {
+  canCelebrateTunas,
+  hasCelebratedGoal,
+  hydrateTunasCelebrations,
+  markGoalCelebrated,
+  shouldCelebrateGoalTransition,
+} from "@/lib/tunasState";
 import { ActivityStats } from "@/lib/schemas";
 import { MAX_WATER_GLASSES } from "@/lib/activityDomain";
 import { useStepTrackerStore } from "@/stores/useStepTrackerStore";
@@ -41,6 +58,8 @@ const selectWaterSummary = (stats: ActivityStats): WaterSummarySlice => ({
 });
 
 interface CircularMetricCardProps {
+  mascotPose: MascotPose;
+  mascotCelebrationKey?: string | null;
   title: string;
   caption: string;
   numericValue: number;
@@ -59,6 +78,8 @@ interface CircularMetricCardProps {
 
 const CircularMetricCard = React.memo<CircularMetricCardProps>(
   ({
+    mascotPose,
+    mascotCelebrationKey,
     title,
     caption,
     numericValue,
@@ -76,6 +97,7 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
   }) => {
     const { language } = useTranslation();
     const { colors } = useTheme();
+    const showMascot = useTunasMode() !== "off";
     const fmt = useCallback((n: number) => formatNumber(n, language), [language]);
     const cardShadowStyle = useMemo<ViewStyle>(
       () => ({ boxShadow: colors.surfaceShadow } as ViewStyle),
@@ -100,12 +122,21 @@ const CircularMetricCard = React.memo<CircularMetricCardProps>(
         }`}
       >
         <View className="flex-row items-center gap-2">
-          <View
-            className="w-[26px] h-[26px] rounded-full items-center justify-center flex-shrink-0"
-            style={badgeBgStyle}
-          >
-            <LineIcon name={icon} size={14} color={color} strokeWidth={1.85} />
-          </View>
+          {showMascot ? (
+            <Mascot
+              key={mascotCelebrationKey ?? mascotPose}
+              pose={mascotPose}
+              size={isUltraCompact ? 26 : 30}
+              motion={mascotCelebrationKey ? "celebrate" : undefined}
+            />
+          ) : (
+            <View
+              className="w-[26px] h-[26px] rounded-full items-center justify-center flex-shrink-0"
+              style={badgeBgStyle}
+            >
+              <LineIcon name={icon} size={14} color={color} strokeWidth={1.85} />
+            </View>
+          )}
           <AppText weight="semibold" className="text-[12.5px] text-muted flex-1">
             {title}
           </AppText>
@@ -203,6 +234,7 @@ const CaloriesMetricCard = React.memo<CaloriesMetricCardProps>(
         color={isDark ? (isOver ? colors.bad : "#F4836E") : isOver ? "#b91c1c" : "#e04f38"}
         trackColor={isDark ? (isOver ? colors.badSoft : "#3A211C") : isOver ? "#fde2e2" : "#fde8e3"}
         icon="flame"
+        mascotPose="metricEnergy"
         isUltraCompact={isUltraCompact}
         onPress={handlePress}
       />
@@ -238,6 +270,7 @@ const MealsMetricCard = React.memo<MealsMetricCardProps>(
         color={isDark ? colors.warn : "#d98218"}
         trackColor={isDark ? colors.warnSoft : "#f7ecd8"}
         icon="utensils"
+        mascotPose="metricMeals"
         isUltraCompact={isUltraCompact}
         onPress={handlePress}
       />
@@ -256,6 +289,7 @@ const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
 
   const steps = activity.data?.steps ?? 0;
   const stepGoal = activity.data?.stepGoal ?? 6000;
+  const crossing = useStepCelebration(steps, stepGoal, activity.isSuccess);
   const stepsPct = Math.min(100, Math.round((steps / Math.max(1, stepGoal)) * 100));
   const goalFormatted = formatNumber(stepGoal, language);
   const caption = activity.isError
@@ -278,6 +312,8 @@ const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
       color={isDark ? colors.primary : "#0e7a52"}
       trackColor={isDark ? colors.selected : "#dfece5"}
       icon="steps"
+      mascotPose="metricSteps"
+      mascotCelebrationKey={crossing}
       isUltraCompact={isUltraCompact}
       onPress={handlePress}
     />
@@ -286,59 +322,210 @@ const StepsMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompac
 
 StepsMetricCard.displayName = "StepsMetricCard";
 
-const WaterMetricCard = React.memo<{ isUltraCompact: boolean }>(({ isUltraCompact }) => {
+interface WaterMetricCardProps {
+  isUltraCompact: boolean;
+  onGoalCelebration: (info: { glasses: number; goal: number; date: string; account: string }) => void;
+}
+
+const WaterMetricCard = React.memo<WaterMetricCardProps>(
+  ({ isUltraCompact, onGoalCelebration }) => {
+    const { t } = useTranslation();
+    const { colors, isDark } = useTheme();
+    const tunasMode = useTunasMode();
+    const reducedMotion = useLiveReducedMotion();
+    const { account, date } = useActivityIdentity();
+    const activity = useActivityStats(selectWaterSummary);
+    const focused = useIsFocused();
+    const foreground = useAppActive();
+    const activeIdentityRef = useRef({ account, date });
+    activeIdentityRef.current = { account, date };
+
+    useEffect(() => {
+      void hydrateTunasCelebrations();
+    }, [account]);
+
+    const handleWaterConfirmed = useCallback(
+      ({ previousGlasses, nextStats, account: reqAccount, date: reqDate }: WaterConfirmedPayload) => {
+        if (
+          activeIdentityRef.current.account !== reqAccount ||
+          activeIdentityRef.current.date !== reqDate
+        ) {
+          return;
+        }
+        if (!focused || !foreground) return;
+        triggerLightHaptic({ tunasMode, reducedMotion });
+        if (!canCelebrateTunas({ tunasMode, reducedMotion })) return;
+        const goal = nextStats.waterGoal;
+        if (goal <= 0 || nextStats.waterGlasses < goal) return;
+
+        void (async () => {
+          const already = await hasCelebratedGoal("water", reqDate, goal);
+          if (
+            activeIdentityRef.current.account !== reqAccount ||
+            activeIdentityRef.current.date !== reqDate
+          ) {
+            return;
+          }
+          if (
+            shouldCelebrateGoalTransition({
+              previousValue: previousGlasses,
+              nextValue: nextStats.waterGlasses,
+              goal,
+              alreadyCelebrated: already,
+            })
+          ) {
+            if (!(await markGoalCelebrated("water", reqDate, goal))) return;
+            onGoalCelebration({
+              glasses: nextStats.waterGlasses,
+              goal,
+              date: reqDate,
+              account: reqAccount,
+            });
+          }
+        })();
+      },
+      [tunasMode, reducedMotion, onGoalCelebration, focused, foreground]
+    );
+
+    const addWaterMutation = useAddWaterMutation({
+      onWaterConfirmed: handleWaterConfirmed,
+    });
+    const [confirmed, setConfirmed] = React.useState(false);
+    React.useEffect(() => {
+      if (!addWaterMutation.isSuccess) return;
+      setConfirmed(true);
+      const timer = setTimeout(() => setConfirmed(false), 720);
+      return () => clearTimeout(timer);
+    }, [addWaterMutation.isSuccess, addWaterMutation.submittedAt]);
+
+    const waterGlasses = activity.data?.waterGlasses ?? 0;
+    const waterGoal = activity.data?.waterGoal ?? 8;
+    const waterPct = Math.min(100, Math.round((waterGlasses / Math.max(1, waterGoal)) * 100));
+
+    const isPending = addWaterMutation.isPending;
+    const atLimit = waterGlasses >= MAX_WATER_GLASSES;
+    const mutateWater = addWaterMutation.mutate;
+    const handlePress = useCallback(() => {
+      if (!isPending) {
+        mutateWater(1);
+      }
+    }, [isPending, mutateWater]);
+
+    return (
+      <CircularMetricCard
+        title={t("home.metrics.waterTitle")}
+        caption={
+          atLimit
+            ? t("home.metrics.waterLimit")
+            : addWaterMutation.isError
+            ? t("home.metrics.waterSaveError")
+            : t("home.metrics.waterTarget", { goal: waterGoal })
+        }
+        numericValue={waterGlasses}
+        unit={t(waterGlasses === 1 ? "home.metrics.waterSingle" : "home.metrics.waterUnit")}
+        progress={waterPct}
+        color={isDark ? colors.info : "#1e6f9f"}
+        trackColor={isDark ? colors.infoSoft : "#dfeaf2"}
+        icon="droplet"
+        mascotPose="metricWater"
+        isUltraCompact={isUltraCompact}
+        hasAddAction={!atLimit}
+        showConfirmation={confirmed && addWaterMutation.isSuccess}
+        disabled={atLimit || isPending}
+        actionLabel={t("home.metrics.waterAddA11y")}
+        onPress={handlePress}
+      />
+    );
+  }
+);
+
+WaterMetricCard.displayName = "WaterMetricCard";
+
+const WaterStatusStrip = React.memo<{
+  isUltraCompact: boolean;
+  celebration: { glasses: number; goal: number; key: string } | null;
+  onDismissCelebration: () => void;
+}>(({ isUltraCompact, celebration, onDismissCelebration }) => {
   const { t } = useTranslation();
-  const { colors, isDark } = useTheme();
-  const activity = useActivityStats(selectWaterSummary);
-  const addWaterMutation = useAddWaterMutation();
-  const [confirmed, setConfirmed] = React.useState(false);
-  React.useEffect(() => {
-    if (!addWaterMutation.isSuccess) return;
-    setConfirmed(true);
-    const timer = setTimeout(() => setConfirmed(false), 720);
-    return () => clearTimeout(timer);
-  }, [addWaterMutation.isSuccess, addWaterMutation.submittedAt]);
+  const { colors } = useTheme();
+  const tunasMode = useTunasMode();
+  const water = useActivityStats(selectWaterSummary);
+  const [tipDismissed, setTipDismissed] = useState(false);
 
-  const waterGlasses = activity.data?.waterGlasses ?? 0;
-  const waterGoal = activity.data?.waterGoal ?? 8;
-  const waterPct = Math.min(100, Math.round((waterGlasses / Math.max(1, waterGoal)) * 100));
+  const glasses = water.data?.waterGlasses ?? 0;
+  const goal = water.data?.waterGoal ?? 8;
 
-  const isPending = addWaterMutation.isPending;
-  const atLimit = waterGlasses >= MAX_WATER_GLASSES;
-  const mutateWater = addWaterMutation.mutate;
-  const handlePress = useCallback(() => {
-    if (!isPending) {
-      mutateWater(1);
-    }
-  }, [isPending, mutateWater]);
+  if (tunasMode === "off") return null;
+
+  if (celebration && tunasMode === "active") {
+    return (
+      <View
+        accessibilityLiveRegion="polite"
+        className="mt-2.5 px-3 py-2 rounded-[16px] bg-primary-light border border-selected-line flex-row items-center gap-2.5"
+      >
+        <Mascot
+          key={celebration.key}
+          pose="celebrate"
+          size={40}
+          motion="celebrate"
+          bubbleText={t("home.waterGoalCelebration", {
+            glasses: celebration.glasses,
+            goal: celebration.goal,
+          })}
+          bubbleAlign="left"
+        />
+        <AppText weight="semibold" className="text-[12.5px] text-primary-text flex-1 min-w-0 leading-4">
+          {t("home.waterGoalCelebration", {
+            glasses: celebration.glasses,
+            goal: celebration.goal,
+          })}
+        </AppText>
+        <MealPressable
+          onPress={onDismissCelebration}
+          className="w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
+          accessibilityRole="button"
+          accessibilityLabel={t("tunas.dismissBubbleA11y")}
+        >
+          <LineIcon name="close" size={16} color={colors.primaryText} />
+        </MealPressable>
+      </View>
+    );
+  }
+
+  if (isUltraCompact || tipDismissed || water.isPending || water.isError || glasses >= goal) {
+    return null;
+  }
 
   return (
-    <CircularMetricCard
-      title={t("home.metrics.waterTitle")}
-      caption={
-        atLimit
-          ? t("home.metrics.waterLimit")
-          : addWaterMutation.isError
-          ? t("home.metrics.waterSaveError")
-          : t("home.metrics.waterTarget", { goal: waterGoal })
-      }
-      numericValue={waterGlasses}
-      unit={t("home.metrics.waterUnit")}
-      progress={waterPct}
-      color={isDark ? colors.info : "#1e6f9f"}
-      trackColor={isDark ? colors.infoSoft : "#dfeaf2"}
-      icon="droplet"
-      isUltraCompact={isUltraCompact}
-      hasAddAction={!atLimit}
-      showConfirmation={confirmed && addWaterMutation.isSuccess}
-      disabled={atLimit || isPending}
-      actionLabel={t("home.metrics.waterAddA11y")}
-      onPress={handlePress}
-    />
+    <View className="mt-2.5 px-3 py-2 rounded-[16px] bg-card border border-line flex-row items-center gap-2.5">
+      <Mascot
+        pose="water"
+        size={38}
+        bubbleText={t("home.tunasWaterBubble", { glasses, goal })}
+        bubbleAlign="left"
+        touchFeedback
+      />
+      <View className="flex-1 min-w-0">
+        <AppText weight="semibold" className="text-[12.5px] text-ink leading-4">
+          {t("home.waterTipTitle")}
+        </AppText>
+        <AppText weight="medium" className="text-[12px] text-muted leading-4 mt-0.5" style={tnum}>
+          {t("home.waterTipBody", { glasses, goal })}
+        </AppText>
+      </View>
+      <MealPressable
+        onPress={() => setTipDismissed(true)}
+        className="w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
+        accessibilityRole="button"
+        accessibilityLabel={t("tunas.dismissBubbleA11y")}
+      >
+        <LineIcon name="close" size={15} color={colors.muted} />
+      </MealPressable>
+    </View>
   );
 });
 
-WaterMetricCard.displayName = "WaterMetricCard";
+WaterStatusStrip.displayName = "WaterStatusStrip";
 
 export interface ActivityMetricsGridProps {
   isWide: boolean;
@@ -364,6 +551,39 @@ export const ActivityMetricsGrid = React.memo<ActivityMetricsGridProps>(
     entryCount,
     mealsPct,
   }) => {
+    const { account, date } = useActivityIdentity();
+    const tunasMode = useTunasMode();
+    const [celebration, setCelebration] = useState<{
+      glasses: number;
+      goal: number;
+      key: string;
+    } | null>(null);
+
+    // Clear any transient celebration on account/date change or mode switch.
+    useEffect(() => {
+      setCelebration(null);
+    }, [account, date, tunasMode]);
+
+    // Auto-dismiss transient water celebration banner after 6s.
+    useEffect(() => {
+      if (!celebration) return;
+      const timer = setTimeout(() => setCelebration(null), 6000);
+      return () => clearTimeout(timer);
+    }, [celebration]);
+
+    const handleWaterCelebration = useCallback(
+      (info: { glasses: number; goal: number; date: string; account: string }) => {
+        setCelebration({
+          glasses: info.glasses,
+          goal: info.goal,
+          key: `${info.account}:${info.date}:${info.goal}:${Date.now()}`,
+        });
+      },
+      []
+    );
+
+    const dismissCelebration = useCallback(() => setCelebration(null), []);
+
     const caloriesCard = (
       <CaloriesMetricCard
         isUltraCompact={isUltraCompact}
@@ -382,29 +602,48 @@ export const ActivityMetricsGrid = React.memo<ActivityMetricsGridProps>(
       />
     );
     const stepsCard = <StepsMetricCard isUltraCompact={isUltraCompact} />;
-    const waterCard = <WaterMetricCard isUltraCompact={isUltraCompact} />;
+    const waterCard = (
+      <WaterMetricCard
+        isUltraCompact={isUltraCompact}
+        onGoalCelebration={handleWaterCelebration}
+      />
+    );
+
+    const statusStrip = (
+      <WaterStatusStrip
+        isUltraCompact={isUltraCompact}
+        celebration={celebration}
+        onDismissCelebration={dismissCelebration}
+      />
+    );
 
     if (isWide) {
       return (
-        <View className="flex-row gap-3">
-          {caloriesCard}
-          {mealsCard}
-          {stepsCard}
-          {waterCard}
+        <View>
+          <View className="flex-row gap-3">
+            {caloriesCard}
+            {mealsCard}
+            {stepsCard}
+            {waterCard}
+          </View>
+          {statusStrip}
         </View>
       );
     }
 
     return (
-      <View className="gap-2.5">
-        <View className="flex-row gap-2.5">
-          {caloriesCard}
-          {mealsCard}
+      <View>
+        <View className="gap-2.5">
+          <View className="flex-row gap-2.5">
+            {caloriesCard}
+            {mealsCard}
+          </View>
+          <View className="flex-row gap-2.5">
+            {stepsCard}
+            {waterCard}
+          </View>
         </View>
-        <View className="flex-row gap-2.5">
-          {stepsCard}
-          {waterCard}
-        </View>
+        {statusStrip}
       </View>
     );
   }
