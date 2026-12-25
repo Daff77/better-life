@@ -270,3 +270,45 @@ export const recipeRatings = pgTable("recipe_ratings", {
 }, (table) => ({
   pk: primaryKey({ columns: [table.recipeId, table.userId] }),
 }));
+
+// 11. Better Life Streak System
+export const streakStates = pgTable("streak_states", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  currentStreak: integer("current_streak").default(0).notNull(),
+  longestStreak: integer("longest_streak").default(0).notNull(),
+  totalActiveDays: integer("total_active_days").default(0).notNull(),
+  freezesAvailable: integer("freezes_available").default(0).notNull(),
+  freezeProgressDays: integer("freeze_progress_days").default(0).notNull(),
+  todayDate: text("today_date").notNull(),
+  todayStatus: text("today_status").default("pending").notNull(),
+  lastActiveDate: text("last_active_date"),
+  timezone: text("timezone"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const streakDayLogs = pgTable("streak_day_logs", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  dateKey: text("date_key").notNull(),
+  status: text("status").notNull(),
+  foodLogged: boolean("food_logged").default(false).notNull(),
+  waterMet: boolean("water_met").default(false).notNull(),
+  stepsMet: boolean("steps_met").default(false).notNull(),
+  mealCount: integer("meal_count").default(0).notNull(),
+  waterGlasses: integer("water_glasses").default(0).notNull(),
+  waterGoal: integer("water_goal").default(8).notNull(),
+  steps: integer("steps").default(0).notNull(),
+  stepGoal: integer("step_goal").default(6000).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.dateKey] }),
+}));
+
+export const streakMilestones = pgTable("streak_milestones", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  milestoneDays: integer("milestone_days").notNull(),
+  milestoneKey: text("milestone_key").notNull(),
+  unlockedAt: timestamp("unlocked_at", { withTimezone: true }).defaultNow().notNull(),
+  acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.milestoneDays] }),
+}));

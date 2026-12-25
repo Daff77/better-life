@@ -110,6 +110,9 @@ const SCOPED_KEY_BASES = [
   "betterlife_journal_sync_pending_v1",
   "account_backup_restore_v1",
   "betterlife_cooking_timers_v1",
+  "betterlife_tunas_celebrations_v1",
+  "betterlife_streak_snapshot_v1",
+  "betterlife_streak_ack_v1",
 ] as const;
 
 export async function wipeLocalAccountData(
@@ -153,6 +156,9 @@ export async function wipeLocalAccountData(
 
   if (normalizedUserId && normalizedUserId !== normalized) {
     await activityApi.clearLocalAccountData(normalizedUserId).catch(() => undefined);
+    for (const base of ["betterlife_streak_snapshot_v1", "betterlife_streak_ack_v1"]) {
+      await deleteStorageItem(accountStorageKeyFor(normalizedUserId, base)).catch(() => undefined);
+    }
   }
 
   try {

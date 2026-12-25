@@ -28,11 +28,15 @@ export type AuthUser = z.infer<typeof AuthUserSchema>;
 export const AppLanguageSchema = z.enum(["id", "en"]);
 export type AppLanguage = z.infer<typeof AppLanguageSchema>;
 
+export const TunasModeSchema = z.enum(["active", "quiet", "off"]);
+export type TunasMode = z.infer<typeof TunasModeSchema>;
+
 export const UserPreferencesSchema = z.object({
   notificationsEnabled: z.boolean().default(true),
   theme: z.enum(["light", "dark", "system"]).default("system"),
   unitSystem: z.enum(["metric", "imperial"]).default("metric"),
   language: AppLanguageSchema.default("id"),
+  tunasMode: TunasModeSchema.default("active"),
 });
 
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;

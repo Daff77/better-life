@@ -29,6 +29,93 @@ function pendingPatchStorageKey(account: string) {
     .join("-")}`;
 }
 
+function activityDatesIndexKey(account: string) {
+  return `betterlife_activity_dates_v1_${Array.from(account.trim().toLowerCase())
+    .map((c) => c.codePointAt(0)!.toString(16))
+    .join("-")}`;
+}
+
+const DATE_KEY_SUFFIX_RE = /(\d{4}-\d{2}-\d{2})$/;
+const knownActivityDatesByAccount = new Map<string, Set<string>>();
+
+async function recordActivityDateInIndex(account: string, date: string): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const clean = account.trim().toLowerCase();
+  if (!clean) return;
+  let set = knownActivityDatesByAccount.get(clean);
+  if (!set) {
+    set = new Set<string>();
+    try {
+      const raw = await read(activityDatesIndexKey(clean));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          for (const d of parsed) {
+            if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+              set.add(d);
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal index read error
+    }
+    knownActivityDatesByAccount.set(clean, set);
+  }
+  if (set.has(date)) return;
+  set.add(date);
+  try {
+    await write(activityDatesIndexKey(clean), JSON.stringify(Array.from(set).sort()));
+  } catch {
+    // Non-fatal index write error
+  }
+}
+
+async function readActivityDatesIndex(account: string): Promise<string[]> {
+  const clean = account.trim().toLowerCase();
+  if (!clean) return [];
+  const dates = new Set<string>(knownActivityDatesByAccount.get(clean) ?? []);
+  try {
+    const raw = await read(activityDatesIndexKey(clean));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const d of parsed) {
+          if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+            dates.add(d);
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-fatal index read error
+  }
+  const encoded = Array.from(clean)
+    .map((c) => c.codePointAt(0)!.toString(16))
+    .join("-");
+  const prefix = `betterlife_activity_v2_${encoded}_`;
+  for (const k of recordedActivityKeys) {
+    if (k.startsWith(prefix)) {
+      const match = DATE_KEY_SUFFIX_RE.exec(k.slice(prefix.length));
+      if (match) dates.add(match[1]);
+    }
+  }
+  const ls =
+    typeof localStorage !== "undefined"
+      ? localStorage
+      : (globalThis as any)?.window?.localStorage;
+  if (ls && typeof ls.length === "number" && typeof ls.key === "function") {
+    for (let i = 0; i < ls.length; i++) {
+      const k = ls.key(i);
+      if (typeof k === "string" && k.startsWith(prefix)) {
+        const match = DATE_KEY_SUFFIX_RE.exec(k.slice(prefix.length));
+        if (match) dates.add(match[1]);
+      }
+    }
+  }
+  return Array.from(dates).sort();
+}
+
 interface PendingActivityPatch {
   waterDelta?: number;
   manualSteps?: number;
@@ -383,6 +470,7 @@ async function load(account: string, date: string, refreshFromServer = false): P
       }
       const hydrated = hydrateDayFromRemote(remote, localDay);
       await write(storageKey(account, date), JSON.stringify(hydrated));
+      await recordActivityDateInIndex(account, date);
       return hydrated;
     });
   } catch {
@@ -675,6 +763,7 @@ function update(
     const current = parseLocalDay(await readWithLegacyAccount(account, date, session?.legacyEmail));
     const { day, patch } = change(current);
     await write(storageKey(account, date), JSON.stringify(day));
+    await recordActivityDateInIndex(account, date);
     nextActivityWriteSeq(account, date);
     if (hasPendingPatch(patch)) {
       const immediateSeq = nextImmediateWriteSeq(account, date);
@@ -703,6 +792,65 @@ export const activityApi = {
     (await load(account, date, true)).stats,
   getLocalActivityStats: async (account: string, date = activityDateKey()) =>
     (await load(account, date, false)).stats,
+  getPendingDates: async (account: string): Promise<string[]> => {
+    const [patches, legacy] = await Promise.all([
+      readPendingPatchMap(account).catch(() => ({} as Record<string, PendingActivityPatch>)),
+      readPendingSyncDates(account).catch(() => [] as string[]),
+    ]);
+    const out = new Set<string>(legacy);
+    for (const [d, p] of Object.entries(patches)) {
+      if (hasPendingPatch(p)) out.add(d);
+    }
+    return Array.from(out).sort();
+  },
+  listLocalActivityDays: async (
+    account: string
+  ): Promise<
+    Array<{
+      date: string;
+      steps: number;
+      stepGoal: number;
+      waterGlasses: number;
+      waterGoal: number;
+    }>
+  > => {
+    const session = await activitySession(account);
+    const [indexedDates, pendingPatches, legacyDates] = await Promise.all([
+      readActivityDatesIndex(account),
+      readPendingPatchMap(account).catch(() => ({} as Record<string, PendingActivityPatch>)),
+      readPendingSyncDates(account).catch(() => [] as string[]),
+    ]);
+    const allDates = new Set<string>([
+      ...indexedDates,
+      ...Object.keys(pendingPatches),
+      ...legacyDates,
+    ]);
+    const results: Array<{
+      date: string;
+      steps: number;
+      stepGoal: number;
+      waterGlasses: number;
+      waterGoal: number;
+    }> = [];
+    for (const date of Array.from(allDates).sort()) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      try {
+        const raw = await readWithLegacyAccount(account, date, session?.legacyEmail);
+        if (!raw) continue;
+        const parsed = parseLocalDay(raw);
+        results.push({
+          date,
+          steps: parsed.stats.steps,
+          stepGoal: parsed.stats.stepGoal,
+          waterGlasses: parsed.stats.waterGlasses,
+          waterGoal: parsed.stats.waterGoal,
+        });
+      } catch {
+        // Ignore corrupted individual day entry
+      }
+    }
+    return results;
+  },
   getSensorSteps: async (account: string, date: string) =>
     (await load(account, date, false)).sensorSteps,
   setSensorSteps: (
@@ -741,6 +889,7 @@ export const activityApi = {
 
       const day = updateStepSource(current, "sensor", normalized);
       await write(storageKey(account, date), JSON.stringify(day));
+      await recordActivityDateInIndex(account, date);
       nextActivityWriteSeq(account, date);
 
       const patches = await readPendingPatchMap(account);
@@ -858,8 +1007,10 @@ export const activityApi = {
     const keysToDelete = new Set<string>([
       pendingSyncStorageKey(clean),
       pendingPatchStorageKey(clean),
+      activityDatesIndexKey(clean),
       storageKey(clean, "tracking"),
     ]);
+    knownActivityDatesByAccount.delete(clean);
 
     const [pendingDates, pendingPatches] = await Promise.all([
       readPendingSyncDates(clean).catch(() => []),

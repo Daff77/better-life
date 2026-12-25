@@ -6,7 +6,7 @@ import { activityDateKey, emptyActivity, withSteps } from "@/lib/activityDomain"
 import { ActivityStats } from "@/lib/schemas";
 import { readStepHistory, StepAccess, stepAccess, watchSteps } from "@/lib/stepSensor";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
-import { activityQueryKey, useActivityIdentity } from "./useActivityQuery";
+import { activityQueryKey, STREAK_QUERY_KEY, useActivityIdentity } from "./useActivityQuery";
 
 export const STEP_HISTORY_REFRESH_MS = 60_000;
 export const STEP_PERSIST_BATCH_MS = 10_000;
@@ -302,6 +302,7 @@ export function useStepTracking() {
     const isNewRequest = requestVersion !== handledRequest.current;
     handledRequest.current = requestVersion;
 
+    let persistedGoalMet = false;
     const controller = createStepTrackingController({
       account,
       date,
@@ -318,6 +319,14 @@ export function useStepTracking() {
       readStepHistory,
       watchSteps,
       onQueryStepsUpdate: (total, stats) => {
+        // Only refresh after persistence, independently of the visible screen or mascot mode.
+        if (stats) {
+          const met = stats.stepGoal > 0 && stats.steps >= stats.stepGoal;
+          if (met !== persistedGoalMet) {
+            persistedGoalMet = met;
+            void client.invalidateQueries({ queryKey: STREAK_QUERY_KEY });
+          }
+        }
         client.setQueryData(
           activityQueryKey(account, date),
           (previous: ActivityStats | undefined) => {

@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { AppText } from "./ui/AppText";
 import { FadeInView } from "./ui/FadeInView";
 import { LineIcon } from "./ui/LineIcon";
-import { Mascot } from "./ui/Mascot";
+import { Mascot, useTunasMode } from "./ui/Mascot";
 import { PressableScale } from "./ui/PressableScale";
 import { useTheme } from "@/components/ThemeProvider";
 import { MOCK_RECIPES } from "@/data/mockRecipes";
@@ -40,6 +40,7 @@ export function CookingTimerEffects(): React.ReactElement | null {
   const router = useRouter();
   const { language, t } = useTranslation();
   const { colors } = useTheme();
+  const tunasMode = useTunasMode();
   const bannerCardStyle = useMemo<ViewStyle>(
     () => ({ boxShadow: colors.floatShadow } as ViewStyle),
     [colors.floatShadow]
@@ -212,9 +213,11 @@ export function CookingTimerEffects(): React.ReactElement | null {
           className="bg-card border border-primary/25 rounded-[22px] px-3.5 py-2.5 flex-row items-center gap-2.5"
           style={bannerCardStyle}
         >
-          <View className="w-10 h-10 rounded-full bg-primary-light items-center justify-center flex-shrink-0 overflow-hidden">
-            <Mascot pose="chef" size={38} motion="celebrate" key={banner.seq} />
-          </View>
+          {tunasMode !== "off" && (
+            <View className="w-10 h-10 rounded-full bg-primary-light items-center justify-center flex-shrink-0 overflow-hidden">
+              <Mascot pose="chef" size={38} motion="celebrate" globalOverlay key={banner.seq} />
+            </View>
+          )}
 
           <View className="flex-1 min-w-0">
             <AppText weight="semibold" numberOfLines={1} className="text-[13.5px] text-ink">

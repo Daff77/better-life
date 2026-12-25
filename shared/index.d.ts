@@ -191,3 +191,95 @@ export type RecipeVerificationResult = {
   verified: boolean;
   verifiedAt: string | null;
 };
+
+export type StreakDayStatus = "active" | "frozen" | "missed" | "pending";
+
+export type StreakMilestonePose =
+  | "wave"
+  | "reach"
+  | "waterSprout"
+  | "celebrate"
+  | "runner"
+  | "heart";
+
+export interface StreakMilestoneDefinition {
+  days: number;
+  key: string;
+  pose: StreakMilestonePose;
+  titleId: string;
+  titleEn: string;
+}
+
+export interface StreakDayInput {
+  date: string;
+  mealCount?: number;
+  waterGlasses?: number;
+  waterGoal?: number;
+  steps?: number;
+  stepGoal?: number;
+}
+
+export interface StreakDayRecord {
+  date: string;
+  status: StreakDayStatus;
+  foodLogged: boolean;
+  waterMet: boolean;
+  stepsMet: boolean;
+  mealCount: number;
+  waterGlasses: number;
+  waterGoal: number;
+  steps: number;
+  stepGoal: number;
+}
+
+export interface PersistedStreakMilestone {
+  milestoneDays: number;
+  unlockedAt: string | null;
+  acknowledgedAt: string | null;
+}
+
+export interface StreakMilestoneState {
+  days: number;
+  key: string;
+  pose: StreakMilestonePose;
+  titleId: string;
+  titleEn: string;
+  unlocked: boolean;
+  unlockedAt: string | null;
+  acknowledgedAt: string | null;
+}
+
+export interface StreakSummary {
+  today: string;
+  todayStatus: "active" | "pending";
+  currentStreak: number;
+  longestStreak: number;
+  totalActiveDays: number;
+  freezesAvailable: number;
+  freezeCap: number;
+  freezeEarnInterval: number;
+  freezeProgressDays: number;
+  lastActiveDate: string | null;
+  earliestActiveDate: string | null;
+  activeDates: string[];
+  frozenDates: string[];
+  dayStatuses: Record<string, StreakDayStatus>;
+  days: StreakDayRecord[];
+  todayDetail: StreakDayRecord;
+  milestones: StreakMilestoneState[];
+  pendingCelebrations: StreakMilestoneState[];
+}
+
+export interface ComputeStreakSummaryInput {
+  today?: string;
+  days: StreakDayInput[];
+  persistedMilestones?: PersistedStreakMilestone[];
+}
+
+export const STREAK_FREEZE_EARN_INTERVAL: number;
+export const STREAK_FREEZE_CAP: number;
+export const STREAK_MILESTONES: ReadonlyArray<StreakMilestoneDefinition>;
+
+export function isStreakDayActive(input: StreakDayInput | null | undefined): boolean;
+export function mergeStreakDayInputs(days: StreakDayInput[]): StreakDayRecord[];
+export function computeStreakSummary(input: ComputeStreakSummaryInput): StreakSummary;

@@ -285,7 +285,18 @@ export default function UpgradeScreen() {
                 </View>
 
                 {!isPremium && !currentPeriodEnd && (
-                  <Mascot pose="heart" size={64} motion="welcome" />
+                  <Mascot
+                    pose="heart"
+                    size={64}
+                    motion="welcome"
+                    bubbleText={
+                      sessionToVerify
+                        ? t("tunas.bubble.upgradePending")
+                        : t("tunas.bubble.upgradeFree")
+                    }
+                    bubbleAlign="right"
+                    touchFeedback
+                  />
                 )}
 
                 {currentPeriodEnd && (

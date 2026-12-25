@@ -214,6 +214,8 @@ export const ReminderSettingsInputSchema = z.object({
   weeklyWeightEnabled: z.boolean(),
   weeklyWeightTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   cookingTimerAlertEnabled: z.boolean().optional(),
+  streakReminderEnabled: z.boolean().optional(),
+  streakReminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   updatedAt: z.string().max(64).optional(),
 });
 

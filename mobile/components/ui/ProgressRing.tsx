@@ -3,10 +3,10 @@ import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import Animated, {
   Easing,
+  ReduceMotion,
   cancelAnimation,
   useAnimatedProps,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSequence,
   withSpring,
@@ -19,6 +19,7 @@ import {
   MotionCurves,
   MotionDurations,
 } from "@/constants/AnimationTokens";
+import { useLiveReducedMotion } from "@/hooks/useLiveReducedMotion";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const easeOut = Easing.bezier(...MotionCurves.out);
@@ -53,7 +54,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
   const { colors } = useTheme();
   const resolvedColor = color ?? colors.primary;
   const resolvedBg = backgroundColor ?? colors.macroTrack;
-  const reduceMotion = Boolean(useReducedMotion());
+  const reduceMotion = useLiveReducedMotion() !== false;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clampedProgress = Math.min(100, Math.max(0, Number.isFinite(progress) ? progress : 0));
@@ -91,6 +92,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
     animatedProgress.value = withTiming(clampedProgress, {
       duration: MotionDurations.fill,
       easing: easeOut,
+      reduceMotion: ReduceMotion.Never,
     });
 
     if (previousProgress < 100 && clampedProgress >= 100) {
@@ -98,8 +100,9 @@ export const ProgressRing: React.FC<ProgressRingProps> = React.memo(({
         withTiming(1.045, {
           duration: 140,
           easing: easeOut,
+          reduceMotion: ReduceMotion.Never,
         }),
-        withSpring(1, AnimationEasings.celebrationSpringConfig)
+        withSpring(1, { ...AnimationEasings.celebrationSpringConfig, reduceMotion: ReduceMotion.Never })
       );
     }
   }, [clampedProgress, animatedProgress, ringScale, reduceMotion]);

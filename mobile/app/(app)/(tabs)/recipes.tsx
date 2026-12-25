@@ -358,7 +358,14 @@ export default function RecipesScreen() {
 
       <Surface className="mb-3.5">
         <View className="flex-row items-center gap-3.5">
-          <Mascot pose={onlyMine ? "carrot" : "chef"} size={60} motion="change" />
+          <Mascot
+            pose={onlyMine ? "carrot" : "chef"}
+            size={60}
+            motion="change"
+            bubbleText={onlyMine ? t("tunas.bubble.recipesMine") : t("tunas.bubble.recipes")}
+            bubbleAlign="left"
+            touchFeedback
+          />
           <View className="flex-1 min-w-0">
             <AppText weight="semibold" className="text-[15.5px] text-ink leading-5">
               {onlyMine ? t("recipes.chefBannerMineTitle") : t("recipes.chefBannerTitle")}
@@ -494,6 +501,10 @@ export default function RecipesScreen() {
   ]);
 
   const listEmpty = useMemo(() => (isLoading ? (
+    <View className="gap-2">
+      <AppText accessibilityLiveRegion="polite" className="text-muted text-[13px]">
+        {t("common.loading")}
+      </AppText>
     <View className={isMobileStack ? "gap-3.5" : "flex-row flex-wrap -mx-2"}>
       {[0, 1, 2, 3].map((idx) => (
         <View
@@ -510,6 +521,7 @@ export default function RecipesScreen() {
           </Surface>
         </View>
       ))}
+    </View>
     </View>
   ) : isError ? (
     <Surface className="items-center py-10">
@@ -531,7 +543,9 @@ export default function RecipesScreen() {
         pose={searchQuery.trim() ? "focus" : onlyMine ? "carrot" : "bowl"}
         size={84}
         marginBottom={12}
-        motion="change"
+        motion="empty"
+        bubbleText={searchQuery.trim() ? t("tunas.bubble.search") : onlyMine ? t("tunas.bubble.recipesMine") : t("tunas.bubble.recipes")}
+        touchFeedback
       />
       <AppText weight="semibold" className="text-base text-ink text-center">
         {t("recipes.emptyTitle")}

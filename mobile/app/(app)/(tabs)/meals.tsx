@@ -663,7 +663,11 @@ export default function MealsScreen() {
   ]);
 
   const listEmpty = useMemo(() => (isLoading ? (
-    useRowCards ? (
+    <View className="gap-2">
+      <AppText accessibilityLiveRegion="polite" className="text-muted text-[13px]">
+        {t("common.loading")}
+      </AppText>
+    {useRowCards ? (
       <View className="gap-2.5">
         {[0, 1, 2, 3].map((idx) => (
           <Surface key={idx} dense className="flex-row items-center gap-3 p-2.5">
@@ -692,7 +696,8 @@ export default function MealsScreen() {
           </View>
         ))}
       </View>
-    )
+    )}
+    </View>
   ) : isError ? (
     <Surface className="items-center py-10">
       <AppText weight="semibold" className="text-base text-ink">
@@ -710,10 +715,16 @@ export default function MealsScreen() {
   ) : (
     <Surface className="items-center py-10 px-6">
       <Mascot
-        pose={searchQuery.trim() ? "focus" : "bowl"}
+        pose={searchQuery.trim() ? "focus" : budgetId !== "all" ? "shop" : "bowl"}
         size={84}
         marginBottom={12}
-        motion="change"
+        motion="empty"
+        bubbleText={
+          budgetId !== "all" && !searchQuery.trim()
+            ? t("tunas.bubble.mealsBudget")
+            : t("tunas.bubble.mealsEmpty")
+        }
+        touchFeedback
       />
       <AppText weight="semibold" className="text-base text-ink text-center">
         {favoritesOnly ? t("meals.emptyFavTitle") : t("meals.emptyTitle")}
@@ -723,7 +734,7 @@ export default function MealsScreen() {
       </AppText>
       <PillButton label={t("meals.resetFilter")} size="sm" onPress={resetFilters} />
     </Surface>
-  )), [isLoading, useRowCards, isError, favoritesOnly, searchQuery, refetch, resetFilters, t]);
+  )), [isLoading, useRowCards, isError, favoritesOnly, searchQuery, budgetId, refetch, resetFilters, t]);
 
   const contentContainerStyle = useMemo(
     () => ({

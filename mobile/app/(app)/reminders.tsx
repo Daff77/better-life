@@ -29,7 +29,7 @@ import {
   ColorBlock,
 } from "@/components/ui";
 import type { LineIconName } from "@/components/ui/LineIcon";
-import { Mascot } from "@/components/ui/Mascot";
+import { Mascot, useTunasMode } from "@/components/ui/Mascot";
 import {
   useReminderStore,
   WaterIntervalHours,
@@ -37,6 +37,7 @@ import {
 } from "@/stores/useReminderStore";
 import { useCookingTimerStore } from "@/stores/useCookingTimerStore";
 import { useJournalStore } from "@/stores/useJournalStore";
+import { useStreakSummary } from "@/hooks/useStreakQuery";
 import { computeAdaptiveReminderInsight } from "@/lib/adaptiveReminderDomain";
 import {
   formatTimerDisplay,
@@ -277,6 +278,7 @@ export default function RemindersScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
   const { colors, isDark } = useTheme();
+  const tunasMode = useTunasMode();
   const insets = useSafeAreaInsets();
   const {
     masterEnabled,
@@ -307,7 +309,12 @@ export default function RemindersScreen() {
     setWeeklyWeightEnabled,
     cookingTimerAlertEnabled,
     setCookingTimerAlertEnabled,
+    streakReminderEnabled,
+    streakReminderTime,
+    setStreakReminderEnabled,
   } = useReminderStore();
+  const streakSummaryQuery = useStreakSummary();
+  const streakTodayDone = streakSummaryQuery.data?.todayStatus === "active";
 
   const cookingTimers = useCookingTimerStore((state) => state.timers);
 
@@ -358,7 +365,8 @@ export default function RemindersScreen() {
       (morningWaterEnabled ? 1 : 0) +
       mealSlots.filter((s) => s.enabled).length +
       (eveningJournalEnabled ? 1 : 0) +
-      (weeklyWeightEnabled ? 1 : 0)
+      (weeklyWeightEnabled ? 1 : 0) +
+      (streakReminderEnabled ? 1 : 0)
     : 0;
 
   const openPicker = (target: CustomTimeTarget) => {
@@ -572,6 +580,17 @@ export default function RemindersScreen() {
                     pose="water"
                     size={64}
                     motion="change"
+                    bubbleText={
+                      masterEnabled && waterReminderEnabled
+                        ? t("tunas.bubble.waterReminder", {
+                            hours: waterIntervalHours,
+                            start: waterStartHour,
+                            end: waterEndHour,
+                          })
+                        : t("tunas.bubble.waterReminderPaused")
+                    }
+                    bubbleAlign="right"
+                    touchFeedback
                     reactionKey={
                       [
                         waterReminderEnabled,
@@ -644,6 +663,31 @@ export default function RemindersScreen() {
             </Surface>
           </FadeInView>
 
+          {/* Hydration Education (separate block: one pose per block; hidden when Tunas is Off) */}
+          {tunasMode !== "off" && (
+            <FadeInView index={2}>
+              <Surface dense>
+                <View className="flex-row items-center gap-3 py-1">
+                  <Mascot
+                    pose="waterSprout"
+                    size={52}
+                    bubbleText={t("tunas.bubble.waterEdu")}
+                    bubbleAlign="left"
+                    touchFeedback
+                  />
+                  <View className="flex-1 min-w-0">
+                    <AppText weight="semibold" className="text-[14px] text-ink">
+                      {t("tunas.waterEduTitle")}
+                    </AppText>
+                    <AppText weight="medium" className="text-[12.5px] text-muted mt-0.5 leading-4">
+                      {t("tunas.waterEduBody")}
+                    </AppText>
+                  </View>
+                </View>
+              </Surface>
+            </FadeInView>
+          )}
+
           {/* Meals */}
           <FadeInView index={3}>
             <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
@@ -654,6 +698,11 @@ export default function RemindersScreen() {
                     pose="bowl"
                     size={56}
                     motion="change"
+                    bubbleText={t("tunas.bubble.mealsReminder", {
+                      count: masterEnabled ? mealSlots.filter((s) => s.enabled).length : 0,
+                    })}
+                    bubbleAlign="right"
+                    touchFeedback
                     reactionKey={
                       mealSlots.map((slot) => `${slot.enabled}:${slot.time}`).join("|")
                     }
@@ -691,6 +740,11 @@ export default function RemindersScreen() {
                     pose="sleep"
                     size={52}
                     motion="change"
+                    bubbleText={masterEnabled && eveningJournalEnabled
+                      ? t("tunas.bubble.sleepReminder", { time: eveningJournalTime })
+                      : t("tunas.bubble.sleepPaused")}
+                    bubbleAlign="right"
+                    touchFeedback
                     reactionKey={
                       [
                         eveningJournalEnabled,
@@ -738,6 +792,59 @@ export default function RemindersScreen() {
             </Surface>
           </FadeInView>
 
+          {/* Opt-in Smart Streak Reminder */}
+          <FadeInView index={4}>
+            <Surface style={{ opacity: masterEnabled ? 1 : 0.6 }}>
+              <CardHead
+                title={t("streak.reminder.cardTitle")}
+                caption={t("streak.reminder.cardDesc")}
+                right={
+                  <StatusPill
+                    tone={
+                      !masterEnabled || !streakReminderEnabled
+                        ? "plain"
+                        : streakTodayDone
+                          ? "good"
+                          : "warn"
+                    }
+                    label={
+                      !masterEnabled || !streakReminderEnabled
+                        ? t("streak.reminder.statusOff")
+                        : streakTodayDone
+                          ? t("streak.hero.statusActive")
+                          : t("streak.hero.statusPending")
+                    }
+                    dot={Boolean(masterEnabled && streakReminderEnabled)}
+                  />
+                }
+                className="mb-1"
+              />
+              <AlarmRow
+                first
+                time={streakReminderTime || "20:00"}
+                label={t("streak.reminder.label")}
+                subtitle={
+                  !masterEnabled || !streakReminderEnabled
+                    ? t("streak.reminder.statusOff")
+                    : streakTodayDone
+                      ? t("streak.reminder.statusDone")
+                      : t("streak.reminder.statusPending")
+                }
+                enabled={Boolean(streakReminderEnabled)}
+                disabled={!masterEnabled}
+                onToggle={(next) => setStreakReminderEnabled(next)}
+                onPress={() =>
+                  openPicker({
+                    kind: "other",
+                    key: "streakReminderTime",
+                    label: t("streak.reminder.label"),
+                    time: streakReminderTime || "20:00",
+                  })
+                }
+              />
+            </Surface>
+          </FadeInView>
+
           {/* Cooking Timer Section */}
           <FadeInView index={5}>
             <Surface>
@@ -747,6 +854,13 @@ export default function RemindersScreen() {
                     pose="chef"
                     size={48}
                     motion="change"
+                    bubbleText={
+                      cookingTimerAlertEnabled !== false
+                        ? t("tunas.bubble.chefReminder")
+                        : t("tunas.bubble.chefReminderPaused")
+                    }
+                    bubbleAlign="left"
+                    touchFeedback
                     reactionKey={cookingTimerAlertEnabled !== false}
                   />
                   <View className="flex-1 min-w-0">

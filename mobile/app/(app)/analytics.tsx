@@ -417,7 +417,13 @@ export default function AnalyticsScreen() {
                   {t("macro.pShort")} {weeklyDigest.averageProteinGrams}g · {t("macro.cShort")} {weeklyDigest.averageCarbsGrams}g · {t("macro.fShort")} {weeklyDigest.averageFatGrams}g
                 </AppText>
               </View>
-              <View className="flex-1 min-w-[100px] bg-card-2 border border-line rounded-[16px] p-3">
+              <PressableScale
+                onPress={() => router.push("/(app)/streak")}
+                pressedScale={0.97}
+                className="flex-1 min-w-[100px] bg-card-2 border border-line rounded-[16px] p-3"
+                accessibilityRole="button"
+                accessibilityLabel={`${t("analytics.activeStreak")}: ${t("common.daysCount", { count: weeklyDigest.currentStreakDays })}. ${t("streak.home.viewFullStreak")}`}
+              >
                 <AppText weight="medium" className="text-[11px] text-muted">
                   {t("analytics.activeStreak")}
                 </AppText>
@@ -428,7 +434,7 @@ export default function AnalyticsScreen() {
                 >
                   {t("common.daysCount", { count: weeklyDigest.currentStreakDays })}
                 </AppText>
-              </View>
+              </PressableScale>
             </View>
           )}
         </Surface>
@@ -595,7 +601,14 @@ export default function AnalyticsScreen() {
                     {t("analytics.premiumHeadline")}
                   </AppText>
                 </View>
-                <Mascot pose="focus" size={56} motion="welcome" />
+                <Mascot
+                  pose="focus"
+                  size={56}
+                  motion="welcome"
+                  bubbleText={t("tunas.bubble.analytics")}
+                  bubbleAlign="right"
+                  touchFeedback
+                />
               </View>
               <AppText
                 weight="regular"
@@ -1337,7 +1350,13 @@ export default function AnalyticsScreen() {
                   />
 
                   <View className="flex-row gap-3 mb-4">
-                    <View className="flex-1 p-3.5 rounded-[16px] bg-card-2 border border-line">
+                    <PressableScale
+                      onPress={() => router.push("/(app)/streak")}
+                      pressedScale={0.97}
+                      className="flex-1 p-3.5 rounded-[16px] bg-card-2 border border-line"
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t("analytics.activeStreak")}: ${t("common.daysCount", { count: analyticsData?.consistency.currentStreakDays ?? 0 })}. ${t("streak.home.viewFullStreak")}`}
+                    >
                       <AppText weight="medium" className="text-[11px] text-muted">
                         {t("analytics.activeStreak")}
                       </AppText>
@@ -1351,7 +1370,7 @@ export default function AnalyticsScreen() {
                       <AppText weight="regular" className="text-[11px] text-muted mt-0.5">
                         {t("analytics.consecutiveLogs")}
                       </AppText>
-                    </View>
+                    </PressableScale>
 
                     <View className="flex-1 p-3.5 rounded-[16px] bg-card-2 border border-line">
                       <AppText weight="medium" className="text-[11px] text-muted">

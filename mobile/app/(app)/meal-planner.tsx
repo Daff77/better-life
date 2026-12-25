@@ -306,7 +306,16 @@ export default function MealPlannerScreen() {
             <Surface>
               <CardHead
                 title={t("mealPlanner.featuresTitle")}
-                right={<Mascot pose="chef" size={64} motion="welcome" />}
+                right={
+                  <Mascot
+                    pose="chef"
+                    size={64}
+                    motion="welcome"
+                    bubbleText={t("tunas.bubble.recipes")}
+                    bubbleAlign="right"
+                    touchFeedback
+                  />
+                }
               />
               {[
                 t("mealPlanner.feat1"),
@@ -771,7 +780,16 @@ export default function MealPlannerScreen() {
                         variant="soft"
                         onPress={clearCheckedShoppingItems}
                       />
-                      ) : <Mascot pose="shop" size={60} motion="welcome" />
+                      ) : (
+                        <Mascot
+                          pose="shop"
+                          size={60}
+                          motion="welcome"
+                          bubbleText={t("tunas.bubble.plannerShop")}
+                          bubbleAlign="right"
+                          touchFeedback
+                        />
+                      )
                   }
                 />
 

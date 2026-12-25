@@ -1,6 +1,6 @@
 import { FoodPostLinks } from "@/components/FoodPostLinks";
 import React, { useState, useMemo } from "react";
-import { View, ScrollView } from "react-native";
+import { View, ScrollView, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { Mascot } from "@/components/ui/Mascot";
@@ -12,6 +12,7 @@ import {
   FadeInView,
   Header,
   LineIcon,
+  PillButton,
   PressableScale,
   SearchField,
   StatusPill,
@@ -37,6 +38,8 @@ export default function CommunityArticlesScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const showArticleMascot = width >= 360 && fontScale < 1.35;
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedArticleId, setExpandedArticleId] = useState<string | null>("art-1");
 
@@ -142,7 +145,13 @@ export default function CommunityArticlesScreen() {
         <FadeInView index={0} className="mb-3.5 max-w-[720px] mx-auto w-full gap-3">
           <Surface>
             <View className="flex-row items-center gap-3.5">
-              <Mascot pose="focus" size={62} />
+              <Mascot
+                pose="map"
+                size={62}
+                bubbleText={t("tunas.bubble.articles")}
+                bubbleAlign="left"
+                touchFeedback
+              />
               <View className="flex-1 min-w-0">
                 <AppText weight="semibold" className="text-[15.5px] text-ink leading-5">
                   {t("articles.companionTitle")}
@@ -165,13 +174,25 @@ export default function CommunityArticlesScreen() {
         <View className="gap-3.5 max-w-[720px] mx-auto w-full">
           {filteredArticles.length === 0 ? (
             <Surface className="items-center py-8 px-5">
-              <Mascot pose="map" size={84} marginBottom={12} />
+              <Mascot
+                pose="focus"
+                size={84}
+                marginBottom={12}
+                motion="empty"
+                bubbleText={t("tunas.bubble.articlesEmpty")}
+                touchFeedback
+              />
               <AppText weight="semibold" className="text-base text-ink text-center">
                 {t("articles.notFoundTitle")}
               </AppText>
-              <AppText weight="regular" className="text-[13px] text-muted text-center mt-1">
+              <AppText weight="regular" className="text-[13px] text-muted text-center mt-1 mb-4">
                 {t("articles.notFoundBody")}
               </AppText>
+              <PillButton
+                label={t("articles.resetSearch")}
+                size="sm"
+                onPress={() => setSearchQuery("")}
+              />
             </Surface>
           ) : (
             filteredArticles.map((art, idx) => {
@@ -212,7 +233,7 @@ export default function CommunityArticlesScreen() {
                             {art.summary}
                           </AppText>
                         </View>
-                        <Mascot pose={art.mascot} size={48} />
+                        {showArticleMascot && <Mascot pose={art.mascot} size={48} />}
                       </View>
 
                       <View className="mt-2.5 flex-row items-center gap-1.5">

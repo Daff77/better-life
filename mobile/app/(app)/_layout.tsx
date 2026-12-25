@@ -61,6 +61,7 @@ export default function AppLayout() {
         <Stack.Screen name="moderation" options={{ headerShown: false }} />
         <Stack.Screen name="community" options={{ headerShown: false }} />
         <Stack.Screen name="reminders" options={{ headerShown: false }} />
+        <Stack.Screen name="streak" options={{ headerShown: false }} />
         <Stack.Screen name="steps" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen name="food-preferences" options={{ headerShown: false }} />

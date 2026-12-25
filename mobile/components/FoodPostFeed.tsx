@@ -372,9 +372,24 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         ListEmptyComponent={
           <View className="items-center px-3 py-8 gap-4" accessibilityLiveRegion="polite">
             {feed.isPending || feed.isRefetching ? (
-              <ActivityIndicator color={colors.primary} accessibilityLabel={t(reviewing ? "moderation.loading" : "community.loadingPosts")} />
+              <>
+                <ActivityIndicator color={colors.primary} />
+                <AppText className="text-muted text-[13px]">
+                  {t(reviewing ? "moderation.loading" : "community.loadingPosts")}
+                </AppText>
+              </>
             ) : feed.isError ? (
-              <AppText className="text-center text-muted">{t(reviewing ? "moderation.loadError" : "community.loadError")}</AppText>
+              <>
+                <AppText accessibilityRole="alert" className="text-center text-bad">
+                  {t(reviewing ? "moderation.loadError" : "community.loadError")}
+                </AppText>
+                <PillButton
+                  label={t("common.retry")}
+                  variant="primary"
+                  size="sm"
+                  onPress={() => void feed.refetch()}
+                />
+              </>
             ) : (
               <>
                 <Mascot
@@ -390,7 +405,10 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
                       : "breathe"
                   }
                   size={term || reviewing ? 72 : 84}
-                  motion="change"
+                  motion="empty"
+                  bubbleText={
+                    term ? t("tunas.bubble.search") : reviewing ? undefined : t(`community.empty.${view}`)
+                  }
                 />
                 <AppText className="text-center text-muted text-[15px]">
                   {term ? t("community.noSearchMatch") : view === "reports" || view === "hidden"
@@ -410,7 +428,7 @@ export function FoodPostFeed({ initialView, onBack, onCreate, onLog }: Props) {
         }
         ListFooterComponent={
           feed.isFetchingNextPage || (feed.isRefetching && posts.length > 0) ? <ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} /> :
-          feed.isError ? <PillButton label={t("common.retry")} onPress={() => {
+          feed.isError && posts.length > 0 ? <PillButton label={t("common.retry")} onPress={() => {
             if (feed.isFetchNextPageError) void feed.fetchNextPage();
             else void feed.refetch();
           }} /> :

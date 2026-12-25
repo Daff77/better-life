@@ -173,7 +173,16 @@ export default function AssistantScreen() {
           <View style={{ padding: 20, backgroundColor: colors.card, borderRadius: 22, gap: 14 }}>
             <View className="flex-row items-center gap-3">
               <AppText weight="bold" className="flex-1">{t("assistant.pickTitle")}</AppText>
-              {!image && <Mascot pose="scan" size={64} motion="welcome" />}
+              {!image && (
+                <Mascot
+                  pose="scan"
+                  size={64}
+                  motion="welcome"
+                  bubbleText={t("tunas.bubble.scan")}
+                  bubbleAlign="right"
+                  touchFeedback
+                />
+              )}
             </View>
             {image && <Image source={{ uri: image }} accessibilityLabel={t("assistant.pickedPhotoA11y")} style={{ width: "100%", height: 210, borderRadius: 16 }} resizeMode="contain" />}
             <AppButton title={t("assistant.pickGalleryBtn")} variant="outline" disabled={busy} onPress={() => pick(false)} />
