@@ -1,4 +1,9 @@
 export const coreId = {
+  "streak.popup.title": "Streak hari ini tercapai!",
+  "streak.popup.days": "{{count}} hari",
+  "streak.popup.message": "Besok, lanjutkan dengan satu aktivitas lagi.",
+  "streak.popup.view": "Lihat streak",
+  "streak.popup.close": "Tutup",
   // Common actions & states
   "common.back": "Kembali",
   "common.close": "Tutup",
@@ -227,6 +232,11 @@ export const coreId = {
 } as const;
 
 export const coreEn: Record<keyof typeof coreId, string> = {
+  "streak.popup.title": "You did it!",
+  "streak.popup.days": "{{count}}-day streak",
+  "streak.popup.message": "Complete one activity tomorrow to keep it going.",
+  "streak.popup.view": "View streak",
+  "streak.popup.close": "Close",
   "common.back": "Back",
   "common.close": "Close",
   "common.cancel": "Cancel",

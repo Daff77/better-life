@@ -6,6 +6,7 @@ import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJournalStore } from "@/stores/useJournalStore";
 import { NotificationResponseEffects } from "@/components/NotificationResponseEffects";
+import { StreakCelebration } from "@/components/StreakCelebration";
 import { useTheme } from "@/components/ThemeProvider";
 
 function AuthenticatedStepTracking() {
@@ -45,6 +46,7 @@ export default function AppLayout() {
     <View className="flex-1 overflow-hidden bg-canvas" style={{ flex: 1, overflow: "hidden" }}>
       <AuthenticatedStepTracking />
       <NotificationResponseEffects />
+      <StreakCelebration />
       <Stack
         screenOptions={{
           headerShown: false,

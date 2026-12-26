@@ -6,7 +6,6 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withSequence,
   withTiming,
 } from "react-native-reanimated";
@@ -35,6 +34,7 @@ export const HomeStreakBadge = React.memo(() => {
   const screenFocused = useIsFocused();
   const { data } = useStreakSummary();
 
+  const hasData = Boolean(data);
   const currentStreak = data?.currentStreak ?? 0;
   const isTodayActive = data?.todayStatus === "active";
   const hasStreak = currentStreak > 0;
@@ -47,46 +47,31 @@ export const HomeStreakBadge = React.memo(() => {
       screenFocused,
     });
 
-  const flameScale = useSharedValue(1);
   const bumpScale = useSharedValue(1);
   const prevCountRef = useRef<number | null>(null);
 
-  // Subtle idle flame pulse when streak is active and animations are allowed.
+  // Subtle single bump only when streak actually increments while visible.
   useEffect(() => {
     if (!canAnimate) {
-      cancelAnimation(flameScale);
-      flameScale.value = 1;
-      return;
+      cancelAnimation(bumpScale);
+      bumpScale.value = 1;
     }
-    flameScale.value = withRepeat(
-      withSequence(
-        withTiming(1.08, { duration: 1100, easing: Easing.inOut(Easing.sin) }),
-        withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.sin) })
-      ),
-      1,
-      false
-    );
-    return () => {
-      cancelAnimation(flameScale);
-    };
-  }, [canAnimate, flameScale]);
+  }, [canAnimate, bumpScale]);
 
-  // Subtle single bump when streak increments while visible.
   useEffect(() => {
+    if (!hasData) return;
     const prev = prevCountRef.current;
-    if (!data) return;
     prevCountRef.current = currentStreak;
     if (prev !== null && currentStreak > prev && canAnimate) {
       bumpScale.value = withSequence(
-        withTiming(1.12, { duration: 140, easing: Easing.out(Easing.quad) }),
-        withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) })
+        withTiming(1.1, { duration: 130, easing: Easing.out(Easing.quad) }),
+        withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) })
       );
     }
-  }, [currentStreak, canAnimate, bumpScale, data]);
-
-  const flameStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: flameScale.value }],
-  }));
+    return () => {
+      cancelAnimation(bumpScale);
+    };
+  }, [hasData, currentStreak, canAnimate, bumpScale]);
 
   const pillStyle = useAnimatedStyle(() => ({
     transform: [{ scale: bumpScale.value }],
@@ -100,8 +85,8 @@ export const HomeStreakBadge = React.memo(() => {
 
   const badgeBorder = isTodayActive
     ? isDark
-      ? "#5C441D"
-      : "#EED097"
+      ? "rgba(244, 185, 86, 0.38)"
+      : "rgba(143, 78, 0, 0.22)"
     : hasStreak
       ? colors.line2
       : colors.line;
@@ -109,7 +94,7 @@ export const HomeStreakBadge = React.memo(() => {
   const flameColor = isTodayActive
     ? isDark
       ? "#F6C86E"
-      : "#C77700"
+      : "#A65B00"
     : hasStreak
       ? colors.warn
       : colors.iconMuted;
@@ -120,19 +105,21 @@ export const HomeStreakBadge = React.memo(() => {
       ? colors.ink
       : colors.muted;
 
+  const formattedCount = formatNumber(currentStreak, language);
+
   const a11yLabel = !hasStreak
     ? t("streak.badge.a11yZero")
     : isTodayActive
-      ? t("streak.badge.a11yActive", { count: currentStreak })
-      : t("streak.badge.a11yPending", { count: currentStreak });
+      ? t("streak.badge.a11yActive", { count: formattedCount })
+      : t("streak.badge.a11yPending", { count: formattedCount });
 
   return (
-    <Animated.View style={pillStyle}>
+    <Animated.View style={[pillStyle, { flexShrink: 0 }]}>
       <PressableScale
         onPress={() => router.push("/(app)/streak")}
-        pressedScale={0.94}
+        pressedScale={0.95}
         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-        className="flex-row items-center gap-1.5 rounded-full border px-2.5"
+        className="flex-row items-center gap-1.5 rounded-full border px-2.5 py-1"
         style={{
           minHeight: 32,
           backgroundColor: badgeBg,
@@ -142,20 +129,18 @@ export const HomeStreakBadge = React.memo(() => {
         accessibilityLabel={data ? a11yLabel : t("streak.badge.hint")}
         accessibilityHint={t("streak.badge.hint")}
       >
-        <Animated.View style={flameStyle}>
-          <LineIcon
-            name="flame"
-            size={15}
-            color={flameColor}
-            strokeWidth={2}
-          />
-        </Animated.View>
+        <LineIcon
+          name="flame"
+          size={14}
+          color={flameColor}
+          strokeWidth={isTodayActive ? 2.15 : 1.9}
+        />
         <AppText
           weight="bold"
-          className="text-[13px]"
-          style={{ ...tnum, color: countColor, lineHeight: 16 }}
+          className="text-[12.5px]"
+          style={{ ...tnum, color: countColor }}
         >
-          {data ? formatNumber(currentStreak, language) : "…"}
+          {data ? formattedCount : "…"}
         </AppText>
         {hasStreak && !isTodayActive && (
           <View

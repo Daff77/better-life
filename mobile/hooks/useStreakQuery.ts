@@ -101,6 +101,20 @@ export function resetStreakReminderCache(): void {
 
 export function useStreakSummary() {
   const { account, date } = useActivityIdentity();
+  return useQuery<StreakSummarySnapshot>({
+    queryKey: streakQueryKey(account, date),
+    queryFn: () => streakApi.getStreakSummary(account, date),
+    networkMode: "always",
+    staleTime: STREAK_STALE_TIME_MS,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  });
+}
+
+// Mount once in the authenticated layout. Screens only subscribe to the query.
+export function useStreakEffects() {
+  const query = useStreakSummary();
+  const { date } = useActivityIdentity();
   const client = useQueryClient();
   const journals = useJournalStore((s) => s.journals);
   const masterEnabled = useReminderStore((s) => s.masterEnabled);
@@ -109,15 +123,6 @@ export function useStreakSummary() {
   const prevJournalsRef = useRef(journals);
 
   useEffect(() => attachActivitySyncBridge(client), [client]);
-
-  const query = useQuery<StreakSummarySnapshot>({
-    queryKey: streakQueryKey(account, date),
-    queryFn: () => streakApi.getStreakSummary(account, date),
-    networkMode: "always",
-    staleTime: STREAK_STALE_TIME_MS,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
-  });
 
   // Refresh streak promptly after local meal add/edit/delete/clear operations
   useEffect(() => {

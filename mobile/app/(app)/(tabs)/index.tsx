@@ -19,6 +19,8 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 import { useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { streakQueryKey } from "@/hooks/useStreakQuery";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
@@ -140,9 +142,10 @@ export default function HomeScreen() {
   const personalization = useOnboardingStore((state) => state.personalization);
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
-  const { date: todayDate } = useActivityIdentity();
+  const { account, date: todayDate } = useActivityIdentity();
+  const queryClient = useQueryClient();
   const tunasMode = useTunasMode();
-  const showHeaderMascot = tunasMode !== "off" && !isUltraCompact && fontScale < 1.4;
+  const showHeaderMascot = tunasMode !== "off" && width >= 384 && fontScale < 1.25;
   const reduceMotion = Boolean(useReducedMotion());
   const journals = useJournalStore((state) => state.journals);
   const activeDate = useJournalStore((state) => state.activeDate);
@@ -202,13 +205,14 @@ export default function HomeScreen() {
     try {
       await Promise.all([
         refetchWeeklySummary(),
+        queryClient.invalidateQueries({ queryKey: streakQueryKey(account, todayDate) }),
         refetchRecipes(),
         loadJournalDate(selectedDate),
       ]);
     } finally {
       setIsRefreshingHome(false);
     }
-  }, [refetchWeeklySummary, refetchRecipes, loadJournalDate, selectedDate]);
+  }, [refetchWeeklySummary, refetchRecipes, loadJournalDate, selectedDate, queryClient, account, todayDate]);
 
   useEffect(() => {
     if (isHydrated && !journals[selectedDate] && !loadedDates[selectedDate]) {
@@ -449,19 +453,18 @@ export default function HomeScreen() {
   /* ---------------------------------------------------------------- Head */
   const head = (
     <View className="mb-4">
+      <View className="flex-row items-center justify-between gap-3 mb-2">
+        <AppText weight="medium" className="flex-1 text-[13px] text-muted capitalize">
+          {formattedToday}
+        </AppText>
+        <HomeStreakBadge />
+      </View>
       <View className="flex-row items-center justify-between gap-3 mb-4">
         <View className="flex-row items-center gap-2.5 min-w-0 flex-1">
           {showHeaderMascot && isViewingToday && journalReady && !storageError && <HomeWaveMascot entryCount={aggregates.entryCount} />}
           <View className="min-w-0 flex-1">
-            <View className="flex-row items-center gap-2 mb-0.5 flex-wrap">
-              <AppText weight="medium" className="text-[12.5px] text-muted capitalize">
-                {formattedToday}
-              </AppText>
-              <HomeStreakBadge />
-            </View>
             <AppText
               weight="semibold"
-              numberOfLines={1}
               className="text-[25px] sm:text-[30px] text-ink"
               style={{ letterSpacing: -0.6, lineHeight: 31 }}
               accessibilityRole="header"

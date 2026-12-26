@@ -113,6 +113,7 @@ const SCOPED_KEY_BASES = [
   "betterlife_tunas_celebrations_v1",
   "betterlife_streak_snapshot_v1",
   "betterlife_streak_ack_v1",
+  "betterlife_streak_popup_seen_v1",
 ] as const;
 
 export async function wipeLocalAccountData(
@@ -130,6 +131,13 @@ export async function wipeLocalAccountData(
     useCookingTimerStore.getState().resetForAccountChange();
   } catch {
     // Store may not be loaded in isolated script tests
+  }
+
+  try {
+    const { resetStreakCelebrationState } = require("@/lib/streakCelebration");
+    resetStreakCelebrationState();
+  } catch {
+    // Module may not be loaded in isolated script tests
   }
 
   await notificationScheduler.cancelAllNotifications().catch(() => undefined);
@@ -156,7 +164,11 @@ export async function wipeLocalAccountData(
 
   if (normalizedUserId && normalizedUserId !== normalized) {
     await activityApi.clearLocalAccountData(normalizedUserId).catch(() => undefined);
-    for (const base of ["betterlife_streak_snapshot_v1", "betterlife_streak_ack_v1"]) {
+    for (const base of [
+      "betterlife_streak_snapshot_v1",
+      "betterlife_streak_ack_v1",
+      "betterlife_streak_popup_seen_v1",
+    ]) {
       await deleteStorageItem(accountStorageKeyFor(normalizedUserId, base)).catch(() => undefined);
     }
   }
