@@ -100,7 +100,7 @@ export const streakId = {
   "streak.reminder.cardDesc": "Opsional. Hanya mengingatkan jika hari ini belum aktif, dan otomatis dibatalkan begitu kamu mencatat makan atau mencapai target air/langkah.",
   "streak.reminder.switchA11y": "Aktifkan pengingat streak pintar",
   "streak.reminder.label": "Waktu pengingat",
-  "streak.reminder.statusDone": "Hari ini sudah aktif — pengingat dibatalkan.",
+  "streak.reminder.statusDone": "Hari ini sudah aktif. Pengingat dibatalkan.",
   "streak.reminder.statusPending": "Menunggu aktivitas hari ini.",
   "streak.reminder.statusOff": "Tidak aktif",
 
@@ -212,7 +212,7 @@ export const streakEn: Record<keyof typeof streakId, string> = {
   "streak.reminder.cardDesc": "Optional. Only reminds you if today is still pending, and automatically cancels once you log a meal or meet your water/step goal.",
   "streak.reminder.switchA11y": "Enable smart streak reminder",
   "streak.reminder.label": "Reminder time",
-  "streak.reminder.statusDone": "Active today — reminder canceled.",
+  "streak.reminder.statusDone": "Active today. Reminder canceled.",
   "streak.reminder.statusPending": "Waiting for today's activity.",
   "streak.reminder.statusOff": "Off",
 

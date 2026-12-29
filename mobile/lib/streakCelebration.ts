@@ -14,13 +14,18 @@ export interface StreakCelebrationPayload {
   kind: StreakCelebrationKind;
   account: string;
   date: string;
+  previousStreak: number | null;
   currentStreak: number;
+  hasRealGain: boolean;
   milestone: StreakMilestoneState | null;
   ackMilestoneDays: number[];
 }
 
 export interface StreakCelebrationDecision {
   shouldTriggerDaily: boolean;
+  previousStreak: number | null;
+  currentStreak: number;
+  hasRealGain: boolean;
   highestMilestone: StreakMilestoneState | null;
   ackMilestoneDays: number[];
 }
@@ -176,6 +181,7 @@ export function evaluateStreakCelebration(params: {
 
   const state = getOrCreateSessionState(getScopeKey(revision, normalized, todayDate));
   const previousStatus = state.lastConfirmedStatus;
+  const previousStreak = state.lastConfirmedStreak;
   const nextStatus = summary.todayStatus;
   const nextStreak = Math.max(0, Math.round(summary.currentStreak || 0));
 
@@ -183,10 +189,15 @@ export function evaluateStreakCelebration(params: {
     .filter((m) => m.unlocked && !m.acknowledgedAt && !state.claimedMilestones.has(m.days))
     .sort((a, b) => b.days - a.days);
 
+  const hasRealGain =
+    previousStreak !== null &&
+    Number.isFinite(previousStreak) &&
+    nextStreak > previousStreak;
+
   const isDailyGain =
     previousStatus === "pending" &&
     nextStatus === "active" &&
-    nextStreak > (state.lastConfirmedStreak ?? 0) &&
+    hasRealGain &&
     !state.dailyClaimed;
 
   // Record first hydration baseline even if the app just resumed, so existing history never replays.
@@ -218,6 +229,9 @@ export function evaluateStreakCelebration(params: {
 
   return {
     shouldTriggerDaily: isDailyGain,
+    previousStreak,
+    currentStreak: nextStreak,
+    hasRealGain,
     highestMilestone: unacknowledged[0] ?? null,
     ackMilestoneDays: unacknowledged.map((m) => m.days),
   };
