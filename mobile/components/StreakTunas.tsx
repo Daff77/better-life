@@ -97,10 +97,12 @@ export function StreakTunas({ progress, size, pose, days }: Props) {
     const beats = [0, 0.11, 0.25, 0.39, 0.46, 0.595, 0.73, 0.86, 1];
     const bend = interpolate(p, beats, [0, 0.1, -0.035, 0.08, 0.05, -0.02, 0.06, 0, 0]);
     return {
-      opacity: interpolate(p, [0, 0.08], [0, 1], "clamp"),
+      opacity: interpolate(p, [0, 0.03, 0.13], [0, 0.12, 1], "clamp"),
       transform: [
-        { translateY: tile * (bend * 0.4 - lift * 0.17 - hop * 0.1) },
-        { rotate: interpolate(p, beats, [0, -5, 8, 1, 4, -7, -2, 2, 0]) + "deg" },
+        { translateX: tile * (hop * 0.09 - lift * 0.055) },
+        { translateY: tile * (bend * 0.4 - lift * 0.19 - hop * 0.12) },
+        { rotate: interpolate(p, beats, [0, -7, -11, 1, 4, 10, -3, 2, 0]) + "deg" },
+        { scale: interpolate(p, [0, 0.11, 0.25, 0.39], [0.45, 0.72, 1.06, 1], "clamp") },
         { scaleX: 1 + bend * 0.48 },
         { scaleY: 1 - bend },
       ],

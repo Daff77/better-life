@@ -36,25 +36,32 @@ export const DAILY_TIMELINE: StreakCelebrationTimeline = {
   mode: "daily",
   totalDurationMs: 1500,
   dim: { start: 0, duration: 180 },
-  flame: { start: 80, duration: 300 },
-  count: { start: 260, duration: 380 },
-  burst: { start: 560, duration: 320 },
-  tunas: { start: 660, duration: 560 },
-  calendar: { start: 980, duration: 400, staggerMs: 45, itemDurationMs: 130 },
-  cta: { start: 1160, duration: 340 },
+  flame: { start: 60, duration: 360 },
+  count: { start: 240, duration: 300 },
+  burst: { start: 540, duration: 440 },
+  tunas: { start: 560, duration: 680 },
+  calendar: { start: 960, duration: 390, staggerMs: 40, itemDurationMs: 150 },
+  cta: { start: 1240, duration: 260 },
 };
 
 export const MILESTONE_TIMELINE: StreakCelebrationTimeline = {
   mode: "milestone",
   totalDurationMs: 3200,
-  dim: { start: 0, duration: 280 },
-  flame: { start: 140, duration: 480 },
-  count: { start: 480, duration: 640 },
-  burst: { start: 1020, duration: 540 },
-  tunas: { start: 1240, duration: 1100 },
-  calendar: { start: 2040, duration: 700, staggerMs: 75, itemDurationMs: 250 },
-  cta: { start: 2540, duration: 660 },
+  dim: { start: 0, duration: 260 },
+  flame: { start: 110, duration: 690 },
+  count: { start: 480, duration: 450 },
+  burst: { start: 930, duration: 820 },
+  tunas: { start: 970, duration: 1400 },
+  calendar: { start: 1920, duration: 820, staggerMs: 95, itemDurationMs: 250 },
+  cta: { start: 2850, duration: 350 },
 };
+
+// Release the ember as Tunas pushes off for the second jump. Its landing
+// follows the final check even if the weekly strip's stagger changes.
+export function getEmberFlight({ tunas, calendar }: StreakCelebrationTimeline): StageWindow {
+  const start = tunas.start + Math.round(tunas.duration * 0.46);
+  return { start, duration: calendar.start + calendar.staggerMs * 6 - start };
+}
 
 export function getCelebrationMode(kind: StreakCelebrationKind): StreakCelebrationMode {
   return kind === "daily" ? "daily" : "milestone";

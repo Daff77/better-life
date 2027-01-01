@@ -17,6 +17,7 @@ import {
   classifyCelebrationDay,
   getCelebrationMode,
   getCelebrationTimeline,
+  getEmberFlight,
   getRollStartCount,
   isRealStreakGain,
   shouldTriggerStreakSoundAndHaptic,
@@ -122,6 +123,27 @@ describe("Streak celebration choreography & timelines", () => {
         true,
         `${tl.mode} calendar stagger must fit within calendar window`
       );
+    }
+  });
+
+  it("lands the count on the burst and the ember on today's check across a year boundary", () => {
+    for (const timeline of [DAILY_TIMELINE, MILESTONE_TIMELINE]) {
+      const { count, burst, tunas, calendar, cta } = timeline;
+      const flight = getEmberFlight(timeline);
+      const week = buildCelebrationWeekDays({
+        todayDate: "2027-01-01",
+        dayStatuses: { "2026-12-31": "frozen", "2027-01-01": "active" },
+        timeline,
+      });
+      assert.equal(count.start + count.duration, burst.start);
+      assert.ok(flight.start > tunas.start && flight.start < tunas.start + tunas.duration);
+      assert.ok(flight.duration > 0);
+      assert.equal(flight.start + flight.duration, week[6].revealDelayMs);
+      assert.equal(week[5].kind, "frozen");
+      assert.equal(week[6].kind, "active");
+      assert.ok(cta.start >= week[6].revealDelayMs);
+      assert.equal(week[6].revealDelayMs + calendar.itemDurationMs, calendar.start + calendar.duration);
+      assert.equal(cta.start + cta.duration, timeline.totalDurationMs);
     }
   });
 

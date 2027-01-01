@@ -10,20 +10,23 @@ import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   Easing,
+  ReduceMotion,
   cancelAnimation,
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
-  withSequence,
-  withSpring,
+  useDerivedValue,
+  useAnimatedReaction,
+  interpolate,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { StreakFlame, StreakEmber } from "./StreakFlame";
 import { StreakTunas } from "./StreakTunas";
 import { useTheme } from "@/components/ThemeProvider";
 import { AppText, LineIcon, ModalSheet, PressableScale } from "@/components/ui";
 import { Mascot, type MascotPose, useTunasMode } from "@/components/ui/Mascot";
-import { AnimationEasings, MotionCurves } from "@/constants/AnimationTokens";
+import { MotionCurves } from "@/constants/AnimationTokens";
 import { Shadows } from "@/constants/DesignTokens";
 import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 import { useAppActive } from "@/hooks/useAppActive";
@@ -45,6 +48,7 @@ import {
   buildCelebrationWeekDays,
   getCelebrationMode,
   getCelebrationTimeline,
+  getEmberFlight,
   getRollStartCount,
   isRealStreakGain,
   shouldTriggerStreakSoundAndHaptic,
@@ -54,13 +58,8 @@ import {
 import { canCelebrateTunas } from "@/lib/tunasState";
 
 const tnum = { fontVariant: ["tabular-nums" as const] };
-const outEase = Easing.bezier(...MotionCurves.out);
-const inOutEase = Easing.bezier(...MotionCurves.inOut);
-
-const DAILY_SPARK_ANGLES = [-145, -108, -72, -32, 24, 156] as const;
-const MILESTONE_SPARK_ANGLES = [
-  -165, -135, -105, -75, -45, -15, 18, 52, 128, 162,
-] as const;
+const outEase = Easing.bezierFn(...MotionCurves.out);
+const inOutEase = Easing.bezierFn(...MotionCurves.inOut);
 
 const WEEKDAY_KEYS = [
   "streak.weekday.mon",
@@ -72,53 +71,10 @@ const WEEKDAY_KEYS = [
   "streak.weekday.sun",
 ] as const;
 
-interface SparkDotProps {
-  angleDeg: number;
-  distance: number;
-  size: number;
-  color: string;
-  progress: SharedValue<number>;
+function stageProgress(ms: number, stage: { start: number; duration: number }) {
+  "worklet";
+  return Math.min(1, Math.max(0, (ms - stage.start) / stage.duration));
 }
-
-const SparkDot = React.memo(function SparkDot({
-  angleDeg,
-  distance,
-  size,
-  color,
-  progress,
-}: SparkDotProps) {
-  const rad = (angleDeg * Math.PI) / 180;
-  const dx = Math.cos(rad) * distance;
-  const dy = Math.sin(rad) * distance;
-
-  const animatedStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    const opacity = p <= 0 || p >= 1 ? 0 : p < 0.28 ? p / 0.28 : (1 - p) / 0.72;
-    const scale = 0.5 + Math.sin(Math.PI * p) * 0.65;
-    return {
-      opacity: opacity * 0.92,
-      transform: [{ translateX: dx * p }, { translateY: dy * p }, { scale }],
-    };
-  });
-
-  return (
-    <Animated.View
-      accessible={false}
-      importantForAccessibility="no"
-      style={[
-        {
-          position: "absolute",
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: color,
-        },
-        animatedStyle,
-      ]}
-    />
-  );
-});
-
 interface RollingStreakCountProps {
   previousCount: number;
   targetCount: number;
@@ -174,83 +130,63 @@ const RollingStreakCount = React.memo(function RollingStreakCount({
   });
 
   const finalLabel = labelForCount(targetCount);
-
-  if (!shouldRoll) {
-    return (
-      <Animated.View style={scaleStyle}>
-        <AppText
-          weight="bold"
-          className={textClassName}
-          style={{ ...tnum, fontSize, lineHeight, letterSpacing, color }}
-        >
-          {finalLabel}
-        </AppText>
-      </Animated.View>
-    );
-  }
-
+  const font = { ...tnum, fontSize, lineHeight, letterSpacing, color };
   return (
     <Animated.View
-      style={[scaleStyle, { minHeight: lineHeight, justifyContent: "center" }]}
       accessible
-      accessibilityLabel={finalLabel}
       accessibilityRole="text"
+      accessibilityLabel={finalLabel}
+      style={[{ width: "100%", alignItems: "center", overflow: "hidden" }, scaleStyle]}
     >
-      <View
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{
-          height: lineHeight,
-          overflow: "hidden",
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <Animated.View style={prevStyle}>
+      {shouldRoll && (
+        <Animated.View
+          style={[StyleSheet.absoluteFill, prevStyle]}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
           <AppText
             weight="bold"
             numberOfLines={1}
+            adjustsFontSizeToFit
             className={textClassName}
-            style={{ ...tnum, fontSize, lineHeight, letterSpacing, color }}
+            style={font}
           >
             {labelForCount(previousCount)}
           </AppText>
         </Animated.View>
-        <Animated.View
-          style={[
-            nextStyle,
-            { position: "absolute", left: 0, right: 0, alignItems: "center" },
-          ]}
+      )}
+      <Animated.View
+        style={[{ width: "100%" }, shouldRoll && nextStyle]}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <AppText
+          weight="bold"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          className={textClassName}
+          style={font}
         >
-          <AppText
-            weight="bold"
-            numberOfLines={1}
-            className={textClassName}
-            style={{ ...tnum, fontSize, lineHeight, letterSpacing, color }}
-          >
-            {finalLabel}
-          </AppText>
-        </Animated.View>
-      </View>
+          {finalLabel}
+        </AppText>
+      </Animated.View>
     </Animated.View>
   );
 });
 
 interface WeekDayTileProps {
   day: CelebrationWeekDay;
-  index: number;
   calendarProgress: SharedValue<number>;
   calendarStart: number;
   calendarTotalDuration: number;
   itemDuration: number;
   animate: boolean;
   isCompact: boolean;
-  isMilestone: boolean;
   weekdayLabel: string;
   statusLabel: string;
   todayTag: string;
-  isDark: boolean;
   colors: ReturnType<typeof useTheme>["colors"];
 }
 
@@ -262,11 +198,9 @@ const WeekDayTile = React.memo(function WeekDayTile({
   itemDuration,
   animate,
   isCompact,
-  isMilestone,
   weekdayLabel,
   statusLabel,
   todayTag,
-  isDark,
   colors,
 }: WeekDayTileProps) {
   const startFraction = Math.max(
@@ -282,124 +216,87 @@ const WeekDayTile = React.memo(function WeekDayTile({
     )
   );
 
+  const active = day.kind === "active";
+  const frozen = day.kind === "frozen";
+  const pending = day.kind === "pending";
+  const color = frozen ? colors.info : pending ? colors.warn : colors.muted;
   const checkAnimatedStyle = useAnimatedStyle(() => {
-    if (!animate) {
-      return { opacity: 1, transform: [{ scale: 1 }] };
-    }
-    const raw =
-      (calendarProgress.value - startFraction) /
-      Math.max(0.01, endFraction - startFraction);
-    const t = Math.max(0, Math.min(1, raw));
-    const pop = t < 0.7 ? 0.55 + (t / 0.7) * 0.57 : 1.12 - ((t - 0.7) / 0.3) * 0.12;
+    const t = animate
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            (calendarProgress.value - startFraction) / (endFraction - startFraction)
+          )
+        )
+      : 1;
     return {
-      opacity: Math.max(0.35, t),
+      opacity: Math.min(1, t * 3),
       transform: [
-        { scale: day.kind === "active" || day.kind === "frozen" ? pop : 0.92 + t * 0.08 },
+        { translateY: (1 - t) * 8 },
+        { scale: interpolate(t, [0, 0.65, 1], [0.85, day.isToday ? 1.16 : 1.04, 1]) },
       ],
     };
   });
-
-  const activeBg = colors.selected;
-  const frozenBg = isDark ? "rgba(125, 180, 245, 0.14)" : colors.infoSoft;
-  const pendingBg = colors.warnSoft;
-
-  const bg =
-    day.kind === "active"
-      ? activeBg
-      : day.kind === "frozen"
-        ? frozenBg
-        : day.kind === "pending"
-          ? pendingBg
-          : colors.card2;
-
-  const border = day.isToday
-    ? day.kind === "active"
-      ? colors.primary
-      : colors.warn
-    : day.kind === "active"
-      ? colors.selectedLine
-      : day.kind === "frozen"
-        ? isDark
-          ? "rgba(125, 180, 245, 0.44)"
-          : "rgba(40, 92, 156, 0.3)"
-        : colors.line;
-
-  const iconName =
-    day.kind === "active"
-      ? "check"
-      : day.kind === "frozen"
-        ? "shield"
-        : day.kind === "pending"
-          ? "clock"
-          : "minus";
-
-  const iconColor =
-    day.kind === "active"
-      ? colors.primaryText
-      : day.kind === "frozen"
-        ? colors.info
-        : day.kind === "pending"
-          ? colors.warn
-          : colors.iconMuted;
-
-  const numColor =
-    day.kind === "active"
-      ? colors.primaryText
-      : day.kind === "frozen"
-        ? colors.info
-        : day.kind === "pending"
-          ? colors.warn
-          : colors.ink;
-
-  const tileHeight = isMilestone ? (isCompact ? 56 : 64) : isCompact ? 50 : 56;
-  const a11yText = `${day.isToday ? `${todayTag}, ` : ""}${weekdayLabel} ${day.dayNumber}, ${statusLabel}`;
-
   return (
-    <Animated.View
+    <View
       accessible
-      accessibilityLabel={a11yText}
-      style={[
-        {
-          flex: 1,
-          minHeight: tileHeight,
-          borderRadius: isMilestone ? 14 : 12,
-          paddingVertical: isMilestone ? 7 : 5,
-          paddingHorizontal: 2,
-          backgroundColor: bg,
-          borderColor: border,
-          borderWidth: day.isToday ? 1.5 : 1,
-          alignItems: "center",
-          justifyContent: "center",
-        },
-        checkAnimatedStyle,
-      ]}
+      accessibilityLabel={
+        (day.isToday ? todayTag + ", " : "") +
+        weekdayLabel +
+        " " +
+        day.dayNumber +
+        ", " +
+        statusLabel
+      }
+      style={{ flex: 1, alignItems: "center", gap: 7 }}
     >
       <AppText
-        weight={day.isToday ? "bold" : "semibold"}
-        maxFontSizeMultiplier={1.1}
+        weight={day.isToday ? "bold" : "medium"}
         numberOfLines={1}
-        className="text-[10px]"
-        style={{ color: day.isToday ? colors.ink : colors.muted }}
+        maxFontSizeMultiplier={1.1}
+        style={{
+          fontSize: isCompact ? 11 : 12,
+          color: day.isToday ? colors.ink : colors.muted,
+        }}
       >
         {weekdayLabel}
       </AppText>
-      <AppText
-        weight="bold"
-        maxFontSizeMultiplier={1.12}
-        className={isMilestone ? "text-[12.5px] mt-0.5" : "text-[11.5px] mt-0.5"}
-        style={{ ...tnum, color: numColor }}
+      <Animated.View
+        style={[
+          {
+            width: isCompact ? 26 : 30,
+            height: isCompact ? 26 : 30,
+            borderRadius: 16,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: active
+              ? day.isToday
+                ? colors.primary
+                : colors.selected
+              : frozen
+                ? colors.infoSoft
+                : pending
+                  ? colors.warnSoft
+                  : colors.card2,
+          },
+          checkAnimatedStyle,
+        ]}
       >
-        {day.dayNumber}
-      </AppText>
-      <View className="mt-0.5 items-center justify-center" accessible={false}>
-        <LineIcon
-          name={iconName}
-          size={isMilestone ? 12 : 11}
-          color={iconColor}
-          strokeWidth={day.kind === "active" ? 2.6 : 1.9}
-        />
-      </View>
-    </Animated.View>
+        {active || frozen || pending ? (
+          <LineIcon
+            name={active ? "check" : frozen ? "shield" : "clock"}
+            size={16}
+            color={active ? (day.isToday ? colors.onPrimary : colors.primaryText) : color}
+            strokeWidth={2.4}
+          />
+        ) : (
+          <AppText maxFontSizeMultiplier={1.12} style={{ fontSize: 12, color }}>
+            {day.dayNumber}
+          </AppText>
+        )}
+      </Animated.View>
+    </View>
   );
 });
 
@@ -436,84 +333,17 @@ export const StreakCelebration: React.FC = React.memo(() => {
   const payloadSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const playedEffectIdsRef = useRef<Set<string>>(new Set());
-  const startedKeysRef = useRef<Set<string>>(new Set());
   const completedKeysRef = useRef<Set<string>>(new Set());
-  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const canAnimate =
-    appActive &&
-    canCelebrateTunas({
-      tunasMode,
-      reducedMotion,
-    });
-
-  // Reanimated shared values driving every stage strictly on the UI thread.
-  const entrance = useSharedValue(0);
-  const flameScale = useSharedValue(1);
-  const flameRotate = useSharedValue(0);
-  const flameOpacity = useSharedValue(1);
-  const countScale = useSharedValue(1);
-  const rollProgress = useSharedValue(1);
-  const haloProgress = useSharedValue(0);
-  const sparkProgress = useSharedValue(0);
-  const dance = useSharedValue(0);
-  const calendarProgress = useSharedValue(1);
-  const ctaProgress = useSharedValue(1);
-
-  const clearSettleTimer = useCallback(() => {
-    if (settleTimerRef.current) {
-      clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = null;
-    }
-  }, []);
-
-  const snapSettled = useCallback(() => {
-    clearSettleTimer();
-    cancelAnimation(entrance);
-    cancelAnimation(flameScale);
-    cancelAnimation(flameRotate);
-    cancelAnimation(flameOpacity);
-    cancelAnimation(countScale);
-    cancelAnimation(rollProgress);
-    cancelAnimation(haloProgress);
-    cancelAnimation(sparkProgress);
-    cancelAnimation(dance);
-    cancelAnimation(calendarProgress);
-    cancelAnimation(ctaProgress);
-
-    entrance.value = 1;
-    flameScale.value = 1;
-    flameRotate.value = 0;
-    flameOpacity.value = 1;
-    countScale.value = 1;
-    rollProgress.value = 1;
-    haloProgress.value = 0.25;
-    sparkProgress.value = 0;
-    dance.value = 1;
-    calendarProgress.value = 1;
-    ctaProgress.value = 1;
-  }, [
-    clearSettleTimer,
-    entrance,
-    flameScale,
-    flameRotate,
-    flameOpacity,
-    countScale,
-    rollProgress,
-    haloProgress,
-    sparkProgress,
-    dance,
-    calendarProgress,
-    ctaProgress,
-  ]);
-
+  const canAnimate = appActive && canCelebrateTunas({ tunasMode, reducedMotion });
+  const elapsed = useSharedValue(0);
+  const target = useSharedValue({ x: 0, y: 0 });
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      clearSettleTimer();
     };
-  }, [clearSettleTimer]);
+  }, []);
 
   // Track active account + local day scope and clear stale state immediately on switch/midnight.
   useEffect(() => {
@@ -524,7 +354,6 @@ export const StreakCelebration: React.FC = React.memo(() => {
 
     if (changed) {
       playedEffectIdsRef.current.clear();
-      startedKeysRef.current.clear();
       completedKeysRef.current.clear();
       setLaidOutKey(undefined);
       setSettledKey(undefined);
@@ -664,264 +493,124 @@ export const StreakCelebration: React.FC = React.memo(() => {
     (stageKey && (settledKey === stageKey || completedKeysRef.current.has(stageKey)))
   );
 
-  // Drive the staged celebration choreography strictly when visible, Active mode,
-  // foregrounded, and live Reduced Motion is confirmed false.
+  // Keep every moving part on one UI-thread clock. React only receives the
+  // count landing and the end of the act, regardless of refresh rate.
+  const snapSettled = useCallback(() => {
+    cancelAnimation(elapsed);
+    elapsed.value = timeline.totalDurationMs;
+  }, [elapsed, timeline]);
+  const liveStage = useRef<string | undefined>(undefined);
+  const finish = useCallback((id: string) => {
+    if (!mountedRef.current || liveStage.current !== id) return;
+    completedKeysRef.current.add(id);
+    setSettledKey(id);
+  }, []);
+  const id = payload?.id;
+  const feedback = useCallback(
+    (key: string) => {
+      if (
+        !id ||
+        key !== liveStage.current ||
+        !mountedRef.current ||
+        completedKeysRef.current.has(key)
+      )
+        return;
+      const effect = shouldTriggerStreakSoundAndHaptic({
+        payloadId: id,
+        playedIds: playedEffectIdsRef.current,
+        canAnimate,
+        hasRealGain: canRollCount,
+      });
+      if (!effect.shouldPlayHaptic && !effect.shouldPlaySound) return;
+      playedEffectIdsRef.current.add(id);
+      if (effect.shouldPlayHaptic) triggerLightHaptic({ tunasMode, reducedMotion });
+      if (effect.shouldPlaySound) playStreakSound();
+    },
+    [id, canAnimate, canRollCount, tunasMode, reducedMotion]
+  );
+
   useEffect(() => {
-    if (!payload || !stageKey) {
-      entrance.value = 0;
-      clearSettleTimer();
+    if (!stageKey) {
+      elapsed.value = 0;
       return;
     }
-
-    if (!canAnimate) {
-      // If choreography was already mid-flight and got interrupted (e.g. backgrounded
-      // or live Reduce Motion turned on), mark it completed so it never replays on resume.
-      if (startedKeysRef.current.has(stageKey)) {
-        completedKeysRef.current.add(stageKey);
-        setSettledKey(stageKey);
-      }
+    if (!canAnimate || isSettled) {
+      if (reducedMotion !== null) completedKeysRef.current.add(stageKey);
       snapSettled();
       return;
     }
-
-    if (completedKeysRef.current.has(stageKey) || settledKey === stageKey) {
-      snapSettled();
-      return;
-    }
-
-    if (laidOutKey !== stageKey) {
-      // Hold calm pre-start values until native dialog/fullscreen layer has measured.
-      return;
-    }
-
-    startedKeysRef.current.add(stageKey);
-
-    // One light haptic + sound once on confirmed count change (never replay on resume/skip).
-    const effectDecision = shouldTriggerStreakSoundAndHaptic({
-      payloadId: payload.id,
-      playedIds: playedEffectIdsRef.current,
-      canAnimate,
-      hasRealGain: canRollCount,
-    });
-    const feedbackTimer = setTimeout(() => {
-      if (!effectDecision.shouldPlayHaptic && !effectDecision.shouldPlaySound) return;
-      if (playedEffectIdsRef.current.has(payload.id)) return;
-      playedEffectIdsRef.current.add(payload.id);
-      if (effectDecision.shouldPlayHaptic)
-        triggerLightHaptic({ tunasMode, reducedMotion });
-      if (effectDecision.shouldPlaySound) playStreakSound();
-    }, timeline.count.start + timeline.count.duration);
-
-    // Reset all stage shared values before running the bounded timeline.
-    clearSettleTimer();
-    cancelAnimation(entrance);
-    cancelAnimation(flameScale);
-    cancelAnimation(flameRotate);
-    cancelAnimation(flameOpacity);
-    cancelAnimation(countScale);
-    cancelAnimation(rollProgress);
-    cancelAnimation(haloProgress);
-    cancelAnimation(sparkProgress);
-    cancelAnimation(dance);
-    cancelAnimation(calendarProgress);
-    cancelAnimation(ctaProgress);
-
-    // Stage 1: Dim + slight neutral blur & container entrance
-    entrance.value = 0;
-    entrance.value = withTiming(1, {
-      duration: timeline.dim.duration,
-      easing: outEase,
-    });
-
-    // Stage 2: Igniting flame
-    const flameRise = Math.round(timeline.flame.duration * 0.45);
-    const flameSettle = Math.max(80, timeline.flame.duration - flameRise);
-    flameOpacity.value = 0.2;
-    flameOpacity.value = withDelay(
-      timeline.flame.start,
-      withTiming(1, { duration: flameRise, easing: outEase })
-    );
-    flameScale.value = 0.42;
-    flameScale.value = withDelay(
-      timeline.flame.start,
-      withSequence(
-        withTiming(isMilestone ? 1.24 : 1.18, {
-          duration: flameRise,
-          easing: outEase,
-        }),
-        withTiming(1, { duration: flameSettle, easing: outEase })
-      )
-    );
-    flameRotate.value = -12;
-    flameRotate.value = withDelay(
-      timeline.flame.start,
-      withSequence(
-        withTiming(8, { duration: flameRise, easing: inOutEase }),
-        withTiming(0, { duration: flameSettle, easing: outEase })
-      )
-    );
-
-    // Stage 3: Rolling count previous -> current strictly when real gain
-    if (canRollCount) {
-      rollProgress.value = 0;
-      rollProgress.value = withDelay(
-        timeline.count.start,
-        withTiming(1, { duration: timeline.count.duration, easing: outEase })
-      );
-      countScale.value = 0.9;
-      countScale.value = withDelay(
-        timeline.count.start,
-        withSequence(
-          withTiming(1.08, {
-            duration: Math.round(timeline.count.duration * 0.65),
-            easing: outEase,
-          }),
-          withSpring(1, AnimationEasings.celebrationSpringConfig)
-        )
-      );
-    } else {
-      rollProgress.value = 1;
-      countScale.value = 0.94;
-      countScale.value = withDelay(
-        timeline.count.start,
-        withSpring(1, AnimationEasings.entranceSpringConfig)
-      );
-    }
-
-    // Stage 4: Burst (radial sparks + halo ring pulse)
-    const haloRise = Math.round(timeline.burst.duration * 0.4);
-    const haloTail = Math.max(100, timeline.burst.duration - haloRise);
-    haloProgress.value = 0;
-    haloProgress.value = withDelay(
-      timeline.burst.start,
-      withSequence(
-        withTiming(1, { duration: haloRise, easing: outEase }),
-        withTiming(0.25, { duration: haloTail, easing: outEase })
-      )
-    );
-    sparkProgress.value = 0;
-    sparkProgress.value = withDelay(
-      timeline.burst.start,
-      withTiming(1, { duration: timeline.burst.duration, easing: outEase })
-    );
-
-    // Stage 5: Tunas character act (`dance` 0 -> 1 strictly inside tunas window)
-    dance.value = 0;
-    dance.value = withDelay(
-      timeline.tunas.start,
-      withTiming(1, { duration: timeline.tunas.duration, easing: Easing.linear })
-    );
-
-    // Stage 6: Weekly calendar real streak data stagger checks
-    calendarProgress.value = 0;
-    calendarProgress.value = withDelay(
-      timeline.calendar.start,
-      withTiming(1, { duration: timeline.calendar.duration, easing: Easing.linear })
-    );
-
-    // Stage 7: Concise motivation + Continue / View streak actions
-    ctaProgress.value = 0;
-    ctaProgress.value = withDelay(
-      timeline.cta.start,
-      withTiming(1, { duration: timeline.cta.duration, easing: outEase })
-    );
-
-    settleTimerRef.current = setTimeout(() => {
-      settleTimerRef.current = null;
-      completedKeysRef.current.add(stageKey);
-      if (mountedRef.current) {
-        setSettledKey(stageKey);
+    elapsed.value = 0;
+    if (laidOutKey !== stageKey) return;
+    liveStage.current = stageKey;
+    elapsed.value = withTiming(
+      timeline.totalDurationMs,
+      {
+        duration: timeline.totalDurationMs,
+        easing: Easing.linear,
+        reduceMotion: ReduceMotion.Never,
+      },
+      (finished) => {
+        if (finished) scheduleOnRN(finish, stageKey);
       }
-    }, timeline.totalDurationMs + 32);
-
+    );
     return () => {
-      clearTimeout(feedbackTimer);
-      clearSettleTimer();
-      cancelAnimation(entrance);
-      cancelAnimation(flameScale);
-      cancelAnimation(flameRotate);
-      cancelAnimation(flameOpacity);
-      cancelAnimation(countScale);
-      cancelAnimation(rollProgress);
-      cancelAnimation(haloProgress);
-      cancelAnimation(sparkProgress);
-      cancelAnimation(dance);
-      cancelAnimation(calendarProgress);
-      cancelAnimation(ctaProgress);
+      liveStage.current = undefined;
+      cancelAnimation(elapsed);
     };
   }, [
-    payload?.id,
+    elapsed,
     stageKey,
     laidOutKey,
-    settledKey,
     canAnimate,
-    canRollCount,
-    isMilestone,
-    tunasMode,
     reducedMotion,
+    isSettled,
     timeline,
-    clearSettleTimer,
     snapSettled,
-    entrance,
-    flameScale,
-    flameRotate,
-    flameOpacity,
-    countScale,
-    rollProgress,
-    haloProgress,
-    sparkProgress,
-    dance,
-    calendarProgress,
-    ctaProgress,
+    finish,
   ]);
+  useAnimatedReaction(
+    () => elapsed.value >= timeline.count.start + timeline.count.duration,
+    (landed, wasLanded) => {
+      if (stageKey && landed && !wasLanded && !isSettled)
+        scheduleOnRN(feedback, stageKey);
+    }
+  );
 
-  const isCompact = width < 360 || height < 660 || fontScale > 1.15;
-  const mascotSize = isMilestone ? (isCompact ? 112 : 144) : isCompact ? 80 : 96;
-  const stageSize =
-    tunasMode === "off"
-      ? isMilestone
-        ? isCompact
-          ? 100
-          : 120
-        : isCompact
-          ? 76
-          : 88
-      : mascotSize + (isMilestone ? 28 : 18);
-
-  const badgeSize = isMilestone ? (isCompact ? 42 : 48) : isCompact ? 34 : 38;
-  const badgeRight = isMilestone ? (isCompact ? 10 : 14) : isCompact ? 4 : 6;
-  const badgeBottom = isMilestone ? 4 : 0;
-  const flameAnimatedStyle = useAnimatedStyle(() => {
-    // Pass the stage from the central flame to Tunas during takeoff.
-    const center = canAnimate ? Math.max(0, 1 - dance.value * 4) : 0;
+  const entrance = useDerivedValue(() =>
+    outEase(stageProgress(elapsed.value, timeline.dim))
+  );
+  const ignition = useDerivedValue(() => stageProgress(elapsed.value, timeline.flame));
+  const rollProgress = useDerivedValue(() =>
+    inOutEase(stageProgress(elapsed.value, timeline.count))
+  );
+  const burst = useDerivedValue(() => stageProgress(elapsed.value, timeline.burst));
+  const countScale = useDerivedValue(() =>
+    interpolate(burst.value, [0, 0.17, 0.5, 1], [1, 1.09, 0.99, 1])
+  );
+  const dance = useDerivedValue(() => stageProgress(elapsed.value, timeline.tunas));
+  const calendarProgress = useDerivedValue(() =>
+    stageProgress(elapsed.value, timeline.calendar)
+  );
+  const flightWindow = useMemo(() => getEmberFlight(timeline), [timeline]);
+  const flight = useDerivedValue(() => stageProgress(elapsed.value, flightWindow));
+  const ctaAnimatedStyle = useAnimatedStyle(() => {
+    const p = canAnimate ? outEase(stageProgress(elapsed.value, timeline.cta)) : 1;
     return {
-      opacity: flameOpacity.value,
-      transform: [
-        {
-          translateX:
-            center * (badgeRight + (badgeSize - stageSize - (isMilestone ? 48 : 24)) / 2),
-        },
-        {
-          translateY:
-            center * (badgeBottom + (badgeSize - stageSize - (isMilestone ? 20 : 8)) / 2),
-        },
-        { scale: flameScale.value * (1 + center * 0.6) },
-        { rotate: `${flameRotate.value}deg` },
-      ],
+      opacity: p,
+      pointerEvents: p < 0.1 ? ("none" as const) : ("auto" as const),
+      transform: [{ translateY: 12 * (1 - p) }],
     };
   });
-
-  const haloAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.9 + haloProgress.value * (isMilestone ? 0.22 : 0.16) }],
-    opacity: 0.35 + haloProgress.value * 0.65,
-  }));
-
-  const ctaAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: canAnimate ? ctaProgress.value : 1,
-    pointerEvents:
-      canAnimate && ctaProgress.value < 0.1 ? ("none" as const) : ("auto" as const),
-    transform: [{ translateY: canAnimate ? (1 - ctaProgress.value) * 12 : 0 }],
-  }));
+  const calendarStyle = useAnimatedStyle(() => {
+    const p = canAnimate ? outEase(Math.min(1, calendarProgress.value * 2.5)) : 1;
+    return { opacity: p, transform: [{ translateY: 14 * (1 - p) }] };
+  });
+  const numberStyle = useAnimatedStyle(() => {
+    const p = canAnimate ? outEase(Math.min(1, ignition.value * 1.75)) : 1;
+    return { opacity: p, transform: [{ translateY: 10 * (1 - p) }] };
+  });
+  const isCompact = width < 360 || height < 680 || fontScale > 1.15;
+  const mascotSize = isMilestone ? (isCompact ? 148 : 192) : isCompact ? 106 : 132;
 
   const weekDays = useMemo(
     () =>
@@ -942,17 +631,15 @@ export const StreakCelebration: React.FC = React.memo(() => {
   }, [stageKey, snapSettled]);
 
   const handleClose = useCallback(() => {
-    clearSettleTimer();
     setPayload(null);
-  }, [clearSettleTimer]);
+  }, []);
 
   const handleViewStreak = useCallback(() => {
-    clearSettleTimer();
     setPayload(null);
     if (pathname !== "/streak" && pathname !== "/(app)/streak") {
       router.push("/(app)/streak");
     }
-  }, [clearSettleTimer, pathname, router]);
+  }, [pathname, router]);
 
   const formatDaysLabel = useCallback(
     (count: number) => t("streak.popup.days", { count: formatNumber(count, language) }),
@@ -963,21 +650,14 @@ export const StreakCelebration: React.FC = React.memo(() => {
     return null;
   }
 
-  const flameAccent = isDark ? "#F6C86E" : "#C77700";
-  const flameBorder = isDark ? "#5C441D" : "#EED097";
   const pose: MascotPose = payload.milestone?.pose ?? "celebrate";
-
-  const sparkAngles = isMilestone ? MILESTONE_SPARK_ANGLES : DAILY_SPARK_ANGLES;
   const milestoneTitle = payload.milestone
     ? language === "en"
       ? payload.milestone.titleEn
       : payload.milestone.titleId
     : "";
 
-  const isMilestoneOnly = payload.kind === "milestone" && payload.milestone !== null;
-  const titleText = isMilestoneOnly
-    ? t("streak.milestones.bannerTitle")
-    : t("streak.popup.title");
+  const titleText = milestoneTitle || t("streak.popup.title");
   const daysText = formatDaysLabel(displayStreakCount);
   const motivationText = isMilestone
     ? t("streak.popup.milestoneMotivation")
@@ -1022,9 +702,9 @@ export const StreakCelebration: React.FC = React.memo(() => {
     }
   };
 
-  const countFontSize = isMilestone ? (isCompact ? 38 : 48) : isCompact ? 28 : 34;
-  const countLineHeight = isMilestone ? (isCompact ? 44 : 54) : isCompact ? 34 : 40;
-
+  const countFontSize = isMilestone ? (isCompact ? 40 : 52) : isCompact ? 32 : 40;
+  const countLineHeight = Math.ceil(countFontSize * 1.15);
+  const todayActive = weekDays[6].kind === "active";
   const stageElement = (
     <View
       key={stageKey}
@@ -1033,148 +713,68 @@ export const StreakCelebration: React.FC = React.memo(() => {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={{
-        width: stageSize + (isMilestone ? 48 : 24),
-        height: stageSize + (isMilestone ? 20 : 8),
+        width: mascotSize,
+        height: mascotSize,
         alignItems: "center",
         justifyContent: "center",
-        marginBottom: isMilestone ? (isCompact ? 14 : 20) : isCompact ? 8 : 12,
       }}
     >
-      {/* Ambient warm amber halo ring */}
-      <Animated.View
-        style={[
-          {
-            position: "absolute",
-            width: stageSize,
-            height: stageSize,
-            borderRadius: stageSize / 2,
-            backgroundColor: colors.warnSoft,
-            borderWidth: isMilestone ? 2 : 1.5,
-            borderColor: flameBorder,
-          },
-          haloAnimatedStyle,
-        ]}
-      />
-
-      {/* One-shot radial burst sparks (Active mode + motion allowed only) */}
-      {canAnimate &&
-        sparkAngles.map((angle, idx) => (
-          <SparkDot
-            key={angle}
-            angleDeg={angle}
-            distance={
-              stageSize * (isMilestone ? 0.62 : 0.56) +
-              (idx % 2 === 0 ? (isMilestone ? 14 : 8) : 2)
-            }
-            size={idx % 2 === 0 ? (isMilestone ? 9 : 7) : isMilestone ? 6 : 5}
-            color={idx % 3 === 0 ? colors.primary : flameAccent}
-            progress={sparkProgress}
-          />
-        ))}
-
-      {tunasMode === "off" ? (
-        <Animated.View style={flameAnimatedStyle}>
-          <LineIcon
-            name="flame"
-            size={isMilestone ? (isCompact ? 46 : 56) : isCompact ? 36 : 42}
-            color={flameAccent}
-            strokeWidth={2.1}
-          />
-        </Animated.View>
+      {canAnimate || tunasMode === "off" ? (
+        <StreakFlame
+          size={mascotSize}
+          ignition={ignition}
+          burst={burst}
+          dance={dance}
+          revealTunas={showTunasComponent}
+          milestone={isMilestone}
+        />
+      ) : null}
+      {showTunasComponent ? (
+        <StreakTunas
+          size={mascotSize}
+          pose={pose}
+          progress={dance}
+          days={displayStreakCount}
+        />
       ) : (
-        <>
-          {showTunasComponent ? (
-            <StreakTunas
-              size={mascotSize}
-              pose={pose}
-              progress={dance}
-              days={displayStreakCount}
-            />
-          ) : (
-            <Mascot pose={pose} size={mascotSize} globalOverlay />
-          )}
-
-          {/* Igniting flame badge paired with Tunas */}
-          <Animated.View
-            style={[
-              {
-                position: "absolute",
-                right: badgeRight,
-                bottom: badgeBottom,
-                width: badgeSize,
-                height: badgeSize,
-                borderRadius: 24,
-                backgroundColor: colors.card,
-                borderWidth: 1.5,
-                borderColor: flameBorder,
-                alignItems: "center",
-                justifyContent: "center",
-                boxShadow: colors.floatShadow,
-              } as ViewStyle,
-              flameAnimatedStyle,
-            ]}
-          >
-            <View
-              style={{
-                width: isMilestone ? (isCompact ? 32 : 38) : isCompact ? 26 : 30,
-                height: isMilestone ? (isCompact ? 32 : 38) : isCompact ? 26 : 30,
-                borderRadius: 19,
-                backgroundColor: colors.warnSoft,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <LineIcon
-                name="flame"
-                size={isMilestone ? (isCompact ? 19 : 22) : isCompact ? 16 : 18}
-                color={flameAccent}
-                strokeWidth={2.15}
-              />
-            </View>
-          </Animated.View>
-        </>
+        tunasMode !== "off" && <Mascot pose={pose} size={mascotSize} globalOverlay />
       )}
     </View>
   );
 
   const weeklyCalendarElement = (
-    <View
-      className={
-        isMilestone
-          ? "w-full rounded-[20px] bg-card border border-line px-3 py-3 mt-4"
-          : "w-full rounded-[16px] bg-card-2 border border-line px-2.5 py-2.5 mt-3.5"
-      }
+    <Animated.View
+      style={[{ width: "100%", marginTop: isMilestone ? 24 : 16 }, calendarStyle]}
+      onLayout={({ nativeEvent: { layout } }) => {
+        target.value = {
+          x: (layout.width * 3) / 7,
+          y: layout.y + layout.height - (isCompact ? 13 : 15),
+        };
+      }}
     >
-      <AppText
-        weight="semibold"
-        className="text-[11px] uppercase tracking-wider text-muted text-center mb-2"
-      >
+      <AppText weight="semibold" className="text-xs text-muted text-center mb-3">
         {weekTitle}
       </AppText>
-      <View className={isCompact ? "flex-row gap-1" : "flex-row gap-1.5"}>
-        {weekDays.map((day, idx) => (
+      <View className="flex-row">
+        {weekDays.map((day) => (
           <WeekDayTile
             key={day.dateKey}
             day={day}
-            index={idx}
             calendarProgress={calendarProgress}
             calendarStart={timeline.calendar.start}
             calendarTotalDuration={timeline.calendar.duration}
             itemDuration={timeline.calendar.itemDurationMs}
             animate={canAnimate && !isSettled}
             isCompact={isCompact}
-            isMilestone={isMilestone}
             weekdayLabel={t(WEEKDAY_KEYS[day.isoWeekday])}
             statusLabel={statusLabelForKind(day.kind)}
             todayTag={todayTag}
-            isDark={isDark}
             colors={colors}
           />
         ))}
       </View>
-    </View>
+    </Animated.View>
   );
-
   const actionsElement = (
     <Animated.View style={[ctaAnimatedStyle, { width: "100%" }]}>
       <View
@@ -1287,88 +887,43 @@ export const StreakCelebration: React.FC = React.memo(() => {
     </View>
   );
 
-  const milestoneCard = payload.milestone && (
-    <View
-      className="w-full rounded-[20px] border px-4 py-3 mt-4 flex-row items-start gap-3"
-      style={{
-        backgroundColor: colors.selected,
-        borderColor: colors.selectedLine,
-      }}
-    >
-      <View
-        accessible={false}
-        className="w-9 h-9 rounded-full items-center justify-center flex-shrink-0 mt-0.5"
-        style={{ backgroundColor: colors.card }}
+  const celebration = (
+    <View className="w-full max-w-[420px] items-center">
+      {stageElement}
+      <Animated.View
+        style={[{ width: "100%", alignItems: "center", marginTop: 6 }, numberStyle]}
       >
-        <LineIcon name="crown" size={18} color={colors.primaryText} strokeWidth={2} />
-      </View>
-      <View className="flex-1 min-w-0">
-        <AppText
-          weight="bold"
-          className="text-[11px] uppercase tracking-wider text-primary-text"
-        >
-          {t("streak.milestones.bannerTitle")}
-        </AppText>
-        <AppText weight="semibold" className="text-[14px] leading-5 text-ink mt-0.5">
-          {t("streak.milestones.bannerBody", {
-            title: milestoneTitle,
-            days: formatNumber(payload.milestone.days, language),
-          })}
-        </AppText>
-      </View>
-    </View>
-  );
-
-  const bodyCopy = (
-    <View className="items-center w-full" accessibilityLiveRegion="polite">
-      <View
-        className="flex-row items-center gap-1.5 rounded-full px-3 py-1 mb-2"
-        style={{
-          maxWidth: "100%",
-          backgroundColor: colors.warnSoft,
-          borderWidth: 1,
-          borderColor: flameBorder,
-        }}
-      >
-        <LineIcon name="flame" size={13} color={flameAccent} strokeWidth={2.1} />
+        <RollingStreakCount
+          previousCount={rollStartCount}
+          targetCount={displayStreakCount}
+          shouldRoll={canRollCount && canAnimate && !isSettled}
+          labelForCount={formatDaysLabel}
+          rollProgress={rollProgress}
+          countScale={countScale}
+          textClassName="text-center"
+          fontSize={countFontSize}
+          lineHeight={countLineHeight}
+          letterSpacing={-1}
+          color={colors.primaryText}
+        />
         <AppText
           weight="bold"
           accessibilityRole="header"
-          className="text-[12px] text-center"
-          style={{ color: colors.warn, letterSpacing: 0.2, flexShrink: 1 }}
+          className="text-lg text-ink text-center mt-1"
         >
           {titleText}
         </AppText>
-      </View>
-
-      <RollingStreakCount
-        previousCount={rollStartCount}
-        targetCount={displayStreakCount}
-        shouldRoll={canRollCount && canAnimate && !isSettled}
-        labelForCount={formatDaysLabel}
-        rollProgress={rollProgress}
-        countScale={countScale}
-        textClassName="text-ink text-center"
-        fontSize={countFontSize}
-        lineHeight={countLineHeight}
-        letterSpacing={isMilestone ? -1.1 : -0.8}
-        color={colors.ink}
-      />
-
-      <Animated.View style={[ctaAnimatedStyle, { width: "100%" }]}>
-        <AppText
-          weight="medium"
-          className={
-            isMilestone
-              ? "text-[15px] leading-[22px] text-muted text-center mt-2 px-2"
-              : "text-[13.5px] leading-5 text-muted text-center mt-1 px-1"
-          }
-        >
+      </Animated.View>
+      {weeklyCalendarElement}
+      <Animated.View style={[{ width: "100%", marginTop: 16 }, ctaAnimatedStyle]}>
+        <AppText weight="medium" className="text-sm text-muted text-center">
           {motivationText}
         </AppText>
       </Animated.View>
-
-      {isMilestone && milestoneCard}
+      {actionsElement}
+      {canAnimate && todayActive && (
+        <StreakEmber size={mascotSize} flight={flight} target={target} />
+      )}
     </View>
   );
 
@@ -1404,12 +959,7 @@ export const StreakCelebration: React.FC = React.memo(() => {
             paddingBottom: Math.max(insets.bottom, 20) + 12,
           }}
         >
-          <View className="w-full max-w-[420px] items-center">
-            {stageElement}
-            {bodyCopy}
-            {weeklyCalendarElement}
-            {actionsElement}
-          </View>
+          {celebration}
         </ScrollView>
       </ModalSheet>
     );
@@ -1439,10 +989,7 @@ export const StreakCelebration: React.FC = React.memo(() => {
           alignItems: "center",
         }}
       >
-        {stageElement}
-        {bodyCopy}
-        {weeklyCalendarElement}
-        {actionsElement}
+        {celebration}
       </ScrollView>
     </ModalSheet>
   );
