@@ -4,12 +4,13 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { AppText } from "@/components/ui";
 import { AppButton } from "@/components/ui/AppButton";
-import { Mascot } from "@/components/ui/Mascot";
+import { Mascot, useTunasMode } from "@/components/ui/Mascot";
 import { useTranslation } from "@/lib/i18n";
 
 export default function CheckoutReturn() {
   const router = useRouter();
   const { t } = useTranslation();
+  const tunasMode = useTunasMode();
   const { checkout, session_id } = useLocalSearchParams<{ checkout?: string; session_id?: string }>();
   const [openFailed, setOpenFailed] = useState(false);
   const paid = checkout === "success" && typeof session_id === "string" &&
@@ -25,9 +26,20 @@ export default function CheckoutReturn() {
   return (
     <ScreenWrapper maxWidth="narrow">
       <View style={{ gap: 16, padding: 24 }}>
-        <View style={{ alignItems: "center", paddingBottom: 4 }}>
-          <Mascot pose={paid ? "celebrate" : "wave"} size={paid ? 88 : 76} />
-        </View>
+        {tunasMode !== "off" && (
+          <View style={{ alignItems: "center", paddingBottom: 4 }}>
+            <Mascot
+              pose={paid ? "heart" : "wave"}
+              size={paid ? 80 : 76}
+              bubbleText={
+                paid
+                  ? t("tunas.bubble.checkoutPending")
+                  : t("tunas.bubble.checkoutClosed")
+              }
+              touchFeedback
+            />
+          </View>
+        )}
         <AppText weight="bold" className="text-ink" style={{ fontSize: 24, textAlign: "center" }}>
           {t(paid ? "checkout.paidTitle" : "checkout.cancelledTitle")}
         </AppText>

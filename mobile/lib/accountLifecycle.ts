@@ -36,6 +36,8 @@ export async function activateAccount(email?: string) {
 
   require("./api/subscriptionApi").resetSubscriptionCache();
   require("./api/mealPlannerApi").resetMealPlanCache();
+  require("./tunasState").resetTunasSessionState();
+  require("../hooks/useStreakQuery").resetStreakReminderCache();
 
   const hydrationTasks: Array<Promise<unknown>> = [
     useOnboardingStore.getState().initializePersonalization(),
@@ -47,7 +49,8 @@ export async function activateAccount(email?: string) {
     hydrationTasks.push(
       useReminderStore.getState().hydrateForAccount(),
       useFavoritesStore.getState().hydrateForAccount(),
-      useCookingTimerStore.getState().hydrate()
+      useCookingTimerStore.getState().hydrate(),
+      require("./tunasState").hydrateTunasCelebrations()
     );
   } else {
     hydrationTasks.push(useReminderStore.getState().resetForLogout());

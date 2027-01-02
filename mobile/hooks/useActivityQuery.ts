@@ -20,6 +20,7 @@ export { useActivityIdentity };
 
 export const ACTIVITY_QUERY_KEY = ["activity", "stats"];
 export const WEEKLY_SUMMARY_QUERY_KEY = ["analytics", "weekly-summary"];
+export const STREAK_QUERY_KEY = ["streak"];
 export const WEEKLY_SUMMARY_STALE_TIME_MS = 45_000;
 
 export const activityQueryKey = (account: string, date: string) => [
@@ -67,15 +68,18 @@ export function attachActivitySyncBridge(client: QueryClient): () => void {
       );
       if (meta?.affectsWeeklySummary !== false) {
         void client.invalidateQueries({ queryKey: WEEKLY_SUMMARY_QUERY_KEY });
+        void client.invalidateQueries({ queryKey: STREAK_QUERY_KEY });
       }
     });
     const unsubJournal = subscribeJournalServerSync(() => {
       void client.invalidateQueries({ queryKey: WEEKLY_SUMMARY_QUERY_KEY });
+      void client.invalidateQueries({ queryKey: STREAK_QUERY_KEY });
     });
     const unsubBg = subscribeBackgroundSyncRefresh(() => {
       focusManager.setFocused(true);
       void client.invalidateQueries({ queryKey: ACTIVITY_QUERY_KEY });
       void client.invalidateQueries({ queryKey: WEEKLY_SUMMARY_QUERY_KEY });
+      void client.invalidateQueries({ queryKey: STREAK_QUERY_KEY });
     });
     entry = {
       refCount: 0,
@@ -146,17 +150,43 @@ export function useWeeklySummary() {
   });
 }
 
-export function useAddWaterMutation() {
+export interface WaterConfirmedPayload {
+  previousGlasses: number | null;
+  nextStats: ActivityStats;
+  account: string;
+  date: string;
+}
+
+export function useAddWaterMutation(options?: {
+  onWaterConfirmed?: (payload: WaterConfirmedPayload) => void;
+}) {
   const { account, date } = useActivityIdentity();
   const client = useQueryClient();
+  const onWaterConfirmedRef = useRef(options?.onWaterConfirmed);
+  onWaterConfirmedRef.current = options?.onWaterConfirmed;
+
   const mutation = useMutation({
-    mutationFn: (input: { account: string; date: string; glasses: number }) =>
-      activityApi.addWater(input.account, input.date, input.glasses),
-    onSuccess: (stats, input) => {
+    mutationFn: async (input: { account: string; date: string; glasses: number }) => {
+      const previous = client.getQueryData<ActivityStats>(
+        activityQueryKey(input.account, input.date)
+      );
+      const previousGlasses =
+        previous && Number.isFinite(previous.waterGlasses) ? previous.waterGlasses : null;
+      const stats = await activityApi.addWater(input.account, input.date, input.glasses);
+      return { stats, previousGlasses };
+    },
+    onSuccess: ({ stats, previousGlasses }, input) => {
       client.setQueryData<ActivityStats>(activityQueryKey(input.account, input.date), (previous) =>
         previous && previous.steps > stats.steps ? withSteps(stats, previous.steps) : stats
       );
       void client.invalidateQueries({ queryKey: WEEKLY_SUMMARY_QUERY_KEY });
+      void client.invalidateQueries({ queryKey: STREAK_QUERY_KEY });
+      onWaterConfirmedRef.current?.({
+        previousGlasses,
+        nextStats: stats,
+        account: input.account,
+        date: input.date,
+      });
     },
   });
   return {

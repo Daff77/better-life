@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Linking, Platform, ScrollView, View } from "react-native";
-import { Mascot } from "@/components/ui/Mascot";
+import { Mascot, useTunasMode } from "@/components/ui/Mascot";
+import { useStepCelebration } from "@/hooks/useStepCelebration";
 import { useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
@@ -15,7 +16,7 @@ import {
   StatusPill,
   Surface,
 } from "@/components/ui";
-import { useActivityStats } from "@/hooks/useActivityQuery";
+import { useActivityIdentity, useActivityStats } from "@/hooks/useActivityQuery";
 import { TrackingStatus, useStepTrackerStore } from "@/stores/useStepTrackerStore";
 import { formatNumber, useTranslation, type TranslationKey } from "@/lib/i18n";
 import { useTheme } from "@/components/ThemeProvider";
@@ -51,11 +52,25 @@ export default function StepsScreen() {
   const { t, language } = useTranslation();
   const { colors } = useTheme();
   const activity = useActivityStats();
+  const { account, date } = useActivityIdentity();
   const { status, enabled, historyAvailable, error, requestTracking, stopTracking } =
     useStepTrackerStore();
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const tunasMode = useTunasMode();
   const steps = activity.data?.steps ?? 0;
   const goal = activity.data?.stepGoal ?? 6000;
+  const stepCelebrationKey = useStepCelebration(steps, goal, activity.isSuccess);
+  const reachedGoal = goal > 0 && steps >= goal;
+  const stepsBubbleText = reachedGoal
+    ? t("tunas.bubble.stepsReached", {
+        steps: formatNumber(steps, language),
+        goal: formatNumber(goal, language),
+      })
+    : t("tunas.bubble.stepsProgress", {
+        steps: formatNumber(steps, language),
+        goal: formatNumber(goal, language),
+        remaining: formatNumber(Math.max(0, goal - steps), language),
+      });
   const busy = status === "checking";
   const unsupported =
     (status === "unavailable" && Platform.OS !== "android") ||
@@ -171,8 +186,28 @@ export default function StepsScreen() {
                 {busy ? t("steps.checkingPerms") : description}
               </AppText>
             </View>
-            <Mascot pose={goal > 0 && steps >= goal ? "reach" : "runner"} size={80} />
+            <Mascot
+              key={stepCelebrationKey ?? `${account}:${date}:${goal}`}
+              pose={reachedGoal ? "reach" : "runner"}
+              size={80}
+              motion={stepCelebrationKey ? "celebrate" : undefined}
+              bubbleText={activity.isSuccess ? stepsBubbleText : undefined}
+              bubbleAlign="right"
+              touchFeedback
+            />
           </View>
+          {stepCelebrationKey && tunasMode === "active" && (
+            <AppText
+              accessibilityLiveRegion="polite"
+              weight="semibold"
+              className="text-[12.5px] text-primary-text"
+            >
+              {t("home.stepsGoalCelebration", {
+                steps: formatNumber(steps, language),
+                goal: formatNumber(goal, language),
+              })}
+            </AppText>
+          )}
           {!unsupported && !active && (
             <Button
               title={

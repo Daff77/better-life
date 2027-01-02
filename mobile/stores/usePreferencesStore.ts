@@ -3,6 +3,8 @@ import { getStorageItem, setStorageItem } from "@/lib/journalStorage";
 import {
   AppLanguage,
   AppLanguageSchema,
+  TunasMode,
+  TunasModeSchema,
   UserPreferences,
   UserPreferencesSchema,
 } from "@/lib/schemas";
@@ -14,6 +16,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   theme: "system",
   unitSystem: "metric",
   language: "id",
+  tunasMode: "active",
 };
 
 function readInitialPreferencesSync(): UserPreferences {
@@ -58,6 +61,7 @@ interface PreferencesState {
   setTheme: (theme: UserPreferences["theme"]) => void;
   setUnitSystem: (unit: UserPreferences["unitSystem"]) => void;
   setLanguage: (language: AppLanguage) => void;
+  setTunasMode: (mode: TunasMode) => void;
   updatePreferences: (data: Partial<UserPreferences>) => void;
 }
 
@@ -136,6 +140,19 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     if (prevLang !== parsedLang.data) {
       syncNotificationsWithLanguage();
     }
+  },
+
+  setTunasMode: (mode) => {
+    const parsedMode = TunasModeSchema.safeParse(mode);
+    if (!parsedMode.success) return;
+    set((state) => {
+      const updated: UserPreferences = {
+        ...state.preferences,
+        tunasMode: parsedMode.data,
+      };
+      void persistPreferences(updated);
+      return { preferences: updated, isHydrated: true };
+    });
   },
 
   updatePreferences: (data) => {

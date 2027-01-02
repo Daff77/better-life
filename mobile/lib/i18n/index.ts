@@ -5,6 +5,7 @@ import { cookingId, cookingEn } from "./slices/cooking";
 import { communityId, communityEn } from "./slices/community";
 import { mainScreensId, mainScreensEn } from "./slices/mainScreens";
 import { secondaryScreensId, secondaryScreensEn } from "./slices/secondaryScreens";
+import { streakId, streakEn } from "./slices/streak";
 import type { AppLanguage, TranslationParams } from "./types";
 
 const idDict = {
@@ -13,6 +14,7 @@ const idDict = {
   ...communityId,
   ...mainScreensId,
   ...secondaryScreensId,
+  ...streakId,
 } as const;
 
 export type TranslationKey = keyof typeof idDict;
@@ -23,6 +25,7 @@ const enDict: Record<TranslationKey, string> = {
   ...communityEn,
   ...mainScreensEn,
   ...secondaryScreensEn,
+  ...streakEn,
 };
 
 export const TRANSLATIONS: Record<AppLanguage, Record<TranslationKey, string>> = {

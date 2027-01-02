@@ -13,6 +13,7 @@ import {
   Surface,
 } from "@/components/ui";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { usePreferencesStore } from "@/stores/usePreferencesStore";
 import { useTranslation } from "@/lib/i18n";
 import { useTheme } from "@/components/ThemeProvider";
 
@@ -20,6 +21,8 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { language, setLanguage, t } = useTranslation();
   const { preference, isDark, colors, setTheme } = useTheme();
+  const tunasMode = usePreferencesStore((state) => state.preferences.tunasMode ?? "active");
+  const setTunasMode = usePreferencesStore((state) => state.setTunasMode);
   const logout = useAuthStore((state) => state.logout);
   const isModerator = useAuthStore((state) => Boolean(state.user?.isModerator));
 
@@ -77,6 +80,26 @@ export default function SettingsScreen() {
                 options={[
                   { value: "id", label: t("settings.languageId") },
                   { value: "en", label: t("settings.languageEn") },
+                ]}
+              />
+
+              <View className="h-px bg-line my-3.5" />
+
+              <View className="flex-row items-center gap-3 pb-2.5">
+                <RowIcon icon="sparkle" tone="mint" />
+                <AppText weight="semibold" className="text-[14.5px] text-ink flex-1">
+                  {t("settings.tunas")}
+                </AppText>
+              </View>
+              <Segmented
+                stretch
+                value={tunasMode}
+                onChange={setTunasMode}
+                accessibilityLabel={t("settings.tunas")}
+                options={[
+                  { value: "active", label: t("settings.tunasActive") },
+                  { value: "quiet", label: t("settings.tunasQuiet") },
+                  { value: "off", label: t("settings.tunasOff") },
                 ]}
               />
             </Surface>

@@ -19,6 +19,8 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 import { useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { streakQueryKey } from "@/hooks/useStreakQuery";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import {
   AppText,
@@ -42,7 +44,9 @@ import {
   RowIcon,
 } from "@/components/ui";
 import { useAuthStore } from "@/stores/useAuthStore";
-import { Mascot } from "@/components/ui/Mascot";
+import { Mascot, useTunasMode } from "@/components/ui/Mascot";
+import { HomeWaveMascot } from "@/components/dashboard/HomeWaveMascot";
+import { HomeStreakBadge } from "@/components/dashboard/HomeStreakBadge";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import {
@@ -138,7 +142,10 @@ export default function HomeScreen() {
   const personalization = useOnboardingStore((state) => state.personalization);
   const isPremium = useSubscriptionStore((state) => state.isPremium);
 
-  const { date: todayDate } = useActivityIdentity();
+  const { account, date: todayDate } = useActivityIdentity();
+  const queryClient = useQueryClient();
+  const tunasMode = useTunasMode();
+  const showHeaderMascot = tunasMode !== "off" && width >= 384 && fontScale < 1.25;
   const reduceMotion = Boolean(useReducedMotion());
   const journals = useJournalStore((state) => state.journals);
   const activeDate = useJournalStore((state) => state.activeDate);
@@ -158,6 +165,7 @@ export default function HomeScreen() {
   const undoLastAction = useJournalStore((state) => state.undoLastAction);
   const dismissUndo = useJournalStore((state) => state.dismissUndo);
   const todayJournal = journals[selectedDate];
+  const journalReady = isHydrated && Boolean(todayJournal || loadedDates[selectedDate]);
   const aggregates = useMemo(
     () => computeJournalAggregates(todayJournal, personalization.targetCalories),
     [todayJournal, personalization.targetCalories]
@@ -197,13 +205,14 @@ export default function HomeScreen() {
     try {
       await Promise.all([
         refetchWeeklySummary(),
+        queryClient.invalidateQueries({ queryKey: streakQueryKey(account, todayDate) }),
         refetchRecipes(),
         loadJournalDate(selectedDate),
       ]);
     } finally {
       setIsRefreshingHome(false);
     }
-  }, [refetchWeeklySummary, refetchRecipes, loadJournalDate, selectedDate]);
+  }, [refetchWeeklySummary, refetchRecipes, loadJournalDate, selectedDate, queryClient, account, todayDate]);
 
   useEffect(() => {
     if (isHydrated && !journals[selectedDate] && !loadedDates[selectedDate]) {
@@ -444,20 +453,25 @@ export default function HomeScreen() {
   /* ---------------------------------------------------------------- Head */
   const head = (
     <View className="mb-4">
+      <View className="flex-row items-center justify-between gap-3 mb-2">
+        <AppText weight="medium" className="flex-1 text-[13px] text-muted capitalize">
+          {formattedToday}
+        </AppText>
+        <HomeStreakBadge />
+      </View>
       <View className="flex-row items-center justify-between gap-3 mb-4">
-        <View className="min-w-0 flex-1">
-          <AppText weight="medium" className="text-[12.5px] text-muted capitalize mb-0.5">
-            {formattedToday}
-          </AppText>
-          <AppText
-            weight="semibold"
-            numberOfLines={1}
-            className="text-[25px] sm:text-[30px] text-ink"
-            style={{ letterSpacing: -0.6, lineHeight: 31 }}
-            accessibilityRole="header"
-          >
-            {t("home.today")}
-          </AppText>
+        <View className="flex-row items-center gap-2.5 min-w-0 flex-1">
+          {showHeaderMascot && isViewingToday && journalReady && !storageError && <HomeWaveMascot entryCount={aggregates.entryCount} />}
+          <View className="min-w-0 flex-1">
+            <AppText
+              weight="semibold"
+              className="text-[25px] sm:text-[30px] text-ink"
+              style={{ letterSpacing: -0.6, lineHeight: 31 }}
+              accessibilityRole="header"
+            >
+              {t("home.today")}
+            </AppText>
+          </View>
         </View>
 
         <View className="flex-row items-center gap-2">
@@ -955,14 +969,31 @@ export default function HomeScreen() {
           </MealPressable>
         </View>
 
-        {allEntries.length === 0 && (
-          <View className="mt-4 items-center py-3 px-2 gap-1.5">
-            <Mascot pose="bowl" size={60} />
+        {!storageError && !journalReady && (
+          <AppText accessibilityLiveRegion="polite" className="text-muted text-center mt-4">
+            {t("home.reloadingJournal")}
+          </AppText>
+        )}
+        {!storageError && journalReady && allEntries.length === 0 && (
+          <View className="mt-4 items-center py-3 px-2 gap-2">
+            <Mascot
+              pose="bowl"
+              size={64}
+              motion="empty"
+              touchFeedback
+              bubbleText={t("home.tunasBowlBubble")}
+            />
             <AppText weight="medium" className="text-[12.5px] text-muted text-center">
               {isViewingToday
                 ? t("home.journalEmptyToday")
                 : t("home.journalEmptyDate", { date: selectedDateLabel })}
             </AppText>
+            <PillButton
+              label={t("home.logMealBtn")}
+              size="sm"
+              variant="primary"
+              onPress={() => router.push("/(app)/(tabs)/meals")}
+            />
           </View>
         )}
 
@@ -1102,14 +1133,20 @@ export default function HomeScreen() {
                 </AppText>
               </AppText>
             </View>
-            <View className="flex-1 min-w-[110px] bg-card-2 border border-line rounded-[15px] p-3">
+            <PressableScale
+              onPress={() => router.push("/(app)/streak")}
+              pressedScale={0.97}
+              className="flex-1 min-w-[110px] bg-card-2 border border-line rounded-[15px] p-3"
+              accessibilityRole="button"
+              accessibilityLabel={`${t("home.loggingStreak")}: ${t("home.streakDays", { count: weeklyDigest.currentStreakDays })}. ${t("streak.home.viewFullStreak")}`}
+            >
               <AppText weight="medium" className="text-[11px] text-muted">
                 {t("home.loggingStreak")}
               </AppText>
               <AppText weight="bold" className="text-[17px] text-ink mt-0.5" style={tnum}>
                 {t("home.streakDays", { count: weeklyDigest.currentStreakDays })}
               </AppText>
-            </View>
+            </PressableScale>
           </View>
         )}
       </Surface>

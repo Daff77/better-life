@@ -26,7 +26,7 @@ export type CustomTimeTarget =
   | { kind: "meal"; id: MealReminderSlot["id"]; label: string; time: string }
   | {
       kind: "other";
-      key: "morningWaterTime" | "eveningJournalTime" | "weeklyWeightTime";
+      key: "morningWaterTime" | "eveningJournalTime" | "weeklyWeightTime" | "streakReminderTime";
       label: string;
       time: string;
     };
@@ -80,6 +80,8 @@ export const DEFAULT_REMINDER_SNAPSHOT: ReminderSettingsSnapshot = {
   weeklyWeightEnabled: true,
   weeklyWeightTime: "07:00",
   cookingTimerAlertEnabled: true,
+  streakReminderEnabled: false,
+  streakReminderTime: "20:00",
 };
 
 const REMINDER_STORAGE_PREFIX = "betterlife_reminders_v1";
@@ -196,6 +198,13 @@ export function sanitizeSnapshot(input: Partial<ReminderSettingsSnapshot>): Remi
       typeof input.cookingTimerAlertEnabled === "boolean"
         ? input.cookingTimerAlertEnabled
         : DEFAULT_REMINDER_SNAPSHOT.cookingTimerAlertEnabled,
+    streakReminderEnabled:
+      typeof input.streakReminderEnabled === "boolean"
+        ? input.streakReminderEnabled
+        : DEFAULT_REMINDER_SNAPSHOT.streakReminderEnabled,
+    streakReminderTime: isValidHHMM(input.streakReminderTime)
+      ? input.streakReminderTime
+      : DEFAULT_REMINDER_SNAPSHOT.streakReminderTime,
     updatedAt: typeof input.updatedAt === "string" ? input.updatedAt : new Date().toISOString(),
   };
 }
@@ -215,6 +224,8 @@ function extractSnapshot(state: ReminderState): ReminderSettingsSnapshot {
     weeklyWeightEnabled: state.weeklyWeightEnabled,
     weeklyWeightTime: state.weeklyWeightTime,
     cookingTimerAlertEnabled: state.cookingTimerAlertEnabled,
+    streakReminderEnabled: state.streakReminderEnabled,
+    streakReminderTime: state.streakReminderTime,
     updatedAt: state.updatedAt,
   };
 }
@@ -293,12 +304,13 @@ interface ReminderState extends ReminderSettingsSnapshot {
   toggleMealSlot: (id: MealReminderSlot["id"]) => void;
   setMealSlotTime: (id: MealReminderSlot["id"], time: string) => void;
   setOtherReminderTime: (
-    key: "morningWaterTime" | "eveningJournalTime" | "weeklyWeightTime",
+    key: "morningWaterTime" | "eveningJournalTime" | "weeklyWeightTime" | "streakReminderTime",
     time: string
   ) => void;
   setEveningJournalEnabled: (enabled: boolean) => void;
   setWeeklyWeightEnabled: (enabled: boolean) => void;
   setCookingTimerAlertEnabled: (enabled: boolean) => void;
+  setStreakReminderEnabled: (enabled: boolean) => void;
 }
 
 export const useReminderStore = create<ReminderState>((set, get) => {
@@ -413,6 +425,12 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       } catch {
         // non-fatal
       }
+      try {
+        const { triggerStreakReminderReconcile } = require("@/hooks/useStreakQuery") as typeof import("@/hooks/useStreakQuery");
+        void triggerStreakReminderReconcile();
+      } catch {
+        // non-fatal
+      }
     },
 
     resetForLogout: async () => {
@@ -519,12 +537,28 @@ export const useReminderStore = create<ReminderState>((set, get) => {
         if (key === "eveningJournalTime") {
           return { eveningJournalTime: time, eveningJournalEnabled: true };
         }
+        if (key === "streakReminderTime") {
+          return { streakReminderTime: time, streakReminderEnabled: true };
+        }
         return { weeklyWeightTime: time, weeklyWeightEnabled: true };
       }),
     setEveningJournalEnabled: (enabled) =>
       mutateSettings(() => ({ eveningJournalEnabled: enabled })),
     setWeeklyWeightEnabled: (enabled) =>
       mutateSettings(() => ({ weeklyWeightEnabled: enabled })),
+    setStreakReminderEnabled: (enabled) => {
+      mutateSettings(() => ({ streakReminderEnabled: enabled }));
+      if (!enabled) {
+        void notificationScheduler.cancelStreakReminder();
+      } else {
+        try {
+          const { triggerStreakReminderReconcile } = require("@/hooks/useStreakQuery") as typeof import("@/hooks/useStreakQuery");
+          void triggerStreakReminderReconcile();
+        } catch {
+          // non-fatal
+        }
+      }
+    },
     setCookingTimerAlertEnabled: (enabled) => {
       mutateSettings(() => ({ cookingTimerAlertEnabled: enabled }));
       try {

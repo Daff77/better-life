@@ -6,6 +6,7 @@ import { useActivityIdentity } from "@/hooks/useActivityIdentity";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJournalStore } from "@/stores/useJournalStore";
 import { NotificationResponseEffects } from "@/components/NotificationResponseEffects";
+import { StreakCelebration } from "@/components/StreakCelebration";
 import { useTheme } from "@/components/ThemeProvider";
 
 function AuthenticatedStepTracking() {
@@ -45,6 +46,7 @@ export default function AppLayout() {
     <View className="flex-1 overflow-hidden bg-canvas" style={{ flex: 1, overflow: "hidden" }}>
       <AuthenticatedStepTracking />
       <NotificationResponseEffects />
+      <StreakCelebration />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -61,6 +63,7 @@ export default function AppLayout() {
         <Stack.Screen name="moderation" options={{ headerShown: false }} />
         <Stack.Screen name="community" options={{ headerShown: false }} />
         <Stack.Screen name="reminders" options={{ headerShown: false }} />
+        <Stack.Screen name="streak" options={{ headerShown: false }} />
         <Stack.Screen name="steps" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen name="food-preferences" options={{ headerShown: false }} />

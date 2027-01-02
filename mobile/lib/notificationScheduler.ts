@@ -49,6 +49,8 @@ export interface ReminderScheduleConfig {
   weeklyWeightEnabled: boolean;
   weeklyWeightTime: string;
   cookingTimerAlertEnabled?: boolean;
+  streakReminderEnabled?: boolean;
+  streakReminderTime?: string;
 }
 
 export type NotificationPermissionState = "granted" | "denied" | "undetermined" | "unsupported";
@@ -120,6 +122,9 @@ export function resolveNotificationTarget(data: unknown): NotificationTargetRout
   if (reminderKey === "weekly-weight-monday") {
     return { pathname: "/(app)/analytics" };
   }
+  if (reminderKey === "streak-today" || kind === "streak_reminder") {
+    return { pathname: "/(app)/streak" };
+  }
 
   return { pathname: "/(app)/reminders" };
 }
@@ -138,6 +143,13 @@ export interface NotificationAdapter {
   ) => Promise<void>;
   cancelCookingTimer?: (timerId: string) => Promise<void>;
   cancelAllCookingTimers?: () => Promise<void>;
+  scheduleStreakReminder?: (spec: {
+    title: string;
+    body: string;
+    delayMs: number;
+    date: string;
+  }) => Promise<void>;
+  cancelStreakReminder?: () => Promise<void>;
 }
 
 function parseTimeString(value: string): { hour: number; minute: number } {
@@ -309,6 +321,7 @@ let handlerConfigured = false;
 const ANDROID_CHANNEL_ID = "betterlife-reminders";
 const ANDROID_COOKING_CHANNEL_ID = "betterlife-cooking-timers";
 export const COOKING_TIMER_NOTIFICATION_PREFIX = "betterlife-cook-";
+export const STREAK_REMINDER_NOTIFICATION_ID = "betterlife-streak-today";
 const trackedReminderNotificationIds = new Set<string>();
 
 async function ensureAndroidNotificationChannel(
@@ -332,6 +345,13 @@ function isCookingTimerNotificationEntry(item: any): boolean {
   const id = typeof item?.identifier === "string" ? item.identifier : "";
   const kind = item?.content?.data?.kind;
   return id.startsWith(COOKING_TIMER_NOTIFICATION_PREFIX) || kind === "cooking_timer";
+}
+
+function isStreakReminderNotificationEntry(item: any): boolean {
+  const id = typeof item?.identifier === "string" ? item.identifier : "";
+  const kind = item?.content?.data?.kind;
+  const key = item?.content?.data?.reminderKey;
+  return id === STREAK_REMINDER_NOTIFICATION_ID || kind === "streak_reminder" || key === "streak-today";
 }
 
 function loadExpoNotifications(): any | null {
@@ -504,7 +524,12 @@ const defaultAdapter: NotificationAdapter = {
         const idsToCancel = new Set<string>(trackedReminderNotificationIds);
         if (Array.isArray(scheduled)) {
           for (const item of scheduled) {
-            if (!isCookingTimerNotificationEntry(item) && typeof item?.identifier === "string" && item.identifier) {
+            if (
+              !isCookingTimerNotificationEntry(item) &&
+              !isStreakReminderNotificationEntry(item) &&
+              typeof item?.identifier === "string" &&
+              item.identifier
+            ) {
               idsToCancel.add(item.identifier);
             }
           }
@@ -617,6 +642,16 @@ const activeCookingNotificationIds = new Map<string, string>();
 const activeCookingWebTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let cookingGlobalSeq = 0;
 const cookingTimerOpSeq = new Map<string, number>();
+let activeStreakWebTimer: ReturnType<typeof setTimeout> | null = null;
+let activeStreakNativeId: string | null = null;
+let streakReminderSeq = 0;
+
+function clearStreakWebTimer() {
+  if (activeStreakWebTimer) {
+    clearTimeout(activeStreakWebTimer);
+    activeStreakWebTimer = null;
+  }
+}
 
 export const notificationScheduler = {
   getPlatformSupport(): PlatformNotificationSupport {
@@ -847,7 +882,211 @@ export const notificationScheduler = {
     }
   },
 
+  async cancelStreakReminder(): Promise<void> {
+    streakReminderSeq += 1;
+    clearStreakWebTimer();
+    if (typeof activeAdapter.cancelStreakReminder === "function") {
+      await activeAdapter.cancelStreakReminder().catch(() => undefined);
+      return;
+    }
+    const prevId = activeStreakNativeId;
+    activeStreakNativeId = null;
+    if (getPlatformOS() === "web") return;
+    const Notifications = loadExpoNotifications();
+    if (!Notifications?.cancelScheduledNotificationAsync) return;
+    try {
+      if (prevId) {
+        await Notifications.cancelScheduledNotificationAsync(prevId).catch(() => undefined);
+      }
+      await Notifications.cancelScheduledNotificationAsync(STREAK_REMINDER_NOTIFICATION_ID).catch(
+        () => undefined
+      );
+      if (typeof Notifications.getAllScheduledNotificationsAsync === "function") {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        if (Array.isArray(scheduled)) {
+          for (const item of scheduled) {
+            if (isStreakReminderNotificationEntry(item) && typeof item?.identifier === "string") {
+              await Notifications.cancelScheduledNotificationAsync(item.identifier).catch(
+                () => undefined
+              );
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  },
+
+  async syncStreakReminder(params: {
+    enabled: boolean;
+    masterEnabled: boolean;
+    time: string;
+    todayCompleted: boolean;
+    todayDate: string;
+    currentStreak?: number;
+    lang?: AppLanguage;
+  }): Promise<{ scheduled: boolean; reason: string }> {
+    const rev = accountRevision();
+    const opSeq = ++streakReminderSeq;
+    const isStale = () => rev !== accountRevision() || opSeq !== streakReminderSeq;
+
+    const run = async () => {
+      clearStreakWebTimer();
+      if (typeof activeAdapter.cancelStreakReminder === "function") {
+        await activeAdapter.cancelStreakReminder().catch(() => undefined);
+      } else if (getPlatformOS() !== "web") {
+        const Notifications = loadExpoNotifications();
+        if (Notifications?.cancelScheduledNotificationAsync) {
+          if (activeStreakNativeId) {
+            await Notifications.cancelScheduledNotificationAsync(activeStreakNativeId).catch(
+              () => undefined
+            );
+            activeStreakNativeId = null;
+          }
+          await Notifications.cancelScheduledNotificationAsync(
+            STREAK_REMINDER_NOTIFICATION_ID
+          ).catch(() => undefined);
+        }
+      }
+
+      if (isStale()) return { scheduled: false, reason: "stale" };
+      if (!params.masterEnabled || !params.enabled) {
+        return { scheduled: false, reason: "disabled" };
+      }
+      if (params.todayCompleted) {
+        return { scheduled: false, reason: "completed" };
+      }
+
+      const now = new Date();
+      const { hour, minute } = parseTimeString(params.time || "20:00");
+      const target = new Date(now);
+      target.setHours(hour, minute, 0, 0);
+      const delayMs = target.getTime() - now.getTime();
+      if (!Number.isFinite(delayMs) || delayMs < 1000) {
+        return { scheduled: false, reason: "time_passed" };
+      }
+
+      const lang = params.lang ?? getSchedulerLanguage();
+      const isEn = lang === "en";
+      const streak = Math.max(0, Math.round(params.currentStreak ?? 0));
+      const title = isEn
+        ? streak > 0
+          ? `Keep your ${streak}-day streak going`
+          : "Start today's streak"
+        : streak > 0
+          ? `Pertahankan streak ${streak} hari`
+          : "Mulai streak hari ini";
+      const body = isEn
+        ? "Log one meal or hit your water or step goal to keep today active."
+        : "Catat satu makanan atau penuhi target air atau langkah hari ini.";
+
+      if (typeof activeAdapter.scheduleStreakReminder === "function") {
+        const permission = await this.getPermissionStatus();
+        if (isStale() || permission !== "granted") {
+          return { scheduled: false, reason: "permission_denied" };
+        }
+        await activeAdapter
+          .scheduleStreakReminder({ title, body, delayMs, date: params.todayDate })
+          .catch(() => undefined);
+        return { scheduled: !isStale(), reason: "scheduled" };
+      }
+
+      if (getPlatformOS() === "web") {
+        if (
+          typeof globalThis === "undefined" ||
+          !("Notification" in globalThis) ||
+          globalThis.Notification?.permission !== "granted"
+        ) {
+          return { scheduled: false, reason: "permission_denied" };
+        }
+        activeStreakWebTimer = setTimeout(() => {
+          activeStreakWebTimer = null;
+          if (isStale() || globalThis.Notification?.permission !== "granted") return;
+          try {
+            const notif = new globalThis.Notification(title, {
+              body,
+              tag: STREAK_REMINDER_NOTIFICATION_ID,
+              icon: WEB_NOTIFICATION_ICON_PATH,
+            });
+            notif.onclick = () => {
+              try {
+                globalThis.window?.focus?.();
+              } catch {
+                // ignore
+              }
+            };
+          } catch {
+            // Browser suppressed notification
+          }
+        }, delayMs);
+        return { scheduled: true, reason: "scheduled" };
+      }
+
+      const permission = await this.getPermissionStatus();
+      if (isStale() || permission !== "granted") {
+        return { scheduled: false, reason: "permission_denied" };
+      }
+      const Notifications = loadExpoNotifications();
+      if (!Notifications?.scheduleNotificationAsync) {
+        return { scheduled: false, reason: "unsupported" };
+      }
+
+      try {
+        if (getPlatformOS() === "android") {
+          const channelName = isEn
+            ? "Better Life Daily Reminders"
+            : "Pengingat Harian Better Life";
+          await ensureAndroidNotificationChannel(
+            Notifications,
+            ANDROID_CHANNEL_ID,
+            channelName,
+            [0, 200, 120, 200]
+          );
+          if (isStale()) return { scheduled: false, reason: "stale" };
+        }
+        const scheduledId = await Notifications.scheduleNotificationAsync({
+          identifier: STREAK_REMINDER_NOTIFICATION_ID,
+          content: {
+            title,
+            body,
+            sound: "default",
+            color: NOTIFICATION_ACCENT_COLOR,
+            data: {
+              reminderKey: "streak-today",
+              kind: "streak_reminder",
+              date: params.todayDate,
+            },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes?.TIME_INTERVAL ?? "timeInterval",
+            seconds: Math.max(1, Math.ceil(delayMs / 1000)),
+            repeats: false,
+            ...(getPlatformOS() === "android" ? { channelId: ANDROID_CHANNEL_ID } : {}),
+          },
+        });
+        const resolvedId =
+          typeof scheduledId === "string" && scheduledId
+            ? scheduledId
+            : STREAK_REMINDER_NOTIFICATION_ID;
+        if (isStale()) {
+          await Notifications.cancelScheduledNotificationAsync?.(resolvedId).catch(() => undefined);
+          return { scheduled: false, reason: "stale" };
+        }
+        activeStreakNativeId = resolvedId;
+        return { scheduled: true, reason: "scheduled" };
+      } catch {
+        return { scheduled: false, reason: "error" };
+      }
+    };
+
+    const op = scheduleChain.then(run);
+    scheduleChain = op.catch(() => undefined);
+    return op;
+  },
+
   async cancelReminderNotifications(): Promise<void> {
+    await this.cancelStreakReminder();
     const op = scheduleChain.then(() => activeAdapter.cancelAll());
     scheduleChain = op.catch(() => undefined);
     return op;
@@ -855,6 +1094,7 @@ export const notificationScheduler = {
 
   async cancelAllNotifications(): Promise<void> {
     await this.cancelAllCookingTimerAlerts();
+    await this.cancelStreakReminder();
     const op = scheduleChain.then(() => activeAdapter.cancelAll());
     scheduleChain = op.catch(() => undefined);
     return op;

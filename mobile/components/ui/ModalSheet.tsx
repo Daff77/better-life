@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Easing,
+  type SharedValue,
   cancelAnimation,
   runOnJS,
   useAnimatedStyle,
@@ -33,9 +34,11 @@ import {
 } from "@/constants/AnimationTokens";
 
 export interface ModalSheetProps {
+  /** Optional first-mount dialog entrance, synchronized with its content. */
+  dialogEntrance?: SharedValue<number>;
   visible: boolean;
   onClose: () => void;
-  variant?: "sheet" | "dialog";
+  variant?: "sheet" | "dialog" | "fullscreen";
   dismissible?: boolean;
   showHandle?: boolean;
   accessibilityLabel?: string;
@@ -68,6 +71,7 @@ const SHEET_HANDLE_STYLE = {
  * (`PanResponder` with rubber-band overshoot resistance), and full reduced-motion support.
  */
 export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
+  dialogEntrance,
   visible,
   onClose,
   variant = "sheet",
@@ -282,7 +286,26 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
       };
     }
 
+    if (variant === "fullscreen") {
+      if (dialogEntrance) {
+        const p = dialogEntrance.value;
+        return {
+          opacity: Math.min(1, p * 1.4),
+        };
+      }
+      return {
+        opacity: panelProgress.value,
+      };
+    }
+
     if (variant === "dialog") {
+      if (dialogEntrance) {
+        const p = dialogEntrance.value;
+        return {
+          opacity: Math.min(1, p * 2),
+          transform: [{ translateY: (1 - p) * 44 }, { scale: 0.9 + p * 0.1 }],
+        };
+      }
       return {
         opacity: panelProgress.value,
         transform: [
@@ -304,7 +327,9 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
 
   const resolvedShowHandle = showHandle ?? (variant === "sheet" && dismissible);
   const alignmentClasses =
-    variant === "dialog"
+    variant === "fullscreen"
+      ? "flex-1 items-stretch justify-stretch"
+      : variant === "dialog"
       ? "justify-center items-center p-5"
       : "justify-end sm:justify-center sm:items-center sm:p-6";
 
@@ -321,24 +346,36 @@ export const ModalSheet: React.FC<ModalSheetProps> = React.memo(({
       : variant === "dialog"
       ? Math.max(insets.bottom, 20)
       : 0;
-  const maxPanelHeight = Math.max(
-    0,
-    Math.floor(
-      Math.min(
-        panelHeight - topReserve - bottomReserve - (variant === "dialog" ? 16 : 8),
-        panelHeight * (variant === "dialog" ? 0.9 : 0.92)
-      )
-    )
-  );
+  const maxPanelHeight =
+    variant === "fullscreen"
+      ? Math.max(0, Math.floor(panelHeight - keyboardHeight))
+      : Math.max(
+          0,
+          Math.floor(
+            Math.min(
+              panelHeight - topReserve - bottomReserve - (variant === "dialog" ? 16 : 8),
+              panelHeight * (variant === "dialog" ? 0.9 : 0.92)
+            )
+          )
+        );
 
   const resolvedPanelStyle: StyleProp<ViewStyle> = [
-    {
-      display: "flex",
-      flexDirection: "column",
-      flexShrink: 1,
-      minHeight: 0,
-      maxHeight: maxPanelHeight,
-    },
+    variant === "fullscreen"
+      ? {
+          display: "flex",
+          flex: 1,
+          flexDirection: "column",
+          width: "100%",
+          minHeight: 0,
+          maxHeight: maxPanelHeight,
+        }
+      : {
+          display: "flex",
+          flexDirection: "column",
+          flexShrink: 1,
+          minHeight: 0,
+          maxHeight: maxPanelHeight,
+        },
     contentStyle,
   ];
 

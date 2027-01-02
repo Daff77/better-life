@@ -676,6 +676,323 @@ function isSafeImageUrl(value, options = {}) {
   return false;
 }
 
+const STREAK_FREEZE_EARN_INTERVAL = 7;
+const STREAK_FREEZE_CAP = 2;
+
+const STREAK_MILESTONES = Object.freeze([
+  Object.freeze({ days: 3, key: "steps_3", pose: "wave", titleId: "Langkah Awal", titleEn: "First Steps" }),
+  Object.freeze({ days: 7, key: "consistent_7", pose: "reach", titleId: "Mulai Konsisten", titleEn: "Getting Consistent" }),
+  Object.freeze({ days: 14, key: "grow_14", pose: "waterSprout", titleId: "Tumbuh Bersama", titleEn: "Growing Together" }),
+  Object.freeze({ days: 30, key: "habit_30", pose: "celebrate", titleId: "Kebiasaan Baru", titleEn: "New Habit" }),
+  Object.freeze({ days: 60, key: "evolve_60", pose: "runner", titleId: "Terus Berkembang", titleEn: "Keep Growing" }),
+  Object.freeze({ days: 100, key: "amazing_100", pose: "celebrate", titleId: "Luar Biasa", titleEn: "Amazing" }),
+  Object.freeze({ days: 365, key: "legend_365", pose: "heart", titleId: "Legenda Better Life", titleEn: "Better Life Legend" }),
+]);
+
+function normalizeNonNegativeInt(value, fallback = 0) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return Math.round(num);
+}
+
+function normalizePositiveGoal(value, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  return Math.round(num);
+}
+
+function evaluateStreakDayFlags(day) {
+  const mealCount = normalizeNonNegativeInt(day?.mealCount, 0);
+  const waterGlasses = normalizeNonNegativeInt(day?.waterGlasses, 0);
+  const waterGoal = normalizePositiveGoal(day?.waterGoal, 8);
+  const steps = normalizeNonNegativeInt(day?.steps, 0);
+  const stepGoal = normalizePositiveGoal(day?.stepGoal, 6000);
+  const foodLogged = mealCount >= 1;
+  const waterMet = waterGoal > 0 && waterGlasses >= waterGoal;
+  const stepsMet = stepGoal > 0 && steps >= stepGoal;
+  return {
+    mealCount,
+    waterGlasses,
+    waterGoal,
+    steps,
+    stepGoal,
+    foodLogged,
+    waterMet,
+    stepsMet,
+    active: foodLogged || waterMet || stepsMet,
+  };
+}
+
+function isStreakDayActive(input) {
+  if (!input || !isValidDateKey(input.date)) return false;
+  return evaluateStreakDayFlags(input).active;
+}
+
+function mergeStreakDayInputs(days) {
+  const byDate = new Map();
+  const list = Array.isArray(days) ? days : [];
+
+  for (const raw of list) {
+    if (!raw || !isValidDateKey(raw.date)) continue;
+    const prev = byDate.get(raw.date);
+    const mealCount = normalizeNonNegativeInt(raw.mealCount, 0);
+    const waterGlasses = normalizeNonNegativeInt(raw.waterGlasses, 0);
+    const steps = normalizeNonNegativeInt(raw.steps, 0);
+    const rawWaterGoal = Number(raw.waterGoal);
+    const rawStepGoal = Number(raw.stepGoal);
+    const hasWaterGoal = Number.isFinite(rawWaterGoal) && rawWaterGoal > 0;
+    const hasStepGoal = Number.isFinite(rawStepGoal) && rawStepGoal > 0;
+
+    if (!prev) {
+      byDate.set(raw.date, {
+        date: raw.date,
+        mealCount,
+        waterGlasses,
+        waterGoal: hasWaterGoal ? Math.round(rawWaterGoal) : 8,
+        steps,
+        stepGoal: hasStepGoal ? Math.round(rawStepGoal) : 6000,
+        _hasExplicitWaterGoal: hasWaterGoal,
+        _hasExplicitStepGoal: hasStepGoal,
+      });
+    } else {
+      prev.mealCount = Math.max(prev.mealCount, mealCount);
+      prev.waterGlasses = Math.max(prev.waterGlasses, waterGlasses);
+      prev.steps = Math.max(prev.steps, steps);
+      if (hasWaterGoal) {
+        prev.waterGoal = prev._hasExplicitWaterGoal
+          ? Math.min(prev.waterGoal, Math.round(rawWaterGoal))
+          : Math.round(rawWaterGoal);
+        prev._hasExplicitWaterGoal = true;
+      }
+      if (hasStepGoal) {
+        prev.stepGoal = prev._hasExplicitStepGoal
+          ? Math.min(prev.stepGoal, Math.round(rawStepGoal))
+          : Math.round(rawStepGoal);
+        prev._hasExplicitStepGoal = true;
+      }
+    }
+  }
+
+  return Array.from(byDate.values())
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .map((entry) => {
+      const flags = evaluateStreakDayFlags(entry);
+      return {
+        date: entry.date,
+        status: flags.active ? "active" : "missed",
+        foodLogged: flags.foodLogged,
+        waterMet: flags.waterMet,
+        stepsMet: flags.stepsMet,
+        mealCount: flags.mealCount,
+        waterGlasses: flags.waterGlasses,
+        waterGoal: flags.waterGoal,
+        steps: flags.steps,
+        stepGoal: flags.stepGoal,
+      };
+    });
+}
+
+function computeStreakSummary(input) {
+  const today = isValidDateKey(input?.today)
+    ? input.today
+    : formatLocalDateKey(new Date());
+
+  const mergedAll = mergeStreakDayInputs(input?.days || []).filter(
+    (d) => d.date <= today
+  );
+  const byDate = new Map();
+  const activeDates = [];
+  for (const record of mergedAll) {
+    byDate.set(record.date, record);
+    if (record.status === "active") {
+      activeDates.push(record.date);
+    }
+  }
+
+  const persistedMap = new Map();
+  for (const p of Array.isArray(input?.persistedMilestones) ? input.persistedMilestones : []) {
+    if (p && Number.isFinite(p.milestoneDays)) {
+      persistedMap.set(Number(p.milestoneDays), p);
+    }
+  }
+
+  const rawToday = byDate.get(today);
+  const todayDetail = rawToday
+    ? {
+        ...rawToday,
+        status: rawToday.status === "active" ? "active" : "pending",
+      }
+    : {
+        date: today,
+        status: "pending",
+        foodLogged: false,
+        waterMet: false,
+        stepsMet: false,
+        mealCount: 0,
+        waterGlasses: 0,
+        waterGoal: 8,
+        steps: 0,
+        stepGoal: 6000,
+      };
+
+  if (activeDates.length === 0) {
+    const emptyMilestones = STREAK_MILESTONES.map((def) => ({
+      days: def.days,
+      key: def.key,
+      pose: def.pose,
+      titleId: def.titleId,
+      titleEn: def.titleEn,
+      unlocked: false,
+      unlockedAt: null,
+      acknowledgedAt: null,
+    }));
+
+    return {
+      today,
+      todayStatus: "pending",
+      currentStreak: 0,
+      longestStreak: 0,
+      totalActiveDays: 0,
+      freezesAvailable: 0,
+      freezeCap: STREAK_FREEZE_CAP,
+      freezeEarnInterval: STREAK_FREEZE_EARN_INTERVAL,
+      freezeProgressDays: 0,
+      lastActiveDate: null,
+      earliestActiveDate: null,
+      activeDates: [],
+      frozenDates: [],
+      dayStatuses: { [today]: "pending" },
+      days: [todayDetail],
+      todayDetail,
+      milestones: emptyMilestones,
+      pendingCelebrations: [],
+    };
+  }
+
+  const activeSet = new Set(activeDates);
+  const earliestActiveDate = activeDates[0];
+  const lastActiveDate = activeDates[activeDates.length - 1];
+  const totalActiveDays = activeDates.length;
+
+  let freezes = 0;
+  let runningStreak = 0;
+  let longestStreak = 0;
+  let consecutiveActiveForFreeze = 0;
+  const frozenDates = [];
+  const dayStatuses = {};
+  const recordedDays = [];
+
+  let activeIdx = 0;
+  let cursor = earliestActiveDate;
+
+  while (cursor <= today) {
+    if (activeSet.has(cursor)) {
+      runningStreak += 1;
+      consecutiveActiveForFreeze += 1;
+      if (consecutiveActiveForFreeze >= STREAK_FREEZE_EARN_INTERVAL) {
+        consecutiveActiveForFreeze = 0;
+        if (freezes < STREAK_FREEZE_CAP) {
+          freezes += 1;
+        }
+      }
+      if (runningStreak > longestStreak) {
+        longestStreak = runningStreak;
+      }
+      dayStatuses[cursor] = "active";
+      const rec = byDate.get(cursor);
+      recordedDays.push({
+        ...rec,
+        status: "active",
+      });
+      while (activeIdx < activeDates.length && activeDates[activeIdx] <= cursor) {
+        activeIdx += 1;
+      }
+      if (cursor === today) break;
+      cursor = shiftCalendarDateKey(cursor, 1);
+    } else if (cursor === today) {
+      // Today is still pending: retain yesterday's streak and never consume a freeze.
+      dayStatuses[cursor] = "pending";
+      recordedDays.push(todayDetail);
+      break;
+    } else if (runningStreak > 0 && freezes > 0) {
+      // Missed completed day with a freeze available: preserve streak without incrementing.
+      freezes -= 1;
+      consecutiveActiveForFreeze = 0;
+      frozenDates.push(cursor);
+      dayStatuses[cursor] = "frozen";
+      const existing = byDate.get(cursor);
+      recordedDays.push(
+        existing
+          ? { ...existing, status: "frozen" }
+          : {
+              date: cursor,
+              status: "frozen",
+              foodLogged: false,
+              waterMet: false,
+              stepsMet: false,
+              mealCount: 0,
+              waterGlasses: 0,
+              waterGoal: 8,
+              steps: 0,
+              stepGoal: 6000,
+            }
+      );
+      cursor = shiftCalendarDateKey(cursor, 1);
+    } else {
+      // Streak is broken and no freeze remains; jump directly to the next active date or today.
+      runningStreak = 0;
+      consecutiveActiveForFreeze = 0;
+      const nextActive = activeIdx < activeDates.length ? activeDates[activeIdx] : null;
+      if (!nextActive || nextActive > today) {
+        dayStatuses[today] = activeSet.has(today) ? "active" : "pending";
+        recordedDays.push(todayDetail);
+        break;
+      }
+      cursor = nextActive;
+    }
+  }
+
+  const milestones = STREAK_MILESTONES.map((def) => {
+    const unlocked = longestStreak >= def.days;
+    const persisted = persistedMap.get(def.days);
+    return {
+      days: def.days,
+      key: def.key,
+      pose: def.pose,
+      titleId: def.titleId,
+      titleEn: def.titleEn,
+      unlocked,
+      unlockedAt: unlocked ? (persisted?.unlockedAt ?? null) : null,
+      acknowledgedAt: unlocked ? (persisted?.acknowledgedAt ?? null) : null,
+    };
+  });
+
+  const pendingCelebrations = milestones.filter(
+    (m) => m.unlocked && !m.acknowledgedAt
+  );
+
+  return {
+    today,
+    todayStatus: activeSet.has(today) ? "active" : "pending",
+    currentStreak: runningStreak,
+    longestStreak,
+    totalActiveDays,
+    freezesAvailable: freezes,
+    freezeCap: STREAK_FREEZE_CAP,
+    freezeEarnInterval: STREAK_FREEZE_EARN_INTERVAL,
+    freezeProgressDays: consecutiveActiveForFreeze,
+    lastActiveDate,
+    earliestActiveDate,
+    activeDates,
+    frozenDates,
+    dayStatuses,
+    days: recordedDays,
+    todayDetail,
+    milestones,
+    pendingCelebrations,
+  };
+}
+
 module.exports = {
   ALLERGEN_KEYWORD_MAP,
   formatLocalDateKey,
@@ -694,4 +1011,10 @@ module.exports = {
   explainRecipeSelection,
   isLocalUploadedUri,
   isSafeImageUrl,
+  STREAK_FREEZE_EARN_INTERVAL,
+  STREAK_FREEZE_CAP,
+  STREAK_MILESTONES,
+  isStreakDayActive,
+  mergeStreakDayInputs,
+  computeStreakSummary,
 };
